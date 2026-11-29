@@ -8,7 +8,8 @@ the server keeps its working copy in step with it.
 
 This guide sets the server up on a Windows machine (on a home network) and connects members' machines
 to it. On a Linux VPS, the server runs as a service and updates itself from GitHub:
-[deploy-vps.md](deploy-vps.md). Everything about members, sync and helpers below is the same there.
+[deploy-vps.md](deploy-vps.md); on a Mac, in an account of its own and reached through a Cloudflare
+Tunnel: [deploy-mac.md](deploy-mac.md). Everything about members, sync and helpers below is the same there.
 
 ## The server, on Windows
 

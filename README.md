@@ -32,7 +32,7 @@ For the Vimarsha Foundation's internal use. See [the plan](docs/plan.md) for the
 | Reading and studying the library | [Librarian](docs/librarian.md) |
 | Helping with OCR, or running a helping machine | [Volunteer guide](docs/volunteer-guide.md) |
 | Coordinating: members, books, OCR queue, restricted texts, quality | [Coordinator guide](docs/coordinator-guide.md) |
-| Running the server: at home, or on the VPS | [Hosted server](docs/hosted-server.md), [VPS deployment](docs/deploy-vps.md) |
+| Running the server: at home, on a Mac, or on the VPS | [Hosted server](docs/hosted-server.md), [Mac + Cloudflare](docs/deploy-mac.md), [VPS deployment](docs/deploy-vps.md) |
 | Owner of the team's Proton Drive folders | [Drive setup](docs/drive-setup.md) |
 | Why each job is done the way it is: accuracy, cost and time | [Trade-offs](docs/tradeoffs.md) |
 | Choosing or checking an engine (OCR, Claude, local AI), with measurements and licences | [Engines](docs/engines.md) |
