@@ -42,6 +42,25 @@ th { color: var(--muted); font-weight: 600; font-family: Raleway, sans-serif; }
 .reader .rhead { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 6px; }
 .reader h2 { font-family: Raleway, sans-serif; font-size: 18px; margin: 0; }
 .reader .src { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+/* The slow-study layer: a verse's scansion and its word-by-word reading (librarian/words.py). */
+.wbtn { font-size: 12px; padding: 0 8px; margin-left: 6px; }
+.wbtn .wst { font-size: 10px; margin-left: 4px; color: var(--muted); }
+.wordsbox { grid-column: 2; margin: 6px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 14px; }
+.wordsbox .scan { display: flex; flex-wrap: wrap; gap: 2px 3px; margin: 2px 0 6px; font-family: inherit; }
+.wordsbox .syl { display: inline-flex; flex-direction: column; align-items: center; min-width: 22px; }
+.wordsbox .syl b { font-weight: 700; font-size: 16px; color: var(--accent); line-height: 1.1; }
+.wordsbox .syl span { font-size: 14px; }
+.wordsbox .scanmeta { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.wordsbox .banner { font-size: 12px; padding: 3px 8px; border-radius: 5px; margin: 6px 0; display: inline-block; }
+.wordsbox .banner.ai { background: color-mix(in srgb, #d9a400 22%, transparent); }
+.wordsbox .banner.checked { background: color-mix(in srgb, #2e8b57 22%, transparent); }
+.wordsbox table { border-collapse: collapse; width: 100%; margin: 4px 0; }
+.wordsbox td, .wordsbox th { text-align: left; vertical-align: top; padding: 3px 6px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.wordsbox th { color: var(--muted); font-weight: 500; font-size: 12px; }
+.wordsbox td.sf { font-weight: 600; white-space: nowrap; }
+.wordsbox tr.part td { color: var(--muted); font-size: 12px; } .wordsbox tr.part td.sf { font-weight: 400; padding-left: 18px; }
+.wordsbox a.root { white-space: nowrap; }
+.wordsbox .prose { margin: 6px 0 2px; } .wordsbox .prose b { font-weight: 600; font-size: 12px; color: var(--muted); display: block; }
 .unit { display: grid; grid-template-columns: 92px 1fr; gap: 10px; padding: 6px 8px; border-radius: 6px; }
 .unit .ref { font-size: 11px; color: var(--muted); padding-top: 6px; font-variant-numeric: tabular-nums; }
 .unit .ref .lay { display: block; }
@@ -338,7 +357,7 @@ async function renderReader(id, chapter) {
       <div class="ref"><span>${esc(u.verse)}</span><span class="lay">${esc(u.layer)}</span>${u.status === "draft" ? `<span class="lay">draft</span>` : ""}</div>
       <div><div class="deva" lang="${esc(u.lang || "sa")}">${esc(u.text)}</div>
         ${u.iast && u.lang === "san" ? `<div class="iast">${esc(u.iast)}</div>` : ""}
-        <div class="acts muted"><code>${esc(u.id)}</code> ${scanLink(c.book, u)}</div></div></div>`).join("")}</div>`;
+        <div class="acts muted"><code>${esc(u.id)}</code> ${scanLink(c.book, u)}${u.lang === "san" && u.layer === "mula" && u.iast ? `<button class="wbtn" data-words="${esc(u.id)}" title="The verse word by word: scansion, words, roots, forms, a literal reading">Words<span class="wst"></span></button>` : ""}</div></div></div>`).join("")}</div>`;
   $("back").onclick = () => history.length > 1 ? history.back() : (location.hash = "");
   const goCh = (x) => x && renderReader(id, x);
   $("prev").onclick = () => goCh(c.prev); $("next").onclick = () => goCh(c.next);
@@ -351,6 +370,61 @@ async function renderReader(id, chapter) {
     setFocus(el.id.slice(2));
   }));
   $("studybtn").onclick = () => studyToggle(true);
+  wordsWire(c);
+}
+
+// ---- Words: the slow-study layer (scansion from the text; the reading drafted by Claude, checked by people)
+async function wordsWire(c) {
+  const btns = [...document.querySelectorAll("button[data-words]")];
+  btns.forEach((b) => (b.onclick = (e) => { e.stopPropagation(); wordsToggle(b.dataset.words); }));
+  try {
+    const have = await api(`/api/librarian/words?work=${encodeURIComponent(c.work.id)}`);
+    btns.forEach((b) => { const r = have[b.dataset.words]; b.querySelector(".wst").textContent = r ? (r.status === "checked" ? "✓ checked" : "AI") : ""; });
+  } catch {}
+}
+async function wordsToggle(uid) {
+  const el = document.getElementById("u-" + uid), open = el.querySelector(".wordsbox");
+  if (open) { open.remove(); return; }
+  const box = document.createElement("div");
+  box.className = "wordsbox"; box.textContent = "…";
+  el.appendChild(box);
+  let d;
+  try { d = await api(`/api/librarian/words?id=${encodeURIComponent(uid)}`); } catch (e) { box.textContent = e.message; return; }
+  box.innerHTML = wordsHtml(d);
+  const chk = box.querySelector("[data-check]");
+  if (chk) chk.onclick = async () => {
+    try { await api("/api/librarian/words/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ unit: uid }) }); }
+    catch (e) { chk.insertAdjacentText("afterend", " " + e.message); return; }
+    box.remove(); wordsToggle(uid); const b = el.querySelector("[data-words] .wst"); if (b) b.textContent = "✓ checked";
+  };
+}
+function wordsHtml(d) {
+  const sc = d.scan, r = d.reading;
+  let h = sc.lines.map((ln) => `<div class="scan" title="${esc(ln.text)}">${ln.syllables.map((x) => `<span class="syl"><b>${x.heavy ? "–" : "⏑"}</b><span>${esc(x.text || "")}</span></span>`).join("")}</div>`).join("");
+  h += `<div class="scanmeta">${sc.counts.map((n) => n + " syllables").join(" · ")}${sc.metre ? " · " + esc(sc.metre) : ""} · ⏑ light, – heavy (worked out from the text; the last syllable of a line may be either)</div>`;
+  if (!r) return h + `<div class="muted">No word-by-word reading yet. A volunteer's Claude drafts them: <code>uv run librarian words next ${esc(d.unit.split("/")[0])}</code>.</div>`;
+  h += r.status === "checked"
+    ? `<span class="banner checked">Checked by ${esc(r.checked_by || "someone")}${r.checked_at ? " on " + esc(r.checked_at.slice(0, 10)) : ""}</span>`
+    : `<span class="banner ai">AI reading, unchecked: ${esc(r.by || "Claude")}. Check each word against the verse before relying on it.</span> <button data-check="1" title="You went through it word by word and agree">Mark checked</button>`;
+  if (d.stale) h += ` <span class="banner ai">The verse's text has changed since this reading was made.</span>`;
+  const rootA = (x) => x.root ? `<a class="root" href="#root=${encodeURIComponent(x.root)}" title="${esc(x.root_sense || "")}: every read verse with a word from this root">√${esc(x.root)}</a>${x.root_sense ? ` <span class="muted">${esc(x.root_sense)}</span>` : ""}` : "";
+  h += `<table><tr><th>as printed</th><th>word</th><th>root</th><th>form</th><th>meaning</th></tr>${r.words.map((w) => `<tr><td class="sf">${esc(w.surface)}</td><td>${esc(w.word || "")}${w.lemma && w.lemma !== w.word ? ` <span class="muted">(${esc(w.lemma)})</span>` : ""}</td><td>${rootA(w)}</td><td>${esc([w.pos, w.form].filter(Boolean).join(", "))}</td><td>${esc(w.gloss)}</td></tr>${(w.parts || []).map((p) => `<tr class="part"><td class="sf">${esc(p.word || "")}</td><td>${esc(p.lemma || "")}</td><td>${rootA(p)}</td><td>member</td><td>${esc(p.gloss || "")}</td></tr>`).join("")}`).join("")}</table>`;
+  if (r.anvaya) h += `<div class="prose"><b>In prose order (anvaya)</b>${esc(r.anvaya)}</div>`;
+  if (r.literal) h += `<div class="prose"><b>Literally</b>${esc(r.literal)}</div>`;
+  if (r.notes) h += `<div class="prose"><b>Notes</b>${esc(r.notes)}</div>`;
+  if (r.uncertain && r.uncertain.length) h += `<div class="prose"><b>Not sure</b>${r.uncertain.map(esc).join("; ")}</div>`;
+  return h;
+}
+async function renderRoot(root) {
+  const d = await api(`/api/librarian/root?r=${encodeURIComponent(root)}`);
+  const byWork = {};
+  for (const o of d.occurrences) (byWork[o.title] = byWork[o.title] || []).push(o);
+  $("main").innerHTML = `<div class="reader"><div class="rhead"><button id="back">◀ Back</button><h2>√${esc(d.root)}</h2>
+      <span class="muted">${d.occurrences.length} word${d.occurrences.length === 1 ? "" : "s"} from this root in the verses read so far${d.occurrences[0] && d.occurrences[0].sense ? " · " + esc(d.occurrences[0].sense) : ""}</span></div>
+    ${Object.entries(byWork).map(([t, os]) => `<h3>${esc(t)}</h3>${os.map((o) => `<div class="unit"><div class="ref"><a href="#read=${encodeURIComponent(o.unit)}">${esc(o.unit.split("/").slice(1, 3).join("."))}</a></div>
+      <div><b>${esc(o.word || o.surface)}</b> <span class="muted">${esc(o.form || "")}</span> · ${esc(o.gloss || "")}<div class="iast">${esc(o.iast || "")}</div></div></div>`).join("")}`).join("")
+      || `<p class="muted">No read verse has a word from this root yet.</p>`}</div>`;
+  $("back").onclick = () => history.length > 1 ? history.back() : (location.hash = "");
 }
 
 // Study with Claude: questions about the passage in focus, answered by the listening Claude Code session.
@@ -428,8 +502,15 @@ function route() {
     history.replaceState(null, "", location.pathname);
     WK.view = "import"; store.set("wview", "import"); $("t-works").click(); return true;
   }
-  const m = location.hash.match(/^#read=(.+)$/);
-  if (m) { ["t-works", "t-search", "t-eval"].forEach((t) => $(t).classList.remove("on")); renderReader(decodeURIComponent(m[1])).catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`)); return true; }
+  const rt = location.hash.match(/^#root=(.+)$/);
+  if (rt) { ["t-works", "t-search", "t-eval"].forEach((t) => $(t).classList.remove("on")); renderRoot(decodeURIComponent(rt[1])).catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`)); return true; }
+  const m = location.hash.match(/^#read=([^&]+)(&words)?$/);   // &words: open the verse's Words layer too (a shareable link)
+  if (m) {
+    ["t-works", "t-search", "t-eval"].forEach((t) => $(t).classList.remove("on"));
+    const id = decodeURIComponent(m[1]);
+    renderReader(id).then(() => { if (m[2]) wordsToggle(id); }).catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`));
+    return true;
+  }
   return false;
 }
 window.addEventListener("hashchange", () => { if (!route()) $("t-" + (store.get("tab") || "search")).click(); });

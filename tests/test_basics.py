@@ -1568,3 +1568,39 @@ def test_help_requests_over_http(tmp_path, monkeypatch):
     finally:
         httpd.shutdown()
         server.Handler.hosted = False
+
+
+def test_word_study_scansion():
+    """The metre is worked out from the text: Vijñānabhairava 1, a śloka (anuṣṭubh)."""
+    from librarian import words
+
+    s = words.scan("śrutaṃ deva mayā sarvaṃ rudrayāmalasambhavam | / trikabhedam aśeṣeṇa sārāt sāravibhāgaśaḥ")
+    assert s["metre"] == "anuṣṭubh (śloka)" and s["counts"] == [16, 16]
+    assert s["lines"][0]["pattern"] == "⏑––⏑⏑–––" + "–⏑–⏑⏑–⏑–"      # checked by hand
+    assert [x["text"] for x in s["lines"][0]["syllables"][:4]] == ["śru", "taṃ", "de", "va"]
+    assert words.scan_line("kṛṣṇa")[0]["heavy"] and not words.scan_line("kṛta")[0]["heavy"]   # by position; short vowel
+
+
+def test_word_study_readings(tmp_path, monkeypatch):
+    """A reading must spell its verse exactly; it starts as an AI reading; roots are indexed."""
+    import pytest
+
+    from librarian import words
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    unit = {"id": "ET-0099/1/1/mula", "work": "ET-0099", "iast": "śrī devy uvāca |"}
+    good = {"words": [{"surface": "śrī", "gloss": "revered"},
+                      {"surface": "devy", "word": "devī", "root": "√div", "gloss": "the Goddess"},
+                      {"surface": "uvāca", "root": "vac", "root_sense": "to speak", "gloss": "said"}],
+            "literal": "The revered Goddess said:"}
+    rec = words.put(unit, good, "Claude (test)")
+    assert rec["status"] == "ai" and rec["words"][1]["root"] == "div"          # √ dropped: one key per root
+    with pytest.raises(ValueError, match="don't spell the verse"):
+        words.put(unit, {"words": [{"surface": "śrī", "gloss": "x"}, {"surface": "devī", "gloss": "x"},
+                                   {"surface": "uvāca", "gloss": "x"}]}, "Claude")   # devī for printed devy
+    with pytest.raises(ValueError, match="don't spell the verse"):
+        words.put(unit, {"words": [{"surface": "śrī", "gloss": "x"}, {"surface": "uvāca", "gloss": "x"}]}, "Claude")  # a word dropped
+    assert words.get("ET-0099", unit["id"])["words"][0]["surface"] == "śrī"     # the refused ones didn't replace it
+    assert words.check("ET-0099", unit["id"], "Anna")["status"] == "checked"
+    assert [o["unit"] for o in words.root_index()["vac"]] == [unit["id"]]
+    assert words.stale(rec, unit | {"iast": "śrī devī uvāca |"})                 # the text changed after the reading

@@ -92,6 +92,33 @@ passage in the top 10 (lookup 5/5, concept 3/5, cross-language 2/5, commentary 1
 the draft answers being too narrow: for the vāyavī dhāraṇā the top result is Miśra's commentary on
 13.34, a good answer the draft didn't list.
 
+## Words: reading a verse slowly
+
+For slow study (docs/plan.md, "Purpose"), every Sanskrit verse in the reader has a **Words** button:
+
+- **The scansion**, always there: each syllable light (⏑) or heavy (–), the syllables per half-verse,
+  and the metre where its shape is plain (*anuṣṭubh (śloka)*). It is worked out by the code from the
+  text itself, never by the AI.
+- **The reading**, once a verse has been read: every word as printed (with sandhi), its form before
+  sandhi, its stem, its **root** (dhātu) and what the root means, its grammar, and its meaning; a
+  compound's members on their own rows; the words **in prose order** (anvaya); a **literal** rendering;
+  notes; and what isn't sure.
+- **Roots** link to a page with every word from that root in the verses read so far, across texts
+  (`#root=bhid`). In the Vijñānabhairava's opening questions, √bhid (to split, divide) is the commonest
+  root: the Devī's doubt is about division and the partless.
+- A link straight to a verse's words: `#read=<passage id>&words`.
+
+**Who reads them.** Claude drafts readings in a volunteer's own Claude Code session, verse by verse:
+`uv run librarian words next ET-0002 -n 10` writes a packet per verse, Claude writes its reading, and
+`uv run librarian words import ET-0002` stores them (`--hosted` sends them to the team's server).
+A reading must spell its verse letter for letter (spaces and punctuation aside), or it is refused:
+nothing can be dropped, added or "corrected". Every reading shows as **AI reading, unchecked** until a
+member goes through it word by word and presses **Mark checked**. Readings are kept in
+`data/library/words/<work>.json`, never in git: they derive from the texts, whose licences (GRETIL:
+CC BY-NC-SA) travel with them.
+
+Started 2026-11-28 with the Vijñānabhairava (ET-0002): the Devī's questions (p1, 1–6, p2) read.
+
 ## Not yet
 
 - Work cards and the concept glossary (cross-language questions lean on meaning search until then).

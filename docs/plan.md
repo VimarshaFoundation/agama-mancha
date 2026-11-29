@@ -30,8 +30,8 @@ So Agama Mancha has two aims:
 
 | Layer | What it means in Agama Mancha | Today |
 |---|---|---|
-| **Sound** | each verse with its metre and syllable pattern, the words separated (padapāṭha, sandhi split), recitation audio where the team has or makes recordings; mantras and bījas, where sound carries most | syllable counts exist (used to check verses); nothing shown to readers |
-| **Words and roots** | every word linked to its root (dhātu) and form; a root opens every passage across the āgamas where its words occur | not started |
+| **Sound** | each verse with its metre and syllable pattern, the words separated (padapāṭha, sandhi split), recitation audio where the team has or makes recordings; mantras and bījas, where sound carries most | **scansion shown** for every verse (light/heavy, syllables, metre) and words separated in each reading; audio later (a spoken reading, then recordings) |
+| **Words and roots** | every word linked to its root (dhātu) and form; a root opens every passage across the āgamas where its words occur | **started 2026-11-28**: Claude drafts word-by-word readings (checked by people), root pages across texts; the Vijñānabhairava's opening read (docs/librarian.md, "Words") |
 | **Meaning, in layers** | the plain sense, the commentary, further commentaries and teachers, as separate layers to show or hide; never one flattened "translation" | commentary linked to its verses (assembly); the reader shows it in context |
 | **Triangulation** | parallel passages, the same term in different works, each tradition's reading side by side with its source; disagreements shown, not merged | search across works; verse lines compared with another edition; the Librarian shows disagreeing sources apart |
 | **Repeated study** | a reader's own notes on a passage, passages to return to, a record of what they have studied and how often | not started |

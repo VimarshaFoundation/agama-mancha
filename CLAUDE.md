@@ -70,6 +70,23 @@ When a person is proofreading in the viewer and asks for help:
 - Never edit page text or ground truth yourself, and never accept suggestions:
   the person applies or rejects them in Proofread. Text printed "wrong" stays as printed.
 
+## Reading verses word by word (the slow-study layer)
+
+When asked to "read the next verses of <work> word by word": `uv run librarian words next <work> -n 10`,
+then for each packet folder read `verse.json` and write `result.json` (schema and rules are printed by
+`next`; src/librarian/words.py), then `uv run librarian words import <work>` (`--hosted` for the
+team's server). In short:
+
+- `surface` is each word exactly as printed, with sandhi; joined, the surfaces must spell the verse
+  letter for letter, or the import refuses it. Never correct the text: a likely misprint or variant goes
+  in `uncertain`.
+- One entry per printed word; a compound's members in `parts`. Roots as IAST dhātus without √, and the
+  root's own sense (not the prefixed verb's) where you can.
+- `literal` stays close to the Sanskrit and keeps technical terms (śakti, bhairava, dhāraṇā …), with
+  their sense in `notes`. Interpretation beyond the words is the commentaries' and the reader's.
+- Readings are shown as AI readings, unchecked, until a person checks them. Never mark one checked
+  yourself.
+
 ## Studying with the librarian (the reader's study chat)
 
 When asked to "listen to the study chat on the hosted server": first `uv run librarian hosted check`;
