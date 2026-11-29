@@ -762,6 +762,27 @@ class Handler(BaseHTTPRequestHandler):
                                              cites=[str(c) for c in b.get("cites") or []], by="claude"))
             except (ValueError, RuntimeError, json.JSONDecodeError) as e:
                 return self._err(str(e))
+        if parts[:3] == ["api", "librarian", "words"]:          # store a reading (from a volunteer's Claude), or check one
+            try:
+                _, _, store = _librarian()
+                from librarian import words
+
+                if Handler.hosted and self._role() == "reader":
+                    raise ValueError("readers don't add or check readings")
+                b = self._body()
+                u = store.get(str(b.get("unit", "")), context=0)
+                if not u:
+                    raise LookupError("no such passage")
+                if parts[3:] == ["check"]:
+                    return self._json(words.check(u["work"], u["id"], members.who() or "someone"))
+                if parts[3:] == []:
+                    by = str(b.get("by") or "")[:120] or f"Claude (AI reading, for {members.who()})"
+                    return self._json(words.put(u, b.get("reading") or {}, by))
+                raise LookupError("not found")
+            except LookupError as e:
+                return self._err(str(e), HTTPStatus.NOT_FOUND)
+            except (ValueError, RuntimeError, json.JSONDecodeError) as e:
+                return self._err(str(e))
         if parts == ["api", "librarian", "study"]:
             try:
                 _librarian()
@@ -910,6 +931,26 @@ def _librarian_get(parts: list[str], q: dict) -> object:
         return {"message": m, "context": store.get(m["unit"], context=2) if m and m.get("unit") else None}
     if parts == ["read"]:
         return store.context(one("id"), one("chapter") or None) or {"error": "no such unit"}
+    if parts == ["words"]:                             # the slow-study layer: a verse's reading and scansion
+        from librarian import words
+
+        if one("work"):                                # which verses of a work have a reading, and how far checked
+            return {uid: {"status": r.get("status")} for uid, r in words.of_work(one("work")).items()}
+        u = store.get(one("id"), context=0)
+        if not u:
+            raise LookupError("no such passage")
+        rec = words.get(u["work"], u["id"])
+        return {"unit": u["id"], "iast": u.get("iast"), "scan": words.scan(u.get("iast") or ""), "reading": rec,
+                "stale": bool(rec and words.stale(rec, u))}
+    if parts == ["root"]:                              # a root's words across every read verse
+        from librarian import words
+
+        r = words.root_key(one("r"))
+        occ = words.root_index().get(r, [])
+        for o in occ:
+            u = store.get(o["unit"], context=0)
+            o["title"], o["iast"] = (u["title"], u.get("iast")) if u else ("", "")
+        return {"root": r, "occurrences": occ}
     if parts == ["eval"]:
         return {"questions": evals.load(), "types": evals.TYPES, "last_run": evals.last_run()}
     raise LookupError("not found")

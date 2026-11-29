@@ -1,7 +1,7 @@
 [project]
 name = "agama-mancha"
 version = "0.1.0"
-description = "OCR step of the Agama Mancha library: scanned Sanskrit/Hindi books to page-level text with confidence and provenance."
+description = "Agama Mancha: a reliable, citable source of the āgamas and a place to study them slowly (OCR, proofreading, e-texts, word-by-word study)."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"

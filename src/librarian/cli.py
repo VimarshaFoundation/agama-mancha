@@ -39,6 +39,10 @@ def main(argv=None) -> None:
     p.add_argument("--text")
     p.add_argument("--cite", action="append", help="reply: a unit id the answer relies on (repeatable)")
     p.add_argument("--timeout", type=float, default=1800)
+    p = sub.add_parser("words", help="the slow-study layer: Claude reads verses word by word (next, import), show, check, roots")
+    p.add_argument("action", choices=["next", "import", "show", "check", "roots"])
+    p.add_argument("what", nargs="?", help="next/import: a work id (ET-0002); show/check: a unit id; roots: a root (optional)")
+    p.add_argument("-n", type=int, default=10, help="next: how many verses")
     a = ap.parse_args(argv)
     from . import remote
 
@@ -48,6 +52,8 @@ def main(argv=None) -> None:
         return
     if srv and a.cmd in ("search", "get", "study"):
         return _remote(a, srv)
+    if a.cmd == "words":
+        return _words(a, srv)
 
     if a.cmd == "ingest":
         from . import etext
@@ -140,6 +146,110 @@ def main(argv=None) -> None:
         from .mcp_server import main as run
 
         run()
+
+
+WORDS_HOWTO = """Read each verse word by word, as a careful teacher would, and write result.json next to its
+verse.json. The schema (src/librarian/words.py):
+  {"words": [{"surface": "śrutaṃ", "word": "śrutam", "lemma": "śruta", "root": "śru", "root_sense": "to hear",
+              "pos": "participle", "form": "past passive participle, nom./acc. sg. neuter", "gloss": "heard",
+              "parts": [ … members of a compound, each {word, lemma, root, root_sense, gloss} … ]}, …],
+   "anvaya": "the words in prose order", "literal": "a close, literal rendering",
+   "notes": "what a careful reader should notice", "uncertain": ["anything not sure"]}
+Rules:
+- `surface` is the word exactly as it stands in the verse, with sandhi (devy, not devī). Joined, the surfaces
+  must spell the verse letter for letter (spaces and punctuation aside), or the import refuses it.
+- One entry per word as printed; a compound is one word, with its members in `parts`.
+- Roots as dhātus in IAST without √ (bhū, kṛ, vid); none for indeclinables and pronouns without one.
+- Never correct the text. A likely misprint or variant goes in `uncertain`, never into a surface.
+- `literal` stays close to the Sanskrit; technical terms (śakti, bhairava, dhāraṇā …) are kept, with the sense
+  in `notes`. Interpretation beyond the words belongs to the commentaries, not here.
+Then: uv run librarian words import {work}"""
+
+
+def _words(a, srv: str | None) -> None:
+    """The slow-study layer from Claude's side: packets of verses to read, and their import."""
+    from amocr import config as cfgmod
+
+    from . import remote, store, words
+
+    todo_root = words.words_dir() / "todo"
+    if a.action == "next":
+        if not a.what:
+            raise SystemExit("which work? e.g. uv run librarian words next ET-0002")
+        c = store.context(_first_unit(a.what))
+        units = [u for ch in c["chapters"] for u in store.context(c["units"][0]["id"], ch)["units"]] if c else []
+        done = words.of_work(a.what)
+        verses = [u for u in units if u["layer"] == "mula" and u.get("iast") and words.letters(u["iast"])
+                  and (u["id"] not in done or words.stale(done[u["id"]], u))]
+        if not verses:
+            print(f"every verse of {a.what} has a reading")
+            return
+        out = todo_root / a.what
+        for i, u in enumerate(verses[: a.n]):
+            k = units.index(u)
+            d = out / u["id"].replace("/", "_")
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "verse.json").write_text(json.dumps({
+                "id": u["id"], "work": u["work"], "title": u["title"], "iast": u["iast"], "devanagari": u["text"],
+                "before": [x["iast"] for x in units[max(0, k - 2):k] if x.get("iast")],
+                "after": [x["iast"] for x in units[k + 1:k + 2] if x.get("iast")],
+                "scan": words.scan(u["iast"])}, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(d)
+        print(f"\n{min(a.n, len(verses))} verse(s) to read now; {len(verses)} in {a.what} still without a reading.\n")
+        print(WORDS_HOWTO.replace("{work}", a.what))
+    elif a.action == "import":
+        if not a.what:
+            raise SystemExit("which work? e.g. uv run librarian words import ET-0002")
+        by = f"Claude (AI reading, in {cfgmod.load().operator or 'a volunteer'}'s session)"
+        ok, bad = 0, 0
+        for d in sorted((todo_root / a.what).glob("*")):
+            res, vf = d / "result.json", d / "verse.json"
+            if not res.exists():
+                continue
+            v = json.loads(vf.read_text(encoding="utf-8"))
+            unit = {"id": v["id"], "work": v["work"], "iast": v["iast"]}
+            try:
+                reading = json.loads(res.read_text(encoding="utf-8"))
+                if srv:
+                    remote.call(srv, "/api/librarian/words", a.token, body={"unit": v["id"], "reading": reading, "by": by})
+                else:
+                    words.put(unit, reading, by)
+                for f in d.iterdir():
+                    f.unlink()
+                d.rmdir()
+                ok += 1
+            except (ValueError, json.JSONDecodeError, SystemExit) as e:
+                bad += 1
+                print(f"{v['id']}: not imported: {e}")
+        print(f"{ok} reading(s) imported{' to ' + srv if srv else ''}" + (f"; {bad} refused (fix result.json and import again)" if bad else ""))
+    elif a.action == "show":
+        u = store.get(a.what or "", context=0)
+        if not u:
+            raise SystemExit("no such passage")
+        print(json.dumps({"scan": words.scan(u.get("iast") or ""), "reading": words.get(u["work"], u["id"])}, ensure_ascii=False, indent=1))
+    elif a.action == "check":
+        u = store.get(a.what or "", context=0)
+        if not u:
+            raise SystemExit("no such passage")
+        r = words.check(u["work"], u["id"], cfgmod.load().operator or "someone")
+        print(f"{u['id']}: checked by {r['checked_by']}")
+    else:
+        idx = words.root_index()
+        if a.what:
+            for o in idx.get(words.root_key(a.what), []):
+                print(f"{o['unit']}  {o['surface']}  ({o.get('form') or ''}) {o.get('gloss') or ''}")
+        else:
+            for r_, occ in sorted(idx.items(), key=lambda kv: -len(kv[1])):
+                print(f"{r_:12} {len(occ):4}  {occ[0].get('sense') or ''}")
+
+
+def _first_unit(work: str) -> str:
+    from . import store
+
+    for w in store.catalog():
+        if w["id"] == work:
+            return w["first"]
+    raise SystemExit(f"no work {work!r} in the library (uv run librarian works)")
 
 
 def print_study_question(srv: str, r: dict) -> None:
