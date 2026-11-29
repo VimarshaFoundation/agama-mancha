@@ -34,6 +34,7 @@ For the Vimarsha Foundation's internal use. See [the plan](docs/plan.md) for the
 | Coordinating: members, books, OCR queue, restricted texts, quality | [Coordinator guide](docs/coordinator-guide.md) |
 | Running the server: at home, or on the VPS | [Hosted server](docs/hosted-server.md), [VPS deployment](docs/deploy-vps.md) |
 | Owner of the team's Proton Drive folders | [Drive setup](docs/drive-setup.md) |
+| Why each job is done the way it is: accuracy, cost and time | [Trade-offs](docs/tradeoffs.md) |
 | Choosing or checking an engine (OCR, Claude, local AI), with measurements and licences | [Engines](docs/engines.md) |
 | What the material folder holds, and the units' format | [Material folder](docs/material-folder.md) |
 | Working on the code | [Developer guide](docs/developer-guide.md) |

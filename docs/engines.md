@@ -3,7 +3,8 @@
 What reads the scans, what checks and helps, and what was measured and set aside. Every reading is kept
 side by side (`pages/NNNN/ocr/<engine>.json`), so engines can be compared in the viewer and scored
 against validated pages with `amocr eval`. Measurements below are on the Mālinīvijayottara (Hindi
-commentary edition) unless they say otherwise.
+commentary edition) unless they say otherwise. Why each job is done by the tool that does it:
+[tradeoffs.md](tradeoffs.md).
 
 | | Runs | Cost | Speed (Mac Studio, M4 Max) | Role |
 |---|---|---|---|---|

@@ -115,6 +115,9 @@ in claude.ai or Claude Desktop that saves cited answers to their study thread.
 
 ## Standing decisions
 
+How each job trades accuracy, cost and time, with the evidence, is in [tradeoffs.md](tradeoffs.md).
+
+
 - **Proton Drive is the team's store.** The server works on its own copy and syncs with the material
   folder; members, passwords and tokens never go to Proton.
 - **Everything is for Vimarsha's internal use.** Licences travel with each work (GRETIL: CC BY-NC-SA);
