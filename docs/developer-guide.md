@@ -39,8 +39,11 @@ src/amocr/
   proton.py          wrapper around the official proton-drive CLI
   metrics.py         normalisation + character error rate
   server.py          the app's API: local (127.0.0.1) or hosted (--hosted: members only); viewer.html, library.html, librarian.html, theme.css
-src/librarian/       the Librarian: works, index and search, read in context, study chat, evaluation (docs/librarian.md)
-scripts/windows/     the home server: serve, redeploy, sync, and their scheduled tasks (docs/hosted-trial.md)
+src/librarian/       the Librarian (docs/librarian.md): etext/gretil/importer (works), index and store (search,
+                     reading), study (the study chat), evals, words (word-by-word readings, scansion, roots),
+                     audio (recordings), remote (calls to a hosted server), mcp_server (the librarian tool)
+scripts/voice/       read_aloud.py: verses read aloud by the local voice, in its own environment
+scripts/windows/     the home server: serve, redeploy, sync, and their scheduled tasks (docs/hosted-server.md)
 scripts/linux/       the VPS: deploy.sh, systemd units, Caddy/nginx examples (docs/deploy-vps.md)
 .github/workflows/   tests.yml (every push, three OSes); deploy.yml (merges to main → the VPS, once switched on)
 tests/               pytest; fake_proton.py stands in for the Proton CLI
@@ -63,7 +66,11 @@ data/works/<id>/export/<stem>.amocr/  what push uploads
 data/works/<id>/units/v001/         assembled builds (units.jsonl, build.json)
 data/works/<id>/reference/          another edition's e-text (reference.json, segments.jsonl)
 data/works/<id>/brief.md, glossary.json, patterns.json, chat.jsonl
-data/library/                       catalog.json, board/, inventory/ (local copies of the shared ones)
+data/library/                       catalog.json, board/, inventory/ (local copies of the shared ones);
+                                    texts/, index/ (the Librarian's works and index); study/, eval/;
+                                    words/<work>.json, audio/<work>/ (study readings, recordings)
+data/hosted/                        on a server: members, sessions, tokens (hashes only), the OCR queue
+data/sync.log, data/works/<id>/sync.json   what amocr sync did, and what it last pushed
 data/merged.json, data/trash/       books merged into another (amocr merge)
 ```
 
@@ -94,7 +101,7 @@ engine, config and version, e.g. `tesseract-san+hin-psm3-5.5.4`,
 2. Register it in `engines/__init__.py`.
 3. Wire it into `cmd_ocr`. Paid engines must pass `amocr estimate` (budget cap)
    before running.
-4. Run it on the pilot pages and compare with `amocr eval`.
+4. Run it on validated pages and compare with `amocr eval`.
 
 Surya is in (`engines/surya.py`, optional; see [engines.md](engines.md)).
 A Google/Azure engine is the obvious next candidate.
@@ -154,5 +161,9 @@ fetch against a fake drive in a temp folder. No network, no Proton account.
 ## Conventions
 
 - Keep the scans, book text and answer keys out of git; only code and docs (the repo is public).
-- Never bind the viewer beyond 127.0.0.1. Remote use goes through `ssh -L`.
+- Never bind the viewer beyond 127.0.0.1 without `--hosted` (members only); a member's own viewer is
+  reached remotely through `ssh -L`.
 - Anything that sends pages off the machine must check `work.restricted`.
+- Every AI output is labelled and checked by people; the code never lets an AI mark its own output
+  checked (CLAUDE.md, "Rules that never bend").
+- Proofread is one standard view for every book: no book-specific branches in the viewer.
