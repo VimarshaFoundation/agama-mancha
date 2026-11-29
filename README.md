@@ -5,6 +5,10 @@ The team's workbench for Agama Mancha, a library of the Sarvāmnāya literature
 shows who is working on what, and turns scanned Sanskrit and Hindi books into
 accurate, checkable text, page by page, assembled into citable units.
 
+The aim is twofold: a **reliable source of all the āgamas**, exact to the print, and a place to
+**study them slowly and rigorously**: their sound as well as their meaning, in layers, down to the
+Sanskrit roots, across texts (see [the plan's Purpose](docs/plan.md#purpose-a-reliable-source-and-a-place-for-slow-study)).
+
 - **Tesseract** and **Surya** (optional, local) read every page for free.
 - **Claude**, run by each volunteer in Claude Code with their own account,
   re-reads pages: it fixes misreadings, labels verses, commentary and
