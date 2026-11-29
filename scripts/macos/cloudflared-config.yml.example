@@ -1,0 +1,9 @@
+# Cloudflare Tunnel for Agama Mancha: copy to ~/.cloudflared/config.yml (as the server's account)
+# and fill in the tunnel's id and the host name (docs/deploy-mac.md). The app listens on 127.0.0.1
+# only; the tunnel connects out to Cloudflare, so no port is opened on the router.
+tunnel: <TUNNEL-ID>
+credentials-file: /Users/<account>/.cloudflared/<TUNNEL-ID>.json
+ingress:
+  - hostname: agama.<your domain>
+    service: http://127.0.0.1:8770
+  - service: http_status:404

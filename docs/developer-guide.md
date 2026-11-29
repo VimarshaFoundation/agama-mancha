@@ -45,6 +45,7 @@ src/librarian/       the Librarian (docs/librarian.md): etext/gretil/importer (w
 scripts/voice/       read_aloud.py: verses read aloud by the local voice, in its own environment
 scripts/windows/     the home server: serve, redeploy, sync, and their scheduled tasks (docs/hosted-server.md)
 scripts/linux/       the VPS: deploy.sh, systemd units, Caddy/nginx examples (docs/deploy-vps.md)
+scripts/macos/       a Mac: launchd jobs, deploy.sh, Cloudflare Tunnel config (docs/deploy-mac.md)
 .github/workflows/   tests.yml (every push, three OSes); deploy.yml (merges to main → the VPS, once switched on)
 tests/               pytest; fake_proton.py stands in for the Proton CLI
 .claude/skills/      setup (new machine), ocr-book (volunteer flow), ocr-view (viewer, chat)
