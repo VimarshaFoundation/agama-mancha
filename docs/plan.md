@@ -2,12 +2,53 @@
 
 Agreed 2026-11-25. The goal: one application in which anyone on the team sees every
 book in the library, picks one to work on, and sees who is working on what and how far
-each book has got. There is no server: the **material folder** on Proton Drive is the
+each book has got. At first there was no server: the **material folder** on Proton Drive is the
 shared board, and every volunteer's copy of the app reads it and writes only its own
-small files there.
+small files there. Since 2026-11-26 a members-only hosted server is being added on top (below,
+"A hosted version"); Proton stays the team's store.
 
 The library today: **976 PDFs, 32.8 GB** (Authors 325, Texts 336, Studies 173,
 Miscellaneous 66, Reference 60, Kula Internal Documents 15).
+
+## Purpose: a reliable source, and a place for slow study
+
+*Stated by the owner, 2026-11-28.* The āgamas are hard to understand because their meaning lies both in
+**what they say** and in **how they sound**, and neither is obvious. A proper study uncovers meaning in
+layers. It takes repeated study: absorbing how a text sounds, and working out what it means by
+**triangulating** three things across different āgamas: a sādhaka's regular practice, the sound, and the
+meaning.
+
+So Agama Mancha has two aims:
+
+1. **A reliable source of all the āgamas**: the text exactly as printed, checked line by line by two
+   people, citable, and always traceable to the scan. Everything built so far (OCR, proofreading,
+   validation, history, assembly) serves this, and it comes first: study is only as good as the text.
+2. **A place where people spend hours studying them, slowly and rigorously**, including learning the
+   Sanskrit roots (dhātus) from which the meaning grows.
+
+### The layers a study needs
+
+| Layer | What it means in Agama Mancha | Today |
+|---|---|---|
+| **Sound** | each verse with its metre and syllable pattern, the words separated (padapāṭha, sandhi split), recitation audio where the team has or makes recordings; mantras and bījas, where sound carries most | syllable counts exist (used to check verses); nothing shown to readers |
+| **Words and roots** | every word linked to its root (dhātu) and form; a root opens every passage across the āgamas where its words occur | not started |
+| **Meaning, in layers** | the plain sense, the commentary, further commentaries and teachers, as separate layers to show or hide; never one flattened "translation" | commentary linked to its verses (assembly); the reader shows it in context |
+| **Triangulation** | parallel passages, the same term in different works, each tradition's reading side by side with its source; disagreements shown, not merged | search across works; verse lines compared with another edition; the Librarian shows disagreeing sources apart |
+| **Repeated study** | a reader's own notes on a passage, passages to return to, a record of what they have studied and how often | not started |
+| **Practice** | personal and often given by a teacher: only the reader's own private notes, never interpreted by the site; restricted texts stay restricted | restricted texts never go to Claude |
+
+*Study with Claude* already answers from the library only, quoting the original with a translation and
+citing every passage; it is a companion to this study, not a substitute for a teacher or for the text.
+
+### Decisions before building the study layers
+
+1. **Sources for roots and grammar.** Dictionaries and analysers (Monier-Williams, the Dhātupāṭha, the
+   Sanskrit Heritage reader, the Digital Corpus of Sanskrit and others) each have their own licence:
+   check each before use, as Surya's was (docs/engines.md).
+2. **Order of work.** Finish one text end to end (the Mālinīvijayottara: every page validated,
+   assembled), then build the study layers on it, so they are tried on real, reliable text before they
+   cover all the āgamas.
+3. **Recordings.** Whether the team has, or will make, recitations; who recites; their rights.
 
 ## Phases
 
