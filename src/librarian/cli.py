@@ -43,6 +43,10 @@ def main(argv=None) -> None:
     p.add_argument("action", choices=["next", "import", "push", "show", "check", "roots"])
     p.add_argument("what", nargs="?", help="next/import: a work id (ET-0002); show/check: a unit id; roots: a root (optional)")
     p.add_argument("-n", type=int, default=10, help="next: how many verses")
+    p = sub.add_parser("audio", help="verses read aloud by a local AI voice: todo (for scripts/voice/read_aloud.py), push, status")
+    p.add_argument("action", choices=["todo", "push", "status"])
+    p.add_argument("what", nargs="?", help="a work id (ET-0002); push: optional")
+    p.add_argument("-n", type=int, default=1000, help="todo: at most this many verses")
     a = ap.parse_args(argv)
     from . import remote
 
@@ -54,6 +58,8 @@ def main(argv=None) -> None:
         return _remote(a, srv)
     if a.cmd == "words":
         return _words(a, srv)
+    if a.cmd == "audio":
+        return _audio(a, srv)
 
     if a.cmd == "ingest":
         from . import etext
@@ -249,6 +255,58 @@ def _words(a, srv: str | None) -> None:
         else:
             for r_, occ in sorted(idx.items(), key=lambda kv: -len(kv[1])):
                 print(f"{r_:12} {len(occ):4}  {occ[0].get('sense') or ''}")
+
+
+def _verses(work: str) -> list[dict]:
+    """Every Sanskrit root-text verse of a work, in reading order."""
+    from . import store, words
+
+    c = store.context(_first_unit(work))
+    units = [u for ch in c["chapters"] for u in store.context(c["units"][0]["id"], ch)["units"]] if c else []
+    return [u for u in units if u["layer"] == "mula" and u.get("lang") == "san" and u.get("iast") and words.letters(u["iast"])]
+
+
+def _audio(a, srv: str | None) -> None:
+    """Recordings by the local AI voice: what's left to read, and sending them to the team's server."""
+    import base64
+
+    from . import audio, remote
+
+    if a.action == "todo":
+        if not a.what:
+            raise SystemExit("which work? e.g. uv run librarian audio todo ET-0002")
+        have = audio.of_work(a.what)
+        verses = [u for u in _verses(a.what) if u["id"] not in have or audio.stale(have[u["id"]], u)]
+        todo = audio.audio_dir() / "todo" / f"{a.what}.json"
+        todo.parent.mkdir(parents=True, exist_ok=True)
+        todo.write_text(json.dumps({"audio_dir": str(audio.audio_dir()), "verses": [
+            {"id": u["id"], "work": u["work"], "iast": u["iast"], "speak": audio.spoken_text(u["text"])} for u in verses[: a.n]]},
+            ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"{min(a.n, len(verses))} of {len(verses)} verse(s) of {a.what} without a recording listed in {todo}\n"
+              f"Read them aloud (a local voice; its own environment, ~3.5 GB model the first time):\n"
+              f"  uv run scripts/voice/read_aloud.py {todo}")
+    elif a.action == "push":
+        if not srv:
+            raise SystemExit("push sends recordings to the team's server: uv run librarian --hosted audio push [work]")
+        for w in ([a.what] if a.what else audio.works_recorded()):
+            n = bad = 0
+            for uid, m in audio.of_work(w).items():
+                try:
+                    remote.call(srv, "/api/librarian/audio", a.token, body={
+                        "unit": uid, "meta": m, "data": base64.b64encode(audio.paths(uid)[0].read_bytes()).decode()})
+                    n += 1
+                except SystemExit as e:
+                    bad += 1
+                    print(f"{uid}: not sent ({e})")
+            print(f"{w}: {n} recording(s) sent to {srv}" + (f", {bad} refused" if bad else ""))
+    else:
+        if not a.what:
+            raise SystemExit("which work?")
+        have, verses = audio.of_work(a.what), _verses(a.what)
+        by = {}
+        for m in have.values():
+            by[m.get("status", "ai")] = by.get(m.get("status", "ai"), 0) + 1
+        print(f"{a.what}: {len(have)} of {len(verses)} verses recorded ({', '.join(f'{v} {k}' for k, v in by.items()) or 'none'})")
 
 
 def _first_unit(work: str) -> str:

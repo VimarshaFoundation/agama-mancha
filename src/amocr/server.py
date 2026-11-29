@@ -462,6 +462,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(files("amocr").joinpath("librarian.html").read_bytes(), "text/html; charset=utf-8")
             if parts[:2] == ["api", "librarian"]:
                 return self._json(_librarian_get(parts[2:], parse_qs(url.query)))
+            if len(parts) == 3 and parts[0] == "audio":      # a verse read aloud: /audio/<work>/<verse file>.m4a
+                from librarian import audio
+
+                if not re.fullmatch(r"[A-Za-z]{2}-\d{4}", parts[1]) or not re.fullmatch(r"[\w.-]+\.m4a", parts[2]):
+                    raise LookupError("no such recording")
+                f = audio.audio_dir() / parts[1] / parts[2]
+                if not f.is_file():
+                    raise LookupError("no such recording")
+                return self._send(f.read_bytes(), "audio/mp4")
             if parts == ["me.js"]:
                 return self._send(files("amocr").joinpath("me.js").read_bytes(), "text/javascript; charset=utf-8")
             if parts == ["theme.css"]:
@@ -762,6 +771,31 @@ class Handler(BaseHTTPRequestHandler):
                                              cites=[str(c) for c in b.get("cites") or []], by="claude"))
             except (ValueError, RuntimeError, json.JSONDecodeError) as e:
                 return self._err(str(e))
+        if parts[:3] == ["api", "librarian", "audio"]:          # a recording pushed from a member's machine, or marked
+            try:
+                _, _, store = _librarian()
+                from librarian import audio
+
+                if Handler.hosted and self._role() == "reader":
+                    raise ValueError("readers don't add or mark recordings")
+                b = self._body()
+                u = store.get(str(b.get("unit", "")), context=0)
+                if not u:
+                    raise LookupError("no such passage")
+                if parts[3:] == ["mark"]:
+                    return self._json(audio.mark(u["id"], str(b.get("status", "")), members.who() or "someone", str(b.get("note", ""))))
+                if parts[3:] == []:
+                    import base64
+
+                    have, m = audio.meta(u["id"]), b.get("meta") or {}
+                    if have and have.get("status") != "ai" and m.get("status", "ai") == "ai":
+                        return self._json(have | {"kept": True})   # listened to here: an AI-only copy doesn't replace it
+                    return self._json(audio.put(u, base64.b64decode(str(b.get("data", ""))), m))
+                raise LookupError("not found")
+            except LookupError as e:
+                return self._err(str(e), HTTPStatus.NOT_FOUND)
+            except (ValueError, RuntimeError, json.JSONDecodeError) as e:
+                return self._err(str(e))
         if parts[:3] == ["api", "librarian", "words"]:          # store a reading (from a volunteer's Claude), or check one
             try:
                 _, _, store = _librarian()
@@ -948,6 +982,10 @@ def _librarian_get(parts: list[str], q: dict) -> object:
         rec = words.get(u["work"], u["id"])
         return {"unit": u["id"], "iast": u.get("iast"), "scan": words.scan(u.get("iast") or ""), "reading": rec,
                 "stale": bool(rec and words.stale(rec, u))}
+    if parts == ["audio"]:                             # which verses of a work have a recording, and their state
+        from librarian import audio
+
+        return audio.of_work(one("work"))
     if parts == ["root"]:                              # a root's words across every read verse
         from librarian import words
 

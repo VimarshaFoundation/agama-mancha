@@ -107,7 +107,8 @@ Proton path:
 
 The same run brings the **study readings** (word-by-word readings of verses, docs/librarian.md) together
 with `<material folder>/library/words/`, verse by verse: a checked reading is never replaced by an
-unchecked one, and each must still spell its verse here.
+unchecked one, and each must still spell its verse here. Likewise the **recordings** of verses read
+aloud (`<material folder>/library/audio/`): one a person listened to is never replaced by an unlistened copy.
 
 What never goes to Proton: members, passwords, sessions and tokens (`data\hosted\`) and the server's
 settings. Back those up privately.

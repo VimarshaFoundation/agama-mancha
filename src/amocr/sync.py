@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -119,13 +120,14 @@ def sync(ids: list[str] | None = None, push_unchanged: bool = False, log=print) 
             _record(r)
             log(_line(r))
         if not ids:                                    # a full sync also brings the study readings together
-            try:
-                r = sync_words(push_unchanged)
-            except (SystemExit, Exception) as e:  # noqa: BLE001
-                failed += 1
-                r = {"book": "study readings", "failed": str(e)[:300]}
-            _record(r)
-            log(_line(r))
+            for name, fn in (("study readings", sync_words), ("recordings", sync_audio)):
+                try:
+                    r = fn(push_unchanged)
+                except (SystemExit, Exception) as e:  # noqa: BLE001
+                    failed += 1
+                    r = {"book": name, "failed": str(e)[:300]}
+                _record(r)
+                log(_line(r))
     return failed
 
 
@@ -183,11 +185,73 @@ def sync_words(push_unchanged: bool = False) -> dict:
     return out
 
 
+def sync_audio(push_unchanged: bool = False) -> dict:
+    """Verses read aloud: pull recordings this machine lacks (or that someone listened to there), push what changed."""
+    import posixpath
+    import shutil
+    import tempfile
+
+    try:
+        from librarian import audio
+    except ImportError:
+        return {"book": "recordings", "skipped": "the librarian isn't installed here"}
+    from . import book
+    from .proton import results_root
+
+    pd, cfg = book._proton()
+    remote = posixpath.join(results_root(cfg.proton_root, cfg.material), "library", "audio")
+    got = 0
+    if pd.exists(remote):
+        tmp = Path(tempfile.mkdtemp(dir=data_dir()))
+        try:
+            pd.download(remote, tmp)
+            for side in sorted((tmp / "audio").glob("*/*.json")):
+                rec = side.with_suffix(".m4a")
+                if not rec.exists() or not re.fullmatch(r"[A-Za-z]{2}-\d{4}", side.parent.name):
+                    continue
+                try:
+                    m = json.loads(side.read_text(encoding="utf-8"))
+                    mine = audio.meta(m["unit"])
+                except (ValueError, KeyError, json.JSONDecodeError):
+                    continue
+                if mine is None or (mine.get("status") == "ai" and m.get("status") in ("checked", "flagged")):
+                    dest_rec, dest_side = audio.paths(m["unit"])
+                    dest_rec.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(rec, dest_rec)
+                    shutil.copy2(side, dest_side)
+                    got += 1
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    state = data_dir() / "library" / "audio-sync.json"
+    works = audio.works_recorded()
+    h = hashlib.sha256()
+    for w in works:
+        h.update(_words_fingerprint(audio.audio_dir() / w).encode())
+        for f in sorted((audio.audio_dir() / w).glob("*.m4a")):
+            st = f.stat()
+            h.update(f"{f.name}\0{st.st_size}\0{st.st_mtime_ns}\n".encode())
+    fp = h.hexdigest()
+    last = json.loads(state.read_text(encoding="utf-8")).get("pushed") if state.exists() else None
+    out = {"book": "recordings", "pulled": got}
+    if works and (fp != last or push_unchanged):
+        pd.mkdir_p(remote)
+        for w in works:
+            pd.upload(audio.audio_dir() / w, remote)
+        state.write_text(json.dumps({"pushed": fp, "pushed_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}), encoding="utf-8")
+        out["pushed"] = f"{len(works)} work(s) to {remote}"
+    else:
+        out["pushed"] = "unchanged"
+    return out
+
+
 def _line(r: dict) -> str:
     if "failed" in r:
         return f"{r['book']}: FAILED: {r['failed']}"
     if "skipped" in r:
         return f"{r['book']}: skipped, {r['skipped']}"
+    if r["book"] == "recordings":
+        return (f"recordings: {r['pulled']} pulled; "
+                + ("nothing new to push" if r["pushed"] == "unchanged" else f"pushed {r['pushed']}"))
     if r["book"] == "study readings":
         got = "; ".join(f"{w}: " + (x["error"] if "error" in x else f"{x['added']} added, {x['updated']} updated"
                                      + (f", conflicts {', '.join(x['conflicts'])}" if x["conflicts"] else "")

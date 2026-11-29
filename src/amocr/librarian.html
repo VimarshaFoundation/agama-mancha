@@ -44,6 +44,9 @@ th { color: var(--muted); font-weight: 600; font-family: Raleway, sans-serif; }
 .reader .src { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
 /* The slow-study layer: a verse's scansion and its word-by-word reading (librarian/words.py). */
 .wbtn { font-size: 12px; padding: 0 8px; margin-left: 6px; }
+.lbtn { font-size: 12px; padding: 0 8px; margin-left: 6px; }
+.lbtn.playing { border-color: var(--accent); }
+.wordsbox .rec { font-size: 12px; margin: 4px 0 8px; } .wordsbox .rec button { font-size: 12px; padding: 0 7px; margin-left: 4px; }
 .wbtn .wst { font-size: 10px; margin-left: 4px; color: var(--muted); }
 .wordsbox { grid-column: 2; margin: 6px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 14px; }
 .wordsbox .scan { display: flex; flex-wrap: wrap; gap: 2px 3px; margin: 2px 0 6px; font-family: inherit; }
@@ -357,7 +360,7 @@ async function renderReader(id, chapter) {
       <div class="ref"><span>${esc(u.verse)}</span><span class="lay">${esc(u.layer)}</span>${u.status === "draft" ? `<span class="lay">draft</span>` : ""}</div>
       <div><div class="deva" lang="${esc(u.lang || "sa")}">${esc(u.text)}</div>
         ${u.iast && u.lang === "san" ? `<div class="iast">${esc(u.iast)}</div>` : ""}
-        <div class="acts muted"><code>${esc(u.id)}</code> ${scanLink(c.book, u)}${u.lang === "san" && u.layer === "mula" && u.iast ? `<button class="wbtn" data-words="${esc(u.id)}" title="The verse word by word: scansion, words, roots, forms, a literal reading">Words<span class="wst"></span></button>` : ""}</div></div></div>`).join("")}</div>`;
+        <div class="acts muted"><code>${esc(u.id)}</code> ${scanLink(c.book, u)}${u.lang === "san" && u.layer === "mula" && u.iast ? `<button class="wbtn" data-words="${esc(u.id)}" title="The verse word by word: scansion, words, roots, forms, a literal reading">Words<span class="wst"></span></button><button class="lbtn" data-listen="${esc(u.id)}" hidden title="Hear the verse read aloud by an AI voice (Aryan, AI4Bharat Indic Parler-TTS): not a teacher's recitation">▶ Listen</button>` : ""}</div></div></div>`).join("")}</div>`;
   $("back").onclick = () => history.length > 1 ? history.back() : (location.hash = "");
   const goCh = (x) => x && renderReader(id, x);
   $("prev").onclick = () => goCh(c.prev); $("next").onclick = () => goCh(c.next);
@@ -374,7 +377,25 @@ async function renderReader(id, chapter) {
 }
 
 // ---- Words: the slow-study layer (scansion from the text; the reading drafted by Claude, checked by people)
+let AUDIO = {}, PLAYER = null;
+function listen(uid, btn) {
+  if (PLAYER && PLAYER.dataset.uid === uid && !PLAYER.paused) { PLAYER.pause(); return; }
+  if (PLAYER) { PLAYER.pause(); document.querySelectorAll(".lbtn.playing").forEach((b) => { b.classList.remove("playing"); b.textContent = "▶ Listen"; }); }
+  const [w] = uid.split("/");
+  PLAYER = new Audio(`/audio/${encodeURIComponent(w)}/${encodeURIComponent(uid.replaceAll("/", "_"))}.m4a`);
+  PLAYER.dataset.uid = uid;
+  const done = () => { btn.classList.remove("playing"); btn.textContent = "▶ Listen"; };
+  PLAYER.onplay = () => { btn.classList.add("playing"); btn.textContent = "❚❚ Pause"; };
+  PLAYER.onpause = done; PLAYER.onended = done;
+  PLAYER.play().catch((e) => { done(); btn.title = "Couldn't play: " + e.message; });
+}
 async function wordsWire(c) {
+  try { AUDIO = await api(`/api/librarian/audio?work=${encodeURIComponent(c.work.id)}`); } catch { AUDIO = {}; }
+  document.querySelectorAll("button[data-listen]").forEach((b) => {
+    if (!AUDIO[b.dataset.listen]) return;
+    b.hidden = false;
+    b.onclick = (e) => { e.stopPropagation(); listen(b.dataset.listen, b); };
+  });
   const btns = [...document.querySelectorAll("button[data-words]")];
   btns.forEach((b) => (b.onclick = (e) => { e.stopPropagation(); wordsToggle(b.dataset.words); }));
   try {
@@ -390,13 +411,29 @@ async function wordsToggle(uid) {
   el.appendChild(box);
   let d;
   try { d = await api(`/api/librarian/words?id=${encodeURIComponent(uid)}`); } catch (e) { box.textContent = e.message; return; }
-  box.innerHTML = wordsHtml(d);
+  box.innerHTML = recHtml(uid) + wordsHtml(d);
+  box.querySelectorAll("[data-recmark]").forEach((b) => (b.onclick = async () => {
+    const note = b.dataset.recmark === "flagged" ? prompt("What sounds wrong? (a word, a syllable)") : "";
+    if (note === null) return;
+    try {
+      AUDIO[uid] = await api("/api/librarian/audio/mark", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ unit: uid, status: b.dataset.recmark, note }) });
+      box.querySelector(".rec").outerHTML = recHtml(uid);
+    } catch (e) { b.insertAdjacentText("afterend", " " + e.message); }
+  }));
   const chk = box.querySelector("[data-check]");
   if (chk) chk.onclick = async () => {
     try { await api("/api/librarian/words/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ unit: uid }) }); }
     catch (e) { chk.insertAdjacentText("afterend", " " + e.message); return; }
     box.remove(); wordsToggle(uid); const b = el.querySelector("[data-words] .wst"); if (b) b.textContent = "✓ checked";
   };
+}
+function recHtml(uid) {
+  const m = AUDIO[uid];
+  if (!m) return `<div class="rec muted">No recording yet (made on a member's machine: <code>uv run scripts/voice/read_aloud.py</code>).</div>`;
+  const state = m.status === "checked" ? `listened to and right (${esc(m.checked_by || "")})`
+    : m.status === "flagged" ? `flagged by ${esc(m.checked_by || "")}: ${esc(m.note || "")}` : "not listened to by a person yet";
+  return `<div class="rec muted">Recording: AI voice (${esc(m.voice || "")}, ${esc(m.model || "")}), not a teacher's recitation · ${state}
+    ${m.status !== "checked" ? `<button data-recmark="checked" title="You listened: every syllable is right">Sounds right</button>` : ""}<button data-recmark="flagged" title="Something is mispronounced: say where">Flag</button></div>`;
 }
 function wordsHtml(d) {
   const sc = d.scan, r = d.reading;

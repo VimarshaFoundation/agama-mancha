@@ -124,6 +124,29 @@ CC BY-NC-SA) travel with them.
 
 Started 2026-11-28 with the Vijñānabhairava (ET-0002): the Devī's questions (p1, 1–6, p2) read.
 
+## Listen: verses read aloud
+
+Verses with a recording have **▶ Listen** beside **Words**. The voice is local AI: **AI4Bharat Indic
+Parler-TTS** (Apache-2.0; Sanskrit is one of its languages), voice **"Aryan, slow"**, chosen by listening
+to verse 1 of the Vijñānabhairava against other voices (the Mac's Hindi voice; other described voices),
+which were not usable. It runs on a member's machine (the Mac Studio: about 8 s a verse, 60 KB as AAC);
+nothing is sent anywhere. It is an AI voice, not a teacher's recitation, and the reader says so. In the
+Words panel, a member who has listened can press **Sounds right**, or **Flag** and say what's wrong.
+
+Making recordings (the model, ~3.5 GB, downloads once from Hugging Face: sign in with
+`uvx --from huggingface_hub hf auth login` after accepting the model's terms on its page):
+
+```sh
+uv run librarian audio todo ET-0002            # the verses without a recording (or -n 50)
+uv run scripts/voice/read_aloud.py data/library/audio/todo/ET-0002.json   # its own environment
+uv run librarian --hosted audio push           # to the team's server
+uv run librarian audio status ET-0002
+```
+
+Recordings are `data/library/audio/<work>/<verse>.m4a` with a `.json` beside each (voice, model, text,
+whether a person listened); never in git; on Proton through `amocr sync` like the readings (one a person
+listened to is never replaced by an unlistened copy).
+
 ## Not yet
 
 - Work cards and the concept glossary (cross-language questions lean on meaning search until then).

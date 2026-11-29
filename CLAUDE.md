@@ -86,7 +86,8 @@ In short:
 - `literal` stays close to the Sanskrit and keeps technical terms (śakti, bhairava, dhāraṇā …), with
   their sense in `notes`. Interpretation beyond the words is the commentaries' and the reader's.
 - Readings are shown as AI readings, unchecked, until a person checks them. Never mark one checked
-  yourself.
+  yourself. Likewise recordings (verses read aloud by the local voice, `scripts/voice/read_aloud.py`):
+  never mark one as sounding right; only a person who has listened can.
 
 ## Studying with the librarian (the reader's study chat)
 
