@@ -9,6 +9,10 @@ OCR workers pushed, then pushes the server's proofreading back up.
   push   the book's export folder (readings, saved text, history, status), only when something
          changed since the last push: a 460-page book isn't uploaded every half hour for nothing
 
+It does the same for the slow-study readings (librarian/words.py): every work's readings go to
+<material folder>/library/words/<work>.json; ones from Proton are merged verse by verse (a checked
+reading is never replaced by an unchecked one; each must still spell its verse here).
+
 What never goes to Proton: members, passwords, sessions and tokens (data/hosted/), and the
 server's settings. They aren't part of a book's export.
 """
@@ -114,7 +118,69 @@ def sync(ids: list[str] | None = None, push_unchanged: bool = False, log=print) 
                 r = {"book": w.id, "failed": str(e)[:300]}
             _record(r)
             log(_line(r))
+        if not ids:                                    # a full sync also brings the study readings together
+            try:
+                r = sync_words(push_unchanged)
+            except (SystemExit, Exception) as e:  # noqa: BLE001
+                failed += 1
+                r = {"book": "study readings", "failed": str(e)[:300]}
+            _record(r)
+            log(_line(r))
     return failed
+
+
+def _words_fingerprint(d: Path) -> str:
+    h = hashlib.sha256()
+    for f in sorted(d.glob("*.json")) if d.exists() else []:
+        st = f.stat()
+        h.update(f"{f.name}\0{st.st_size}\0{st.st_mtime_ns}\n".encode())
+    return h.hexdigest()
+
+
+def sync_words(push_unchanged: bool = False) -> dict:
+    """The study readings: pull from the material folder and merge, then push what changed."""
+    import posixpath
+    import tempfile
+
+    try:
+        from librarian import store, words
+    except ImportError:
+        return {"book": "study readings", "skipped": "the librarian isn't installed here"}
+    from . import book
+    from .proton import results_root
+
+    pd, cfg = book._proton()
+    remote = posixpath.join(results_root(cfg.proton_root, cfg.material), "library", "words")
+    out = {"book": "study readings", "pulled": {}}
+    if pd.exists(remote):
+        tmp = Path(tempfile.mkdtemp(dir=data_dir()))
+        try:
+            pd.download(remote, tmp)
+            for f in sorted((tmp / "words").glob("*.json")):
+                try:
+                    recs = json.loads(f.read_text(encoding="utf-8"))
+                    units = {uid: u for uid in recs if (u := store.get(uid, context=0)) and u["work"] == f.stem}
+                    out["pulled"][f.stem] = words.merge(f.stem, recs, units)
+                except (ValueError, json.JSONDecodeError) as e:
+                    out["pulled"][f.stem] = {"error": str(e)[:200]}
+        finally:
+            import shutil
+
+            shutil.rmtree(tmp, ignore_errors=True)
+    state = data_dir() / "library" / "words-sync.json"
+    fp = _words_fingerprint(words.words_dir())
+    last = json.loads(state.read_text(encoding="utf-8")).get("pushed") if state.exists() else None
+    files = sorted(words.words_dir().glob("*.json")) if words.words_dir().exists() else []
+    if files and (fp != last or push_unchanged):
+        pd.mkdir_p(remote)
+        for f in files:
+            pd.upload(f, remote)
+        state.write_text(json.dumps({"pushed": _words_fingerprint(words.words_dir()),
+                                     "pushed_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}), encoding="utf-8")
+        out["pushed"] = f"{len(files)} work(s) to {remote}"
+    else:
+        out["pushed"] = "unchanged"
+    return out
 
 
 def _line(r: dict) -> str:
@@ -122,6 +188,12 @@ def _line(r: dict) -> str:
         return f"{r['book']}: FAILED: {r['failed']}"
     if "skipped" in r:
         return f"{r['book']}: skipped, {r['skipped']}"
+    if r["book"] == "study readings":
+        got = "; ".join(f"{w}: " + (x["error"] if "error" in x else f"{x['added']} added, {x['updated']} updated"
+                                     + (f", conflicts {', '.join(x['conflicts'])}" if x["conflicts"] else "")
+                                     + (f", refused {', '.join(x['invalid'])}" if x["invalid"] else ""))
+                        for w, x in r["pulled"].items()) or "nothing on Proton yet"
+        return f"study readings: {got}; " + ("nothing new to push" if r["pushed"] == "unchanged" else f"pushed {r['pushed']}")
     p = r["pulled"]
     pulled = "nothing on Proton yet" if p.get("remote") == "none yet" else (
         f"{p.get('results', 0)} readings, {p.get('groundtruth', 0)} saved pages pulled"
