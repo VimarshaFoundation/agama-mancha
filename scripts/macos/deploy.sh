@@ -1,10 +1,12 @@
 #!/bin/bash
 # Bring the Mac's Agama Mancha up to date with GitHub's main and restart it (docs/deploy-mac.md).
-# launchd runs it every 5 minutes (run.sh deploy); by hand, as the account that owns the checkout:
-#   scripts/macos/deploy.sh            # only if main changed (or the server runs older code)
-#   scripts/macos/deploy.sh --force    # restart anyway
-#   scripts/macos/deploy.sh <commit>   # an earlier commit of main (to roll back; the next run moves
-#                                      # forward again unless deploys are paused: touch data/deploy.paused)
+# Run by GitHub Actions over SSH, through the Cloudflare Tunnel (.github/workflows/deploy.yml), after
+# every merge to main; or by hand, as the account that owns the checkout:
+#   scripts/macos/deploy.sh                  # the latest main (restarts only if something changed)
+#   scripts/macos/deploy.sh --force          # restart anyway
+#   scripts/macos/deploy.sh deploy <commit>  # an earlier commit of main (to roll back)
+# Over SSH the key is a forced command: what the workflow sent arrives in SSH_ORIGINAL_COMMAND and is
+# only read as "deploy [commit]", the commit checked to be hex and on main. Nothing else runs.
 # data/ (library, index, members, proofreading) is not in git and is never touched.
 # Local edits to the code make it stop rather than overwrite them.
 # The body is a function, read whole before it runs, so the pull can rewrite this file safely.
@@ -13,17 +15,19 @@ main() {
   export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
   local branch="${AMOCR_DEPLOY_BRANCH:-main}" port="${AMOCR_PORT:-8770}"
   cd "$(dirname "$0")/../.."
+  mkdir -p data
+  exec > >(tee -a data/redeploy.log) 2>&1     # to whoever asked (GitHub's log) and to the Mac's log
   say() { echo "$(date '+%Y-%m-%d %H:%M')  $*"; }
   serving() { curl -fsS -m 3 "http://127.0.0.1:$port/api/version" 2>/dev/null | sed -n 's/.*"code": *"\([0-9a-f]*\)".*/\1/p' || true; }
 
-  local force="" want=""
-  case "${1:-}" in
-    "") ;;
-    --force) force=1 ;;
-    *) [[ "$1" =~ ^[0-9a-f]{7,40}$ ]] || { say "usage: deploy.sh [--force | <commit of $branch>]"; exit 2; }
-       want="$1" ;;
-  esac
-  if [ -z "$want" ] && [ -z "$force" ] && [ -e data/deploy.paused ]; then exit 0; fi
+  local request="${SSH_ORIGINAL_COMMAND-$*}" force="" want=""
+  if [[ "$request" =~ ^deploy[[:space:]]+([0-9a-f]{7,40})$ ]]; then
+    want="${BASH_REMATCH[1]}"
+  elif [ "$request" = "--force" ] && [ -z "${SSH_ORIGINAL_COMMAND+set}" ]; then
+    force=1                                  # by hand only
+  elif [ -n "$request" ] && [ "$request" != "deploy" ]; then
+    say "unknown request; only 'deploy' or 'deploy <commit>'"; exit 2
+  fi
   if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     say "local changes to the code; not updating:"; git status --short; exit 1
   fi
@@ -37,7 +41,7 @@ main() {
     git merge-base --is-ancestor "$target" "origin/$branch" || { say "$want isn't on $branch; refusing"; exit 2; }
   fi
   if [ "$before" = "$target" ] && [ -z "$force" ] && [ "$(serving)" = "$target" ]; then
-    exit 0                                   # up to date and running: nothing to do (and no log line)
+    say "up to date (${target:0:7}) and running"; exit 0
   fi
 
   if [ "$before" != "$target" ]; then

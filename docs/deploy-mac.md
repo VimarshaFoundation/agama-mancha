@@ -4,18 +4,21 @@ Agama Mancha can run on a Mac (the Mac Studio) in an account of its own, reached
 HTTPS address through a **Cloudflare Tunnel**: `cloudflared` on the Mac connects *out* to Cloudflare,
 so no port is opened on the router and the app itself listens on 127.0.0.1 only.
 
-Four launchd jobs run as that account, as system daemons, so they keep running after a restart and
+Three launchd jobs run as that account, as system daemons, so they keep running after a restart and
 whether or not anyone is signed in to it (`scripts/macos/install.sh`):
 
 | Job | What it does | Log (in `data/`) |
 |---|---|---|
 | `org.agamamancha.server` | the app (`amocr serve --hosted`), members only, on 127.0.0.1:8770; restarted if it stops | `serve.log` |
-| `org.agamamancha.tunnel` | `cloudflared`: `https://agama.<your domain>` → 127.0.0.1:8770 | `tunnel.log` |
-| `org.agamamancha.deploy` | every 5 minutes: when `main` changed, pull it, `uv sync`, restart the server | `redeploy.log` |
+| `org.agamamancha.tunnel` | `cloudflared`: `https://agama.<your domain>` → 127.0.0.1:8770, and SSH for deploys | `tunnel.log` |
 | `org.agamamancha.sync` | every 30 minutes: `amocr sync` with Proton Drive | `sync.log` |
 
-**Releases** come from `main`, as on the VPS: merge a pull request and the Mac runs it within
-5 minutes. GitHub never connects to the Mac (the `deploy` workflow's `VPS_DEPLOY` stays off).
+**Releases** come from `main`, as on the VPS: when a pull request is merged, GitHub Actions runs
+the tests, then connects to the Mac over SSH **through the tunnel**, and runs
+`scripts/macos/deploy.sh`, which pulls `main`, updates the dependencies and restarts the server
+(log: `redeploy.log`, and the workflow's log on GitHub). Two locks keep that SSH door shut to
+everyone else: Cloudflare Access lets through only GitHub's service token, and the key GitHub holds
+can run nothing but the deploy script. The Mac still opens no port to the internet.
 
 Below, *the account* is the one the server runs in (here `vimarsha`), and *an administrator* is an
 account that can use `sudo`. The account needs no administrator rights.
@@ -32,8 +35,11 @@ to work; if it runs in another account's login session, that account must stay s
 Ollama headless). A different address goes in the account's `~/.config/agama-mancha/server.env`
 as `AMOCR_OLLAMA=http://127.0.0.1:<port>`.
 
-**Remote Login** (System Settings → General → Sharing) lets you copy the data in over SSH (step 2);
-the account must be allowed under *Allow access for*.
+**Remote Login** (System Settings → General → Sharing): on, with the account allowed under *Allow
+access for*. GitHub's deploys come in through it (via the tunnel), and you can copy the data in
+over it (step 2). For SSH, turn off password sign-in so only keys work: in
+`/etc/ssh/sshd_config.d/100-agama.conf` put `PasswordAuthentication no` and
+`KbdInteractiveAuthentication no`, then turn Remote Login off and on again.
 
 ## 2. As the account, once
 
@@ -72,8 +78,9 @@ uv run amocr doctor          # the Proton lines should say ok
 cloudflared tunnel login                          # a browser: choose the domain; saves ~/.cloudflared/cert.pem
 cloudflared tunnel create agama-mancha            # prints the tunnel's id; saves ~/.cloudflared/<id>.json
 cloudflared tunnel route dns agama-mancha agama.<your domain>
+cloudflared tunnel route dns agama-mancha ssh-agama.<your domain>      # for GitHub's deploys
 cp scripts/macos/cloudflared-config.yml.example ~/.cloudflared/config.yml
-nano ~/.cloudflared/config.yml                    # the id (twice), the account name, the host name
+nano ~/.cloudflared/config.yml                    # the id (twice), the account name, the host names
 ```
 
 `~/.cloudflared/` holds the tunnel's credentials: keep it private to the account, never in git.
@@ -87,15 +94,69 @@ curl -s http://127.0.0.1:8770/api/version       # {"code": "<commit>"}
 ```
 
 Then open `https://agama.<your domain>`: the sign-in page. Running `install.sh` again replaces the
-jobs (do that after adding the tunnel's config, or if the jobs themselves change in a pull request);
-`sudo …/install.sh vimarsha --remove` stops and removes them.
+jobs (do that after adding the tunnel's config, after changing it, or if the jobs themselves change
+in a pull request); `sudo …/install.sh vimarsha --remove` stops and removes them.
 
 Cloudflare passes `X-Forwarded-Proto: https`, so the sign-in cookie is marked Secure. Requests may
 stay open for up to 100 seconds there, which covers the listeners' 55-second waits. Don't put
-Cloudflare Access in front of the whole site: helpers and listeners sign in with their tokens, not
-through a browser.
+Cloudflare Access in front of the website: helpers and listeners sign in with their tokens, not
+through a browser. Access goes only in front of `ssh-agama.<your domain>` (next).
 
-## 4. Switching the team over
+## 4. Deploys from GitHub
+
+**Cloudflare Access** (Cloudflare dashboard → Zero Trust; the free plan is enough):
+
+1. **Access → Service Auth → Service Tokens → Create**, named `github-deploy`. Copy its *Client ID*
+   and *Client Secret* straight into GitHub (below); Cloudflare shows the secret only once.
+2. **Access → Applications → Add → Self-hosted**: domain `ssh-agama.<your domain>`, one policy
+   with action **Service Auth** that includes only the service token `github-deploy`. Nothing else
+   gets through, not even a browser.
+
+**The deploy key.** On your own machine, a key used for nothing else:
+
+```sh
+ssh-keygen -t ed25519 -f agama-deploy -N "" -C "github-actions deploy"
+```
+
+As the account, in `~/.ssh/authorized_keys` (create `~/.ssh` with `mkdir -m 700 ~/.ssh`), add the
+public key **restricted to the deploy script**, so this key can do nothing else, whatever it's asked:
+
+```
+command="/Users/vimarsha/agama-mancha/scripts/macos/deploy.sh",restrict ssh-ed25519 AAAA… github-actions deploy
+```
+
+The script reads what the workflow sends only as `deploy` or `deploy <commit>`, and deploys a commit
+only if it is on `main`; anything else is refused.
+
+**The Mac's host key**, for GitHub to pin (on the Mac):
+
+```sh
+echo "ssh-agama.<your domain> $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
+```
+
+**GitHub:** **Settings → Environments → New environment → `production`**, with these
+**environment secrets**:
+
+| Secret | Value |
+|---|---|
+| `VPS_HOST` | `ssh-agama.<your domain>` |
+| `VPS_USER` | `vimarsha` |
+| `VPS_SSH_KEY` | the **private** key (`agama-deploy`, the whole file) |
+| `VPS_KNOWN_HOSTS` | the host-key line above |
+| `CF_ACCESS_CLIENT_ID` | the service token's Client ID |
+| `CF_ACCESS_CLIENT_SECRET` | the service token's Client Secret |
+
+(The names say VPS for history; they mean the server, wherever it runs.) Under the environment, set
+**Deployment branches → `main` only**, and if you want each deploy to wait for a click, **Required
+reviewers**. Then delete the private key from your machine: GitHub has the only copy it needs.
+
+**Switch deploys on** last: **Settings → Secrets and variables → Actions → Variables → New repository
+variable**, `VPS_DEPLOY` = `on`. Then **Actions → deploy → Run workflow** (empty commit) for the first
+deploy; its log ends with `running <commit> (was <commit>)`. If the server doesn't answer with the new
+commit within two minutes, the job fails and shows the server's last log lines; the previous code
+isn't restored automatically: run the workflow with the last good commit.
+
+## 5. Switching the team over
 
 1. Stop the Windows server and remove its scheduled tasks
    (`Unregister-ScheduledTask -TaskName "Agama Mancha redeploy","Agama Mancha sync" -Confirm:$false`),
@@ -111,10 +172,12 @@ through a browser.
 
 | | |
 |---|---|
-| release | merge a pull request into `main` (live within 5 minutes) |
-| update now | as the account: `scripts/macos/deploy.sh` (`--force` restarts anyway) |
-| roll back | revert the pull request; in an emergency `touch data/deploy.paused` then `scripts/macos/deploy.sh <commit>`; `rm data/deploy.paused` to resume |
+| release | merge a pull request into `main` (or Actions → deploy → Run workflow) |
+| roll back | revert the pull request; in an emergency, Run workflow with an earlier commit of `main` |
+| pause deploys | set `VPS_DEPLOY` to anything but `on` |
+| update by hand | as the account: `scripts/macos/deploy.sh` (`--force` restarts anyway) |
 | logs | `tail -f data/serve.log`; also `tunnel.log`, `redeploy.log`, `sync.log` |
+| revoke GitHub's access | delete the service token in Cloudflare, or the key's line in `~/.ssh/authorized_keys` |
 | restart | `scripts/macos/deploy.sh --force` (or `sudo launchctl kickstart -k system/org.agamamancha.server`) |
 | members | `uv run amocr member add "Name" --role proofreader` (prints an invite link) |
 | backups | `data/hosted/` (members) privately, e.g. nightly to another machine; the books are on Proton through sync |

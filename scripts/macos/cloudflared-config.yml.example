@@ -1,9 +1,13 @@
 # Cloudflare Tunnel for Agama Mancha: copy to ~/.cloudflared/config.yml (as the server's account)
 # and fill in the tunnel's id and the host name (docs/deploy-mac.md). The app listens on 127.0.0.1
 # only; the tunnel connects out to Cloudflare, so no port is opened on the router.
+# The second host name carries SSH for GitHub's deploys; it must be behind a Cloudflare Access
+# application that lets in only the deploy's service token (docs/deploy-mac.md, "Deploys from GitHub").
 tunnel: <TUNNEL-ID>
 credentials-file: /Users/<account>/.cloudflared/<TUNNEL-ID>.json
 ingress:
   - hostname: agama.<your domain>
     service: http://127.0.0.1:8770
+  - hostname: ssh-agama.<your domain>
+    service: ssh://127.0.0.1:22
   - service: http_status:404

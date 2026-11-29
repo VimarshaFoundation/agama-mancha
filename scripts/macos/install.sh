@@ -7,7 +7,6 @@
 # Jobs (each runs scripts/macos/run.sh <job> as <account>, logging to data/<job>.log):
 #   org.agamamancha.server   the app, on 127.0.0.1:8770, restarted if it stops
 #   org.agamamancha.tunnel   cloudflared, only if ~<account>/.cloudflared/config.yml exists
-#   org.agamamancha.deploy   every 5 minutes: update from main when it changed
 #   org.agamamancha.sync     every 30 minutes: amocr sync with Proton Drive
 set -euo pipefail
 account="${1:-}"; action="${2:-install}"
@@ -16,7 +15,7 @@ account="${1:-}"; action="${2:-install}"
 home=$(dscl . -read "/Users/$account" NFSHomeDirectory | awk '{print $2}')
 repo="$home/agama-mancha"
 dir=/Library/LaunchDaemons
-jobs=(server tunnel deploy sync)
+jobs=(server tunnel sync)
 
 for job in "${jobs[@]}"; do
   label="org.agamamancha.$job"
@@ -63,6 +62,5 @@ if [ -f "$home/.cloudflared/config.yml" ]; then
 else
   echo "skipped org.agamamancha.tunnel: no $home/.cloudflared/config.yml yet (run this again once it's there)"
 fi
-plist deploy '  <key>StartInterval</key><integer>300</integer>'
 plist sync '  <key>StartInterval</key><integer>1800</integer>'
-echo "logs: $repo/data/{serve,tunnel,redeploy,sync}.log   status: sudo launchctl list | grep agamamancha"
+echo "logs: $repo/data/{serve,tunnel,sync,redeploy}.log   status: sudo launchctl list | grep agamamancha"
