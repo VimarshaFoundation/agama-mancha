@@ -1,29 +1,26 @@
 # The material folder
 
-The OCR work here exists to produce the **library layer** of Agama Mancha (the
-Sarvamnaya library design: originals, cleaned text and catalog, immutable and
-versioned, with permanent IDs). The **material folder** on the shared drive is
-where that material collects. **Everything in it is for Vimarsha's internal
-use**; nothing is published.
+Everything Agama Mancha produces collects in the **material folder** on the team's Proton Drive: the
+catalog and who is working on what, every book's readings and proofread text, the assembled units, and
+the study readings and recordings. **Everything in it is for Vimarsha's internal use**; nothing is
+published. The server keeps its working copy in step with it (`amocr sync`); members' computers push to
+it directly when they OCR a book themselves.
 
 ## Where it lives
 
-A folder volunteers can write to, separate from the library of originals (which
-stays view-only for them). Proposed: **`[OCR Mirror]/Agama Mancha`**. The team's
-`[OCR Mirror]` is already a separate share that volunteers can be editors of; its
-existing contents (the team's ocrmypdf PDFs) stay as they are. A share of its own
-works just as well. Either way the owner should be the team, not one volunteer.
+`[OCR Mirror]/Agama Mancha`: a folder members can write to, in a share of its own, separate from the
+library of originals (which stays view-only for them). The team's `[OCR Mirror]` share also holds its
+ocrmypdf PDFs, which stay as they are; Proton gives one role for a whole share, so editors of it could
+change those too, but the tool only ever writes inside the material folder. The owner is the team, not
+one member.
 
-Proton gives one role for a whole share: editors of `[OCR Mirror]` could change
-the PDFs in it too. The tool only ever writes inside the material folder.
-
-Set it with `amocr init --material "/shared-with-me/[OCR Mirror]/Agama Mancha"`.
-The tool never creates that folder and refuses to run without the setting.
+The tool never creates the folder and refuses to run without the setting:
+`amocr init --material "/shared-with-me/[OCR Mirror]/Agama Mancha"`.
 
 ## Layout: legible names, like the library
 
-Each book's material sits at the same path as its PDF in the library, in a folder
-named after the PDF, so anyone can find a book's text by its name:
+Each book's material sits at the same path as its PDF in the library, in a folder named after the PDF,
+so anyone can find a book's text by its name:
 
 ```
 Agama Mancha/
@@ -32,38 +29,31 @@ Agama Mancha/
 │   ├── changes.jsonl              what each refresh found new, moved, changed or gone
 │   ├── board/<person>.json        each person's claims and their books' progress
 │   └── inventory/<person>.json    each person's text-layer measurements (amocr catalog inventory)
+├── library/
+│   ├── words/<work>.json          word-by-word readings of verses, per work (docs/librarian.md)
+│   └── audio/<work>/              verses read aloud: <verse>.m4a, and a .json beside each
 └── Texts/Agamas/Shri Malini Vijayottara Tantra/
     └── Shri Malini Vijayottara Tantra (Hindi, Paramhansa Mishra).amocr/
-        ├── book.json              the book's record and page status (planned: work.json, below)
+        ├── book.json              the book's record and page status
         ├── book.txt               every page's best text, one after another
         ├── pages/
         │   └── p0231/             every reading of page 231: engine, version, confidence,
         │                          lines with positions and type; never overwritten
         ├── groundtruth/
-        │   └── p0231.txt, .meta.json   the proofread text, its status (draft / proofread /
-        │                               validated / problem / no text), who proofread and validated it
-        │       p0231.history.jsonl     every earlier save: text, status, who, when
+        │   ├── p0231.txt, .meta.json   the proofread text, its status (draft / proofread /
+        │   │                           validated / problem / no text), who proofread and validated it
+        │   └── p0231.history.jsonl     every earlier save: text, status, who, when
         └── units/
             └── v002/              one build of the units, never changed after it's written
                 ├── units.jsonl    one unit per line (below)
                 └── build.json     date, tool version, chapters, verse numbers to check
 ```
 
-Planned, not built yet: `work.json` (the design's catalog record), `card.md` (the work
-card), and `glossary.json` in the shared folder.
+`book.txt` is the file most people want: one section per page, the proofread text where it exists,
+else the best machine reading. Folder names follow the library and may change when it is reorganised;
+units and citations use the permanent work id (`SL-0001`), never the path.
 
-Folder names may change when the library is reorganised; the permanent work ID
-(`SL-0001`) in `work.json` doesn't, and units and citations use it, never the path.
-
-### `work.json`
-
-The design doc's catalog row: permanent work ID, title, author (of the root text
-and of each commentary layer), lineage, period, language(s), script, edition
-(publisher, year, editor), source file (library path and checksum, plus the
-tool's `B-…` id, which is derived from the checksum), access tier
-(open / restricted), rights notes, and status (pages done / proofread / verified).
-
-### `units.jsonl`: what the librarian cites
+## `units.jsonl`: what the Librarian cites
 
 ```json
 {"id": "SL-0001/13/34/mula", "work": "SL-0001", "chapter": 13, "verse": "34", "layer": "mula",
@@ -73,36 +63,23 @@ tool's `B-…` id, which is derived from the checksum), access tier
 {"id": "SL-0001/13/34/hindi-mishra", "layer": "hindi-mishra", "explains": ["SL-0001/13/34/mula"], "lang": "hin", …}
 ```
 
-- **IDs** follow the design: work/chapter/verse/layer. The root verse is `mula`; each
-  commentary is its own layer, named for its author. A commentary passage covering
-  verses 35–36 gets `…/35-36/hindi-mishra` and links to both verses.
+- **Ids** are work/chapter/verse/layer. The root verse is `mula`; each commentary is its own layer,
+  named for its author. A commentary passage covering verses 35–36 is `…/35-36/hindi-mishra` and links to both.
 - **Positions** point back to the page image, so any quotation can be shown on the scan.
-- **Status** comes from the pages: `validated` if every page it's on was validated (checked
-  by two people), `proofread` if checked by one, otherwise `draft`, which the librarian can
-  still search but must flag.
-- **Text** is NFC Devanagari, IAST generated from it; running headers, page numbers and
-  signature marks are left out, words broken across lines with a hyphen are rejoined (the build counts them).
+- **Status** comes from the pages: `validated` if every page it's on was validated (checked by two
+  people), `proofread` if checked by one, otherwise `draft`, which the Librarian can search but flags.
+- **Text** is NFC Devanagari, IAST generated from it; running headers, page numbers and signature marks
+  are left out; words broken across lines with a hyphen are rejoined (the build counts them).
+- **Line types** are worked out from the text (`types: "guessed"`) until a person confirms them.
 
-## What exists today, and what's left
+## Planned
 
-| Needed | Today | To build |
-|---|---|---|
-| Page readings with engine, version, confidence, positions | yes (Tesseract, Surya, Claude results; line and word boxes); `push` shares them in `pages/` | |
-| Proofread text, never overwritten | saved per page, every save kept in `pNNNN.history.jsonl` | |
-| Structure: header, verse (+ number), commentary (+ verses explained), footnote | yes: `amocr assemble` classes lines from the text, finds chapters, builds units across pages | unit types confirmed by a person (today `types: "guessed"`) |
-| Work card | the book brief (`amocr brief`) is a first draft | the card's fields and status |
-| Glossary | per book (`glossary.json`) | concept IDs with Devanagari, IAST, English and Hindi forms, shared across works |
-| Catalog | `works.toml` (pilot) and each book's `book.json` | `catalog/works.csv` with the design's fields |
-| Access tiers | `--restricted` stops every Claude step | carried into `work.json` and the units |
+| Part | What it adds |
+|---|---|
+| `work.json` | the catalog record: permanent work id, title, authors of the root text and of each commentary layer, lineage, period, languages, script, edition (publisher, year, editor), source file (library path, checksum, `B-…` id), access tier (open / restricted), rights notes, status |
+| `card.md` | the work card, starting from the book brief (`amocr brief`) |
+| a shared glossary | concept ids with Devanagari, IAST, English and Hindi forms, shared across works |
+| editions | a validated book or chapter released as TEI and pinned ([plan](plan.md)) |
 
-## Decisions for the team
-
-Decided (2026-11-25): the material folder is **`[OCR Mirror]/Agama Mancha`**, folders use
-**legible names** (the PDF's), and all output is for **Vimarsha's internal use**.
-
-Still open:
-1. **Work IDs**: who assigns `SL-…` numbers (one list, one person).
-2. **Rights notes**: record each work's copyright status in `work.json`, so that any later
-   wish to share outside Vimarsha can be checked work by work.
-3. **Restricted works**: which ones, so the tool never sends them to Claude.
-4. **Commentary layer names**: e.g. `hindi-mishra` for Paramahaṃsa Miśra's Hindi commentary.
+Open: who assigns `SL-…` numbers; rights notes per work; which works are restricted (carried into
+`work.json` and the units); commentary layer names (`hindi-mishra` for Paramahaṃsa Miśra's commentary).

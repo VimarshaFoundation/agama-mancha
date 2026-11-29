@@ -1,150 +1,105 @@
-# Volunteer guide: OCR a book page by page
+# Volunteer guide: helping with a computer
 
-For anyone helping turn scanned books into text. You don't need to be a
-programmer. If a step fails, the [troubleshooting](#troubleshooting) section
-at the end covers the common problems, and `amocr doctor` always tells you
-what's missing.
+For anyone helping the team, no programming needed. There are three ways to help:
 
-**What you'll do:** take a book from the team's Proton Drive, let the computer
-read every page (Tesseract, free), let Claude carefully re-read pages in
-batches, and upload the results to the team's **material folder** for Agama Mancha. Other
-volunteers can continue where you stopped.
+| Way | Needs | Guide |
+|---|---|---|
+| **Proofread or validate pages** | a browser and an invite to the team's server | [proofreading guide](proofreading-guide.md) |
+| **Lend a computer to the server**: read scans (OCR), make the Local AI edits, read verses aloud, draft word-by-word readings, answer your own questions with your Claude | this repository set up, and a member's token | this guide, sections 1–3 |
+| **OCR a book on your own computer** and upload it to the team's drive | this repository set up, Proton Drive access, a Claude plan | this guide, sections 1, 2 and 4 |
 
-**Time:** setup about 10 minutes, once, with Claude doing most of it. After
-that, a batch of 10 pages takes a few minutes of your attention.
-
----
+If a step fails, [troubleshooting](#troubleshooting) at the end covers the common problems, and
+`uv run amocr doctor` always tells you what's missing.
 
 ## Keeping the shared drive safe
 
-You can't damage the original books: you have read-only access to them. The
-tool only adds files to the material folder; it has no way to delete, move or rename
-anything, and Claude is blocked from running Proton commands that change the
-drive. Please don't work around those blocks, and don't use other Proton
-tools on the team folders while a Claude session is running.
+You can't damage the original books: you have read-only access to them. The tool only adds files to the
+team's **material folder**; it has no way to delete, move or rename anything, and Claude is blocked from
+running Proton commands that change the drive. Please don't work around those blocks, and don't use
+other Proton tools on the team folders while a Claude session is running.
 
 ## 1. What you need
 
-- A Mac (Apple Silicon or Intel), a Windows PC, or Linux.
-- A **Proton account** that the coordinator has invited to the library folder
-  (viewer) and to the material folder (editor). A shared *link*
-  (drive.proton.me/urls/…) is not enough: the tool can only use folders shared
-  to your account. Ask the coordinator for an invitation if you only have a link.
-- A **Claude** subscription (Pro or higher). Claude sets up your computer and
-  does the careful re-reading in step 5. Without one, follow the
-  [manual setup](#manual-setup) and skip step 5.
+- A Mac (Apple Silicon or Intel), a Windows PC, or Linux. A Mac with Apple silicon (or a PC with an
+  NVIDIA GPU) can run Surya, the better OCR engine, and the reading-aloud voice.
+- A **Claude** subscription (Pro or higher), for Claude Code: it sets up your computer, and does the
+  careful reading (page review, word-by-word readings, your own questions).
+- To lend your computer to the server: a **member's token** from the server (*Account* → issue a
+  listener token, or ask the coordinator).
+- To OCR a book on your own computer: a **Proton account** the coordinator has invited to the library
+  (viewer) and the material folder (editor). A shared *link* is not enough: ask for an invitation.
 
 ## 2. Setup with Claude
 
-1. **Install Claude Code** and sign in with your Claude account. Follow the
-   instructions for your system at https://claude.com/claude-code (one command
-   to paste into Terminal on a Mac, or PowerShell on Windows).
-2. **Get this repository and start Claude in it.** In Terminal (Mac, Linux) or
-   PowerShell (Windows):
+1. **Install Claude Code** and sign in with your Claude account: https://claude.com/claude-code (one
+   command to paste into Terminal on a Mac, or PowerShell on Windows).
+2. **Get this repository and start Claude in it.** In Terminal (Mac, Linux) or PowerShell (Windows):
    ```sh
    git clone https://github.com/vmkonda/agama-mancha.git
    cd agama-mancha
    claude
    ```
-   If your Mac asks to install "command line developer tools" for `git`, say
-   yes and run the commands again afterwards. Always start Claude from this
-   folder: that's what loads the project's rules and safety checks.
+   If your Mac asks to install "command line developer tools" for `git`, say yes and run the commands
+   again. Always start Claude from this folder: that's what loads the project's rules and safety checks.
 3. **Say:**
    > Set me up
 
-   Claude checks what's missing, installs it, downloads the Proton Drive tool
-   and the Sanskrit/Hindi reading models, and asks you for:
-   - permission before it runs commands (read what it asks, then approve);
-   - your **Proton sign-in**: it gives you a link to open in your browser;
-   - your **name**, as it should appear on the pages you do;
-   - which shared folders are the **library** and the **material folder**.
+   Claude checks what's missing and installs it (the reading models, the Proton Drive tool), and asks
+   you for permission before it runs commands, your **Proton sign-in** if you'll use the drive (a link
+   to open in your browser), your **name** as it should appear on your work, and the shared folders.
+   Anything that needs your computer's password, Claude gives you as a command to type yourself,
+   starting with `!`. Claude never asks for passwords. It finishes with `uv run amocr doctor`.
 
-   Anything that needs your computer's password, Claude gives you as a command
-   to type yourself, starting with `!`. Claude never asks for passwords.
+From now on, start Claude from inside the `agama-mancha` folder: `cd ~/agama-mancha`, then `claude`.
 
-   It finishes by running `uv run amocr doctor`, which should say *all good*.
+## 3. Lending your computer to the server
 
-From now on, start Claude (and run any commands) from inside the
-`agama-mancha` folder: `cd ~/agama-mancha`, then `claude`.
-
-## 3. Claim a book
-
-Open the team's task sheet, pick a book nobody owns, enter its path, put
-yourself as owner and set the status to *in progress*. Two people working on
-the same book at the same time can overwrite each other's uploads, so the
-sheet is the lock.
-
-## 4. Fetch the book and let Tesseract read it
-
-First pick a book nobody is working on: in the app's **Library** page
-(`uv run amocr start`), find it and press **Work on this**. That tells the team
-it's yours and downloads it. Or tell Claude
-
-> Start OCR on /shared-with-me/<library>/<path>/<book>.pdf
-
-and it does this step and step 5. Say if the book is restricted. By hand:
+**Connect it**, once: put the server's address and your token in a private file (in your own terminal,
+not in a chat):
 
 ```sh
-uv run amocr fetch "/shared-with-me/<library>/<path>/<book>.pdf"
+mkdir -p ~/.config/agama-mancha
+nano ~/.config/agama-mancha/hosted.env     # AGAMA_SERVER=http://<server>:8770  and  AGAMA_TOKEN=am_…
+chmod 600 ~/.config/agama-mancha/hosted.env
+uv run librarian hosted check              # "connected to … as <your name>"
 ```
 
-This downloads the PDF, gives it an id like `B-1a2b3c4d5e` (the same id on
-everyone's machine), and brings down any pages other volunteers already did.
-Note the id. Then:
+Then, whichever you like:
 
-```sh
-uv run amocr ocr B-1a2b3c4d5e
-```
+- **OCR and the Local AI**, for everyone: `uv run --extra surya amocr helpers --engines surya`. It
+  reads queued pages and makes the Local AI edits proofreaders ask for, until you press Ctrl-C. (Surya
+  needs `uv sync --extra surya`; the Local AI needs Ollama with its model.)
+- **Your own questions**, answered by your Claude: in Claude Code, say *"listen to the chats on the
+  hosted server"*.
+- **Word-by-word readings** of verses, drafted by your Claude: say *"read the next verses of ET-0002
+  word by word"*, then `uv run librarian --hosted words push` ([librarian](librarian.md), "Words").
+- **Verses read aloud** by the local voice: `uv run librarian audio todo ET-0002`, then
+  `uv run scripts/voice/read_aloud.py data/library/audio/todo/ET-0002.json`, then
+  `uv run librarian --hosted audio push` ([librarian](librarian.md), "Listen").
 
-Tesseract reads every page (about a second per page). This step is free.
+More on each in [hosted-server.md](hosted-server.md), "Members' machines".
 
-If the book is **restricted** (the coordinator decides which are), add
-`--restricted` to the fetch command. Restricted books are never sent to
-Claude, and the tool refuses if anyone tries.
+## 4. OCR a book on your own computer
 
-## 5. Let Claude re-read pages
+1. **Claim it.** On the app's **Library** page (`uv run amocr start`), find a book nobody is working on
+   and press **Work on this**. That tells the team it's yours and downloads it. Or tell Claude
+   > Start OCR on /shared-with-me/<library>/<path>/<book>.pdf
 
-Start Claude Code in the repository folder:
+   and it claims, downloads and starts. Say if the book is restricted: restricted books are never sent
+   to Claude, and the tool refuses if anyone tries. By hand: `uv run amocr fetch "<path>"` (add
+   `--restricted` if it is). The book gets an id like `B-1a2b3c4d5e`, the same on everyone's computer.
+2. **Let the computer read it**, free: `uv run amocr ocr B-1a2b3c4d5e` (Tesseract, about a second a
+   page, with the book's languages), and `--engine surya` for Surya if you have it.
+3. **Let Claude check it.** In Claude Code, say
+   > Continue OCR on book B-1a2b3c4d5e
 
-```sh
-claude
-```
-
-and type:
-
-> Continue OCR on book B-1a2b3c4d5e
-
-Claude prepares the next 10 pages, reads each page image, corrects
-Tesseract's text, labels verses, commentary and footnotes, stores the
-results, and uploads them. It follows the reading rules in `CLAUDE.md`:
-transcribe what is printed, never "improve" the text, never drop a line,
-and flag anything unclear.
-
-Each page uses part of your Claude plan's limit. Ten pages per session is a
-comfortable pace. When you hit your limit, stop; next time say the same
-sentence and it continues from where it stopped.
-
-## 6. Upload and update the sheet
-
-Claude uploads after each batch. You can also do it yourself at any time:
-
-```sh
-uv run amocr push B-1a2b3c4d5e
-uv run amocr status B-1a2b3c4d5e
-```
-
-Results appear in Proton Drive under
-`<material folder>/<same path as the book>/<book>.amocr/`. Update the sheet with the
-pages done. When every page is done, set the status to *done*.
-
-## 7. Look at the result (optional)
-
-```sh
-uv run amocr serve
-```
-
-opens the scan and the text side by side in your browser. See the
-[proofreading guide](proofreading-guide.md) for what you can do there.
+   Claude prepares the next 10 pages, checks every line against the scan, follows the reading rules in
+   `CLAUDE.md` (transcribe what is printed, never "improve" the text, never drop a line, flag anything
+   unclear), stores the results and uploads them. Each page uses part of your Claude plan; ten pages a
+   session is a comfortable pace. Next time, say the same sentence and it continues.
+4. **Upload** happens after each batch; by hand: `uv run amocr push B-1a2b3c4d5e`. Results appear in the
+   material folder under the same path as the book, and the Library page shows your progress.
+5. **Look at the result** (optional): `uv run amocr serve` opens the scan and text side by side.
 
 ---
 

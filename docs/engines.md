@@ -1,19 +1,22 @@
-# OCR engines
+# Engines: reading the scans, and the AI the project uses
 
-amocr can read a page with three engines. Every result is kept side by side
-(`pages/pNNNN/ocr/<engine>.json`), so they can be compared in the viewer and
-scored against verified ground truth with `amocr eval`.
+What reads the scans, what checks and helps, and what was measured and set aside. Every reading is kept
+side by side (`pages/NNNN/ocr/<engine>.json`), so engines can be compared in the viewer and scored
+against validated pages with `amocr eval`. Measurements below are on the Mālinīvijayottara (Hindi
+commentary edition) unless they say otherwise.
 
-| Engine | Runs | Cost | Speed (Mac Studio, M4 Max) | Notes |
+| | Runs | Cost | Speed (Mac Studio, M4 Max) | Role |
 |---|---|---|---|---|
-| Tesseract (`san+hin`) | locally | free | ~1 s per page | The baseline. Weak on conjuncts and Sanskrit verses. |
-| Surya 2.5 | locally | free (see licence) | ~11 s per page, ~1.5 h per 460-page book | Close to Claude on the pilot pages tried so far. Optional install. |
-| Claude | in a volunteer's Claude Code session | the volunteer's Claude plan | minutes per page, in batches of ~10 | Best reading so far; limited by plan usage. |
+| **Tesseract** | anywhere | free | ~1 s a page | the baseline reading; its line boxes place Surya's lines |
+| **Surya 2.5** | members' computers (a GPU) | free (see its licence) | ~11 s a page | the reading proofreaders start from |
+| **Claude** (review) | a member's own Claude Code session | the member's Claude plan | minutes a page, in batches of ~10 | checks every line of Surya's reading against its image |
+| **Free checks** | the server | free | instant | suspect lines, learned fixes, another edition |
+| **Local AI** (`qwen3.8:27b`) | a member's computer (Ollama) | free | 2–8 s an edit | makes the edits a proofreader describes |
+| **Claude** (words, study) | a member's own session | the member's plan | | word-by-word readings; study answers |
+| **Local voice** (Indic Parler-TTS) | a member's computer | free | ~8 s a verse | reads verses aloud |
 
-On one pilot page (p231), against Claude's reading (not yet verified by a
-person, so this is not an error rate): Tesseract differed by 6.4% of
-characters, Surya by 1.1%. Measure on verified ground truth before relying on
-these numbers.
+On p231, against Claude's reading: Tesseract differs by 6.4% of characters, Surya by 1.1% (Claude's
+reading isn't validated, so these aren't error rates; measure on validated pages before relying on them).
 
 ## Claude review mode
 
@@ -23,20 +26,18 @@ same numbers. Claude checks every line against its image and writes only the
 corrections, instead of transcribing the whole page again. The import applies
 them to Surya's lines, so the result keeps a box on the scan for every line.
 
-On p231 of the pilot book, review mode made 5 corrections (footnote markers, one
-consonant, two words) and roughly halved Claude's tokens for the page, almost
-all of it in what Claude writes. The line images still cover the whole text
-area, so image tokens are about the same as whole-page strips. `--mode bands`
-gives the old behaviour.
+Measured on p231 of the Mālinī: review mode made 5 corrections (footnote markers, one consonant, two
+words) and used about half the tokens of a whole-page reading, almost all of it in what Claude writes.
+`--mode bands` reads the page as overlapping strips and writes the whole page instead.
 
-### Screen mode (experimental)
+### Screen mode
 
 `--mode screen` goes further: Claude first reads only Surya's text and flags
 lines that may be misread, then `amocr claude-check` builds images of just those
 lines (plus lines where Tesseract disagrees a lot) for Claude to correct.
 
-Compared with a full review on pages 232-235 of the pilot book (Claude did both;
-nothing verified by a person yet):
+Compared with a full review on pages 232–235 of the Mālinī (Claude did both; measured against Claude's
+own full review, not yet validated text):
 
 | | Full review | Screen |
 |---|---|---|
@@ -55,7 +56,7 @@ the intended ी and sometimes the shape; proofreaders should expect this.
 
 Surya-derived text is still Surya output for licence purposes (see below).
 
-## Suspect lines: what to check first (free, text only)
+## Suspect lines: what to check first (free)
 
 `amocr suspects <book>` scores every line from the text alone, with no Claude and no
 tokens:
@@ -74,23 +75,12 @@ book has a profile (`amocr profile <book>`) with its look-alike pairs and metre,
 and pairs people correct at least twice are learned automatically. A new book
 starts with the general signals only.
 
-Measured on the Mālinīvijayottara pilot, against the 42 lines corrected so far on
-8 pages:
-
-| Setting | Known errors caught | Lines flagged |
-|---|---|---|
-| score ≥ 3 (look-alike, verse number) | 9 of 42 | 18 of 219, half of them real errors |
-| score ≥ 2 (adds Tesseract disagreement) | 36 of 42 | 117 of 219 |
-
-So the confident look-alikes make good suggested fixes (`--add-rules`; they show on their pages in Proofread), and score ≥ 2
-roughly halves the lines that need an image check while keeping most errors. It
-doesn't replace reading: the misses are single wrong letters that form valid
-words, and footnote markers. These numbers come from one book; measure again on
-each new one (`amocr suspects <book> --eval`).
-
-On 10 corrected pages (283 lines, 47 corrections), 2026-11-26: score ≥ 2 flagged 177
-lines and caught 42 of the 47; the five misses were valid-looking words (सौफ for सौंफ,
-सांचा for साँचा, कलाशों for कलाओं, बाब for आज, योगमागियों for योगमार्गियों).
+Measured on 10 corrected pages of the Mālinī (283 lines, 47 corrections): score ≥ 2 flags 177 lines and
+catches 42 of the 47; score ≥ 3 (look-alike, context, verse number) flags far fewer but catches only
+about a third. The misses are valid-looking words (सौफ for सौंफ, सांचा for साँचा, कलाशों for कलाओं, बाब for
+आज, योगमागियों for योगमार्गियों) and footnote markers. So the confident look-alikes make good suggested
+fixes (`--add-rules`; they show on their pages in Proofread), score ≥ 2 marks where to look first, and
+nothing replaces reading every line. Measure again on each new book (`amocr suspects <book> --eval`).
 
 **In Proofread** the same scores are shown as you type (the `structure` call scores the
 text being edited): lines scoring 2 or more are orange, darker at 4 and 6, with the score
@@ -99,26 +89,7 @@ under the text. The book's word counts are reused for five minutes, so a page sc
 milliseconds. Tesseract's reading is compared only while the page's lines still match the
 engine's line for line.
 
-## Cheaper Claude models for a second check: tested, not settled
-
-Could Sonnet or Haiku, run as a subagent in the volunteer's own Claude Code session, check
-lines more cheaply than Opus? Same task as review mode (numbered line sheets plus Surya's
-reading), ten Mālinī pages (pp. 1, 8, 10, 11, 15 and 231–235), 284 lines, 2026-11-25:
-
-| | Sonnet | Haiku |
-|---|---|---|
-| Lines Opus corrected on pp. 231–235 (33): same fix | 24 | 7 |
-| Lines Opus left alone (118): changed anyway | 9 | 3 |
-| Tokens per page in this test | ~12k | ~15k |
-
-Agreement with Opus is not accuracy. Against the person-saved pages the models "broke"
-many lines, but most of those were the saved text keeping Surya's ो-for-ी and बा-for-आ
-look-alikes, so those pages (not yet verified) can't settle it. Provisional reading: Haiku
-misses too much; Sonnet finds most of what Opus finds but also normalises spellings
-(मां → माँ), so its output could only ever be suggestions. To be rescored once the pages
-are verified.
-
-## Reference e-texts: another edition as a free cross-check
+## Another edition as a free cross-check
 
 When another edition of a book's root text exists as an e-text (GRETIL, Muktabodha …),
 `amocr reference <book> add <file> --name GRETIL --url … --licence …` stores it with the book
@@ -142,7 +113,7 @@ the page note.
 write a short brief of a book: its structure found from the text (front matter,
 contents, chapter starts and colophons, indexes), its most frequent words, and the
 text of the pages you choose (title pages, introduction, contents). Claude reads
-that once (about 15,000 tokens for the pilot book, against 300,000+ to read the
+that once (about 15,000 tokens for the Mālinī, against 300,000+ to read the
 whole book) and writes `data/works/<book>/brief.md` and `glossary.json`.
 
 - `amocr chat wait` points Claude to the brief before it checks lines.
@@ -168,10 +139,13 @@ A fetched book gets them from the scripts its inventory saw on sample pages, and
 "translation" in its title. Check or change them with `uv run amocr languages <book>` /
 `uv run amocr languages <book> san hin eng`; on a server, queue the book again for new readings.
 
-Why not always all three: measured 2026-11-26 on the pilot book's 7 proofread pages (Devanagari
-only), `san+hin+eng` read worse than `san+hin` (mean CER 0.145 against 0.125) and took half as long
-again (1.5 s a page against 1.0). On an English line, `san+hin` read nothing right (CER 1.00), while
-`eng` and `san+hin+eng` read it perfectly. So English is added only where the book has it.
+Why not always all three: on 7 proofread Devanagari pages of the Mālinī, `san+hin+eng` reads worse
+than `san+hin` (mean CER 0.145 against 0.125) and takes half as long again (1.5 s a page against 1.0);
+on an English line, `san+hin` reads nothing right (CER 1.00), while `eng` and `san+hin+eng` read it
+perfectly. So English is added only where the book has it. The team's searchable PDFs, made with
+`ocrmypdf -l iast+eng+san`, show the same effect on a Hindi-commentary page: 13.7% character errors
+against 5.7% with `san+hin` (one page, so a signal), the `eng`/`iast` models turning Hindi words into
+Latin junk. Those PDFs stay as they are; Agama Mancha's own readings sit beside them.
 
 ## Surya
 
@@ -200,17 +174,16 @@ uv run amocr ocr <book> --engine surya              # every page
 uv run amocr ocr <book> --engine surya --pages 51-60
 ```
 
-Then `uv run amocr push <book>` as usual. One fast machine can run Surya for
-the team: everyone else pulls the results and proofreads, and needs neither
-Surya nor a GPU.
+On the team's server, Surya runs on members' computers through the OCR queue (`amocr helpers`;
+[hosted-server.md](hosted-server.md)); nobody else needs Surya or a GPU.
 
 ### Positions and structure
 
 Every Surya line has its own box on the scan, and every word has one too: they
 come from Tesseract's word boxes, matched to Surya's words character by
 character. Where Tesseract found nothing, the box is estimated and marked
-`"box": "estimated"`. On six pilot pages: every line had its own Tesseract box,
-and 3 of 1,911 words were estimated.
+`"box": "estimated"`. On six pages of the Mālinī, every line had its own Tesseract box, and 3 of
+1,911 words were estimated.
 
 Each line also says what it is: `header`, `verse` (with the `verse` number it
 belongs to; a half-verse at the bottom of a page has none), `commentary` (with
@@ -229,13 +202,13 @@ block. That keeps one printed line per line (the proofreading convention) and
 gives each line a box on the scan for the viewer. Where line counts can't be
 matched, the line gets the whole block's box.
 
-Known weak spots on the pilot pages: occasional single-character misreads in
+Known weak spots: occasional single-character misreads in
 verses, and footnote markers that can be missing or misnumbered. Hyphenated
 words broken across printed lines come back joined.
 
 ### Licence: read before using Surya on a book
 
-Checked 2026-11-24 against the
+Checked against the
 [repository](https://github.com/datalab-to/surya) and its
 [`MODEL_LICENSE`](https://github.com/datalab-to/surya/blob/master/MODEL_LICENSE).
 This is a summary, not legal advice.
@@ -260,9 +233,8 @@ This is a summary, not legal advice.
     have to be published under this licence, with its use restrictions.
   - **Output rights (section 6):** Datalab claims no rights in the output.
 
-**Decided (2026-11-25): Agama Mancha's material is for Vimarsha's internal use only.**
-Vimarsha is a non-profit, well under the licence's $5M limits, and nothing is
-distributed, so Surya can be used. Keep the attribution (the `engine` and
+**Agama Mancha's material is for Vimarsha's internal use only.** Vimarsha is a non-profit, well under
+the licence's $5M limits, and nothing is distributed, so Surya can be used. Keep the attribution (the `engine` and
 `engine_version` recorded with every reading do that) and revisit this if the
 material is ever to be shared outside Vimarsha.
 
@@ -274,19 +246,68 @@ text proofread from another engine's reading, or ask Datalab
 (hi@datalab.to) how the clauses apply to a non-commercial digital library.
 Until then, Surya results stay internal to Vimarsha.
 
-## Local vision models instead of Claude: tested, not used
+## Cheaper Claude models: tested, not used
 
-Tested 2026-11-25: can a local model do Claude's line review? Each line's image,
-Surya's reading and the book's conventions went to the model, which returned the
-corrected line. Test set: the 12 lines a proofreader fixed (pp 1, 10, 11) and
-every line of pp 231–235 (151 lines, against Claude's line review).
+Could Sonnet or Haiku, run as a subagent in the volunteer's own Claude Code session, check
+lines more cheaply than Opus? Same task as review mode (numbered line sheets plus Surya's
+reading), ten Mālinī pages (pp. 1, 8, 10, 11, 15 and 231–235), 284 lines:
 
-| Model | Speed per line | Needed fixes made | Correct lines broken | Character errors |
-|---|---|---|---|---|
-| Qwen 3.8 (27B) | ~2 s | 9 of 45 | 39 of 118 | 0.86% → 2.24% (pp 231–235) |
-| Qwen3-VL 32B | 116–382 s | stopped after 2 lines: missed one fix, broke a correct footnote marker, replaced one misreading with another | | |
+| | Sonnet | Haiku |
+|---|---|---|
+| Lines Opus corrected on pp. 231–235 (33): same fix | 24 | 7 |
+| Lines Opus left alone (118): changed anyway | 9 | 3 |
+| Tokens per page in this test | ~12k | ~15k |
 
-Both make the text worse: they replace correct Sanskrit with plausible-looking
-wrong Sanskrit, the error proofreaders are least likely to catch. Local models
-stay where they're strong: Surya for reading, and the text-only scorer for
-choosing which lines Claude checks.
+Agreement with Opus is not accuracy. Against the person-saved pages the models "broke"
+many lines, but most of those were the saved text keeping Surya's ो-for-ी and बा-for-आ
+look-alikes, so those pages (not yet verified) can't settle it. Provisional reading: Haiku
+misses too much; Sonnet finds most of what Opus finds but also normalises spellings
+(मां → माँ), so its output could only ever be suggestions. To be rescored once the pages
+are verified.
+
+## Local AI: what it does, and what it doesn't
+
+**It makes edits a person describes.** In Proofread, a proofreader selects lines and says what to change
+("the marker after योगी is २", "remove the quotes"); `qwen3.8:27b` (through Ollama on a member's computer,
+shared by everyone through `amocr helpers`) returns the edited lines as proposals. On 7 instructions,
+Hindi ones included, it made every edit exactly and touched nothing else, in 2–8 s. It never looks at
+the scan or decides what's right; Claude never receives these requests.
+
+**It doesn't read the scans.** As a checker of lines against their images, local vision models make the
+text worse, replacing correct Sanskrit with plausible-looking wrong Sanskrit, the error proofreaders are
+least likely to catch:
+
+| Test | Model | Speed per line | Result |
+|---|---|---|---|
+| Line review like Claude's: each line's image, Surya's reading and the book's conventions (the 12 lines a proofreader fixed on pp. 1, 10, 11, and all of pp. 231–235) | Qwen 3.8 (27B) | ~2 s | made 9 of 45 needed fixes, broke 39 of 118 correct lines; character errors 0.86% → 2.24% |
+| the same | Qwen3-VL 32B | 116–382 s | stopped after 2 lines: missed one fix, broke a correct footnote marker, replaced one misreading with another |
+| Checking p231 line by line | Qwen3-VL 32B | ~80 s | "fixed" 7 of 26 correct lines (चूँ-चूँ → चं-चं, कृष्ण → कृण); of Surya's 5 real mistakes fixed none (3 wrong fixes, 2 missed); caught planted errors only where the word was a non-word |
+
+So the scans are read by Surya, checked by Claude, and the text-only scorer chooses where to look.
+
+## Word-by-word analysis: why Claude reads
+
+Measured on the Vijñānabhairava's opening (p1, 1–6, p2), against Claude's readings (unchecked, so this is
+agreement, not accuracy):
+
+| | Spells the verse | Roots agreeing with Claude's | What goes wrong |
+|---|---|---|---|
+| `gemma4:31b` | 8 / 8 | 23 / 31 | invented roots (√may from -maya, √mu, "null"); √vid for bheda; anacka as "blind"; paratva as "inferiority" |
+| `qwen3.8:27b` | 8 / 8 | 18 / 31 | √ad for adya, √mā for me, √ṛdh for ārūḍha; "full of the arrows of words" |
+| `qwen3.6:35b` | 5 / 8 | 14 / 31 | drops or changes words |
+| **vidyut** (rule-based; MIT, trained on the Digital Corpus of Sanskrit) | | 14 / 36 | vā as √vā "to blow", me as √mā; over-segments (rūpaṃ tattvato → rū upam tat tu at as); unknown tantric compounds |
+
+Errors like these would teach roots wrongly, so Claude drafts the readings and people check them. vidyut
+is still useful where it's right: as a free cross-check of Claude's roots (agreement raises confidence,
+disagreement says where to look first) and for each root's entry in the Dhātupāṭha, which it carries.
+
+## Reading aloud: the local voice
+
+**AI4Bharat Indic Parler-TTS** (Apache-2.0; Sanskrit among its 18 languages), voice **"Aryan, slow"**
+("Aryan speaks in a slow, calm and clear voice, reciting with a steady rhythm…"), run locally by
+`scripts/voice/read_aloud.py` in its own environment. Chosen by listening to Vijñānabhairava 1: Aryan,
+slow was right throughout; the Mac's Hindi voice (Lekha) and Parler's other described voices (a male
+and a female voice reciting slowly) were not usable. Meta's MMS has no public Sanskrit voice;
+AI4Bharat's IndicF5 has no Sanskrit. The model is gated on Hugging Face (accept its terms; free); the
+script pins its code and overrides one dependency's protobuf cap, as tested.
+

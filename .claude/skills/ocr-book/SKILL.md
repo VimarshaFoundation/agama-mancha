@@ -32,7 +32,7 @@ in the user's own terminal.
    lines, re-read that page and fix result.json, then import with `--force`
    for that page.
 7. `uv run amocr push <id>`, then report pages done in this batch and overall
-   (`uv run amocr status <id>`), so the user can update the task sheet.
+   (`uv run amocr status <id>`); the Library page shows the progress to the team.
 8. Ask whether to do another batch; each page uses the user's Claude plan.
 
 ## "Start a new book" / "OCR <proton path>"

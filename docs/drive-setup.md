@@ -7,8 +7,9 @@ covers day-to-day running; the [developer guide](developer-guide.md) covers the 
 
 ## What it is
 
-`amocr` is a Python CLI (uv, pymupdf, Tesseract). It runs on each
-volunteer's machine and treats Proton Drive as the shared store:
+`amocr` is a Python tool (uv, pymupdf, Tesseract). It runs on the team's server and on members'
+computers, and treats Proton Drive as the shared store. The server keeps its working copy in step with
+the material folder (`amocr sync`); a member who OCRs a book on their own computer uses:
 
 ```
 fetch   proton-drive download <library>/<path>/book.pdf -> data/sources/<id>.pdf
@@ -19,13 +20,11 @@ claude  the volunteer's Claude Code session reads page images in batches of 10
         no API keys, it runs on the volunteer's own Claude plan
 push    exports <id>/ -> <material folder>/<same path>/<book>.amocr/ via proton-drive upload
 pull    merges results others pushed; local files are never overwritten
-serve   local viewer (127.0.0.1) for side-by-side review and proofreading
+serve   the viewer: on a member's computer (127.0.0.1), or the members-only server (--hosted)
+sync    on the server: pull from and push to the material folder, books and study readings
 ```
 
-Output per book in the material folder: `book.json` (page status, operators,
-reviewers), `book.txt` (best reading per page), `pages/pNNNN/*.json|txt`
-(every engine's result, append-only), `groundtruth/pNNNN.txt` plus
-`.meta.json` (proofread text, reviewer, verified flag). It sits next to the
+What the material folder holds is in [material-folder.md](material-folder.md). It sits next to the
 team's ocrmypdf PDFs and replaces nothing.
 
 Proton access goes through the official CLI (`ProtonDriveApps/sdk`, tested
@@ -35,8 +34,9 @@ must be invited by email, and the folders appear under
 
 ## Trust model
 
-The risk is a volunteer's Claude session, which has shell access and the
-volunteer's Proton credentials, doing something destructive on the drive.
+The risk is a member's Claude session, which has shell access and the member's Proton credentials,
+doing something destructive on the drive (the server's Proton login carries the same risk, without
+Claude).
 The defences, strongest first:
 
 1. **Proton permissions (the folder owner's part).** Volunteers get viewer access to the
@@ -94,37 +94,30 @@ uv run amocr doctor      # checks Tesseract langs, CLI, login, both folders
 
 ## Decisions for the folder owner
 
-1. **Restricted works.** Claude-processed pages go to Anthropic. A book fetched
-   with `--restricted` makes every Claude step refuse to run for it, but only
-   if volunteers pass the flag, so mark restricted books in the task sheet.
-   A list kept on the drive that the tool enforces would be a small change.
-2. **Locking.** The CLI has no locks. The task sheet stays the lock: one owner
-   per book. Page results are append-only and merge safely; `book.json` and
-   `book.txt` are regenerated on push, so the last push wins for those.
-3. **Who uses Claude.** It needs a paid Claude plan (Pro or higher) per
-   volunteer. A full 460-page book is many sessions, so it's best used for
-   core works. Tesseract and proofreading are free.
+1. **Restricted works.** Claude-processed pages go to Anthropic. A book marked restricted
+   (`amocr fetch --restricted`) makes every Claude step refuse to run for it. A list kept on the drive
+   that the tool enforces everywhere would be a small change.
+2. **Locking.** Proton has no locks. Claims (one book, one holder, on the Library page) keep two people
+   off the same book; page results are append-only and merge safely; `book.json` and `book.txt` are
+   regenerated on push, so the last push wins for those. On the server, a save made after someone else's
+   is refused with their name.
+3. **Who uses Claude.** A paid Claude plan (Pro or higher) per member who uses it. The local engines,
+   the free checks, the Local AI and proofreading cost nothing.
 
-## Findings so far
+## Notes
 
-- **Language models:** on one page of the Mālinīvijayottara with Hindi
-  commentary, `iast+eng+san` gave 13.7% CER and `san+hin` gave 5.7%. The
-  `eng`/`iast` models turn Hindi words into Latin junk (`ata`, `ag`, `ġ`). One
-  page and a draft answer key, so a signal, not a rule; a 10-page proofread
-  sample per book type would settle it. `amocr eval` reports CER per engine.
-- **Tesseract on Macs:** on Apple Silicon, Homebrew's tessdata is
-  `/opt/homebrew/share/tessdata`, not `/usr/local/share/tessdata` (the Intel
-  location older instructions often give). Extra models such as
-  `iast.traineddata` go there.
-- **Not yet tested:** against the real Proton Drive (only the fake CLI) and on
-  Windows. The first real run will tell us whether the CLI's Keychain login
-  works over SSH on macOS.
+- **Tesseract on Macs:** on Apple Silicon, Homebrew's tessdata is `/opt/homebrew/share/tessdata`, not
+  `/usr/local/share/tessdata` (the Intel location older instructions give). `amocr setup-models` puts
+  the pinned models in `data/tessdata` instead, with no admin rights.
+- **Proton on a Mac over SSH** may need the keychain unlocked first
+  (`security unlock-keychain ~/Library/Keychains/login.keychain-db`).
+- **Not yet tried:** Proton on the Windows server (sync is tested against a fake drive only).
 
 ## Checklist
 
 - [ ] The material folder exists, outside the library, in a share of its own
 - [ ] Volunteers: viewer on the library, editor on the material folder; links reviewed
 - [ ] Backup of the library outside Proton
-- [ ] Restricted works marked in the task sheet
-- [ ] Volunteers pointed to the [volunteer guide](volunteer-guide.md), scholars to the
-      [proofreading guide](proofreading-guide.md)
+- [ ] Restricted works decided and marked restricted
+- [ ] Members pointed to the [proofreading guide](proofreading-guide.md) or the
+      [volunteer guide](volunteer-guide.md)

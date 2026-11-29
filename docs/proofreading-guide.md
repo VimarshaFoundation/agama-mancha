@@ -6,22 +6,23 @@ become the **ground truth**: the reference the whole project measures
 itself against, and the text scholars will eventually cite. No programming
 is needed.
 
-## Getting set up
+## Getting started
 
-Ask a volunteer or the coordinator to do the one-time setup in the
-[volunteer guide](volunteer-guide.md) (sections 1 and 2) on your computer.
-After that you only need two things: Claude Code and this sentence.
+You work in the browser, on the team's server. Nothing to install.
 
-Open a terminal in the `agama-mancha` folder, type `claude`, and say:
+1. The coordinator sends you an **invite link**. Open it and choose a password (10 characters or
+   more); the link works once.
+2. Sign in at the server's address with your name and password. **Proofreading** in the title band
+   opens the viewer; it starts on the next page of the book that nobody has finished.
+3. Your work is saved on the server as you go, and reaches the team's shared drive by itself.
 
-> I want to proofread book B-1a2b3c4d5e, starting at page 231
+Your name in the title band opens **Account** (change your password; download your Claude helper, see
+"Working with Claude" below).
 
-Claude brings down the latest pages from the shared drive, starts the
-viewer, and tells you which address to open in your browser (normally
-http://localhost:8791/proofread, at your page; http://localhost:8791 itself opens the Library,
-with Proofreading one click away in the title band). When you're done for the day, say:
-
-> Upload my proofreading
+*Proofreading on your own computer instead*, without the server, is possible too: after the setup in the
+[volunteer guide](volunteer-guide.md), say to Claude in the `agama-mancha` folder *"I want to proofread
+book B-1a2b3c4d5e, starting at page 231"*. It opens the same viewer at http://localhost:8791, and
+*"Upload my proofreading"* sends your work to the shared drive.
 
 ## The viewer
 
@@ -257,9 +258,17 @@ when they open the app.
 
 ## Working with Claude while you proofread
 
-The **Chat** button (top right of the viewer) opens a panel for talking to your
-own Claude Code session. Start it once: in your Claude Code session, say
-**listen to the viewer chat**. The panel then shows "Claude is listening".
+The **Chat** button (top right of the viewer) opens a panel for asking about a line. Your questions
+are answered by **your own Claude**, on your own Claude plan (Pro or higher), never anyone else's; the
+panel shows *Claude is listening* while it's ready. Start it one of two ways:
+
+- **The Claude helper** (Windows, no terminal): **Account → Download my Claude helper**, then
+  double-click the file whenever you want Claude's help. The first time, it installs Claude Code and
+  opens the Claude sign-in. Closing its window stops it.
+- **Claude Code**, if you use it: in the `agama-mancha` folder, say *"listen to the chats on the hosted
+  server"* (or, on your own computer's viewer, *"listen to the viewer chat"*).
+
+In the panel:
 
 - Questions are about the line your cursor is on in Proofread; untick "about …" to ask about the book in general.
 - **⌘/Ctrl ↵** sends. Answers appear in the panel within a few seconds.
@@ -283,7 +292,7 @@ own Claude Code session. Start it once: in your Claude Code session, say
   Claude never receives these requests. If no local AI is running, the panel says so and the
   request waits.
 
-You can also type the same requests into the Claude Code session directly:
+If you use Claude Code, you can also type requests into it directly:
 
 - **"What does line 12 on page 240 say?"** Claude looks at just that line of the
   scan (`amocr line`) and tells you its reading. Line numbers count lines of text,
@@ -341,7 +350,7 @@ or ideal text. Editorial judgement belongs in notes and in later stages.
 
 ## What happens to your work
 
-Saved pages go into the book's `groundtruth/` folder and are uploaded with
-the book to the shared drive. Proofread and validated pages are used to measure how
-accurate each reading method is, which decides how the team digitises the
-remaining books, and they become the text of record for those pages.
+Saved pages, with every earlier save, go to the book's `groundtruth/` folder on the team's shared drive.
+Validated pages become the text of record: they are assembled into the citable units the Librarian
+reads, and, once a whole book or chapter is validated, they will be released as the team's edition. They also measure
+how accurate each reading method is, which decides how the team digitises the remaining books.
