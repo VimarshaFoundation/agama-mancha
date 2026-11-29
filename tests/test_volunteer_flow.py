@@ -291,3 +291,29 @@ def test_study_readings_meet_through_proton(tmp_path, monkeypatch, drive, capsys
     r = words.merge("ET-0002", {unit["id"]: {"words": [{"surface": "śrī devī uvāca", "gloss": "x"}], "status": "checked"}},
                     {unit["id"]: unit})
     assert r["invalid"] == [unit["id"]]                            # devī for printed devy: refused
+
+
+def test_recordings_meet_through_proton(tmp_path, monkeypatch, drive):
+    """Recordings reach another machine through the material folder; one a person listened to isn't
+    replaced by an unlistened copy."""
+    from librarian import audio
+
+    root, fake = drive
+    unit = {"id": "ET-0002/1/1/mula", "work": "ET-0002", "iast": "śrutaṃ deva"}
+    data = b"\x00\x00\x00\x20ftypM4A " + bytes(64)
+
+    volunteer(tmp_path, monkeypatch, "Mac", fake)                  # the Mac's voice reads a verse
+    audio.put(unit, data, {})
+    main(["sync"])
+    shared = root / "shared-with-me/Team/OCR Mirror/library/audio/ET-0002"
+    assert (shared / "ET-0002_1_1_mula.m4a").read_bytes() == data
+
+    volunteer(tmp_path, monkeypatch, "Server", fake)               # the server gets it; someone listens there
+    main(["sync"])
+    assert audio.meta(unit["id"])["status"] == "ai"
+    audio.mark(unit["id"], "checked", "Bala")
+    main(["sync"])
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path / "Mac"))         # the Mac's unlistened copy takes the mark
+    main(["sync"])
+    assert audio.meta(unit["id"])["status"] == "checked"

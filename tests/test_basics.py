@@ -1604,3 +1604,27 @@ def test_word_study_readings(tmp_path, monkeypatch):
     assert words.check("ET-0099", unit["id"], "Anna")["status"] == "checked"
     assert [o["unit"] for o in words.root_index()["vac"]] == [unit["id"]]
     assert words.stale(rec, unit | {"iast": "śrī devī uvāca |"})                 # the text changed after the reading
+
+
+def _m4a(n=64):
+    return b"\x00\x00\x00\x20ftypM4A " + bytes(n)        # just enough of an AAC file's header
+
+
+def test_audio_recordings(tmp_path, monkeypatch):
+    """A verse's recording: what the voice is given, storage, the listener's mark, a stale text."""
+    import pytest
+
+    from librarian import audio
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    assert audio.spoken_text("श्रुतं देव मया सर्वं रुद्रयामलसम्भवम् | । त्रिकभेदम् अशेषेण सारात् सारविभागशः") == \
+        "श्रुतं देव मया सर्वं रुद्रयामलसम्भवम् । त्रिकभेदम् अशेषेण सारात् सारविभागशः ॥"
+    unit = {"id": "ET-0002/1/1/mula", "work": "ET-0002", "iast": "śrutaṃ deva"}
+    with pytest.raises(ValueError):
+        audio.put(unit, b"not audio", {})
+    m = audio.put(unit, _m4a(), {"voice": "Aryan, slow"})
+    assert m["status"] == "ai" and list(audio.of_work("ET-0002")) == [unit["id"]]
+    assert audio.mark(unit["id"], "flagged", "Anna", "deva sounds like dev")["note"] == "deva sounds like dev"
+    assert audio.stale(m, unit | {"iast": "śrutaṃ devā"})
+    with pytest.raises(ValueError):
+        audio.paths("../../etc/passwd")
