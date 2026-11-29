@@ -75,7 +75,8 @@ When a person is proofreading in the viewer and asks for help:
 When asked to "read the next verses of <work> word by word": `uv run librarian words next <work> -n 10`,
 then for each packet folder read `verse.json` and write `result.json` (schema and rules are printed by
 `next`; src/librarian/words.py), then `uv run librarian words import <work>` (`--hosted` for the
-team's server). In short:
+team's server; readings already imported here go there with `uv run librarian --hosted words push`).
+In short:
 
 - `surface` is each word exactly as printed, with sandhi; joined, the surfaces must spell the verse
   letter for letter, or the import refuses it. Never correct the text: a likely misprint or variant goes

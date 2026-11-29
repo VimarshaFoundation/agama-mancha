@@ -246,6 +246,7 @@ def test_server_sync_pulls_new_readings_and_pushes_only_changes(tmp_path, monkey
     assert "pushed to" in capsys.readouterr().out
     assert (shared / "groundtruth/p0002.txt").exists()
     log = [json.loads(x) for x in (tmp_path / "Server/sync.log").read_text(encoding="utf-8").splitlines()]
+    log = [x for x in log if x["book"] == wid]                     # each run also logs the study readings
     assert len(log) == 3 and log[1]["pushed"] == "unchanged"
 
 
@@ -256,3 +257,37 @@ def test_sync_one_at_a_time(tmp_path, monkeypatch):
     (tmp_path / "sync.lock").write_text("123\n")
     with pytest.raises(sync.Locked):
         sync.sync([])
+
+
+def test_study_readings_meet_through_proton(tmp_path, monkeypatch, drive, capsys):
+    """Readings made on one machine reach another through the material folder; a checked reading is
+    never replaced by an unchecked one; a reading that doesn't spell its verse is refused."""
+    from librarian import store, words
+
+    root, fake = drive
+    unit = {"id": "ET-0002/1/p1/mula", "work": "ET-0002", "iast": "śrī devy uvāca |"}
+    monkeypatch.setattr(store, "get", lambda uid, context=1: unit if uid == unit["id"] else None)
+    reading = {"words": [{"surface": "śrī", "gloss": "revered"}, {"surface": "devy", "gloss": "the Goddess"},
+                         {"surface": "uvāca", "root": "vac", "gloss": "said"}]}
+
+    volunteer(tmp_path, monkeypatch, "Anna", fake)                 # Anna's Claude reads the verse
+    words.put(unit, reading, "Claude (test)")
+    main(["sync"])
+    shared = root / "shared-with-me/Team/OCR Mirror/library/words/ET-0002.json"
+    assert json.loads(shared.read_text(encoding="utf-8"))[unit["id"]]["status"] == "ai"
+
+    volunteer(tmp_path, monkeypatch, "Server", fake)               # the server gets it, and someone checks it
+    main(["sync"])
+    assert words.get("ET-0002", unit["id"])["status"] == "ai"
+    words.check("ET-0002", unit["id"], "Bala")
+    main(["sync"])
+    assert json.loads(shared.read_text(encoding="utf-8"))[unit["id"]]["status"] == "checked"
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path / "Anna"))      # Anna's older, unchecked copy doesn't win
+    capsys.readouterr()
+    main(["sync"])
+    assert words.get("ET-0002", unit["id"])["status"] == "checked"
+    assert "1 updated" in capsys.readouterr().out
+    r = words.merge("ET-0002", {unit["id"]: {"words": [{"surface": "śrī devī uvāca", "gloss": "x"}], "status": "checked"}},
+                    {unit["id"]: unit})
+    assert r["invalid"] == [unit["id"]]                            # devī for printed devy: refused

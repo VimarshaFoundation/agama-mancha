@@ -111,7 +111,12 @@ For slow study (docs/plan.md, "Purpose"), every Sanskrit verse in the reader has
 **Who reads them.** Claude drafts readings in a volunteer's own Claude Code session, verse by verse:
 `uv run librarian words next ET-0002 -n 10` writes a packet per verse, Claude writes its reading, and
 `uv run librarian words import ET-0002` stores them (`--hosted` sends them to the team's server).
-A reading must spell its verse letter for letter (spaces and punctuation aside), or it is refused:
+Readings made on a member's machine reach the team's server with `uv run librarian --hosted words push`
+(every work they have read, or name one). The server keeps them in step with Proton through `amocr sync`:
+they live in `<material folder>/library/words/<work>.json`, merged verse by verse, so a reading made on
+one machine and checked on another comes together. A checked reading is never replaced by an unchecked
+one; of two unchecked ones the newer wins; two different checked ones keep the server's and are
+reported. A reading must spell its verse letter for letter (spaces and punctuation aside), or it is refused:
 nothing can be dropped, added or "corrected". Every reading shows as **AI reading, unchecked** until a
 member goes through it word by word and presses **Mark checked**. Readings are kept in
 `data/library/words/<work>.json`, never in git: they derive from the texts, whose licences (GRETIL:

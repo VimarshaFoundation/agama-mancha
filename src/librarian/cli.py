@@ -40,7 +40,7 @@ def main(argv=None) -> None:
     p.add_argument("--cite", action="append", help="reply: a unit id the answer relies on (repeatable)")
     p.add_argument("--timeout", type=float, default=1800)
     p = sub.add_parser("words", help="the slow-study layer: Claude reads verses word by word (next, import), show, check, roots")
-    p.add_argument("action", choices=["next", "import", "show", "check", "roots"])
+    p.add_argument("action", choices=["next", "import", "push", "show", "check", "roots"])
     p.add_argument("what", nargs="?", help="next/import: a work id (ET-0002); show/check: a unit id; roots: a root (optional)")
     p.add_argument("-n", type=int, default=10, help="next: how many verses")
     a = ap.parse_args(argv)
@@ -222,6 +222,14 @@ def _words(a, srv: str | None) -> None:
                 bad += 1
                 print(f"{v['id']}: not imported: {e}")
         print(f"{ok} reading(s) imported{' to ' + srv if srv else ''}" + (f"; {bad} refused (fix result.json and import again)" if bad else ""))
+    elif a.action == "push":                            # this machine's readings → the team's server
+        if not srv:
+            raise SystemExit("push sends readings to the team's server: uv run librarian --hosted words push [work]")
+        for w in ([a.what] if a.what else words.works_read()):
+            r = remote.call(srv, "/api/librarian/words/merge", a.token, body={"work": w, "records": words.of_work(w)})
+            print(f"{w}: {r['added']} added, {r['updated']} updated, {r['kept']} kept on the server"
+                  + (f"; differently checked there, kept as checked there: {', '.join(r['conflicts'])}" if r["conflicts"] else "")
+                  + (f"; refused (don't spell the verse there): {', '.join(r['invalid'])}" if r["invalid"] else ""))
     elif a.action == "show":
         u = store.get(a.what or "", context=0)
         if not u:

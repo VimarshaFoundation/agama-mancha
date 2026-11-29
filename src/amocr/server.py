@@ -770,6 +770,12 @@ class Handler(BaseHTTPRequestHandler):
                 if Handler.hosted and self._role() == "reader":
                     raise ValueError("readers don't add or check readings")
                 b = self._body()
+                if parts[3:] == ["merge"]:                  # a machine's readings of a work, merged verse by verse
+                    work, recs = str(b.get("work", "")), b.get("records") or {}
+                    if not isinstance(recs, dict) or len(recs) > 20000:
+                        raise ValueError("records: {verse id: reading}")
+                    units = {uid: u for uid in recs if (u := store.get(uid, context=0)) and u["work"] == work}
+                    return self._json(words.merge(work, recs, units))
                 u = store.get(str(b.get("unit", "")), context=0)
                 if not u:
                     raise LookupError("no such passage")

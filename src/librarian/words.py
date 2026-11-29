@@ -238,3 +238,64 @@ def root_index() -> dict[str, list[dict]]:
                                                               "form": w.get("form") if x is w else "member of a compound",
                                                               "gloss": x.get("gloss"), "sense": x.get("root_sense"), "status": rec.get("status")})
     return out
+
+
+# ---- bringing readings together (another machine, the server, Proton) ---------------------------------
+
+def _same(a: dict, b: dict) -> bool:
+    return json.dumps(a, sort_keys=True, ensure_ascii=False) == json.dumps(b, sort_keys=True, ensure_ascii=False)
+
+
+def merge(work: str, incoming: dict, units: dict | None = None) -> dict:
+    """Bring readings of a work made elsewhere into this machine's, verse by verse:
+    - a verse with no reading here takes the incoming one;
+    - a checked reading is never replaced by an unchecked one; an incoming checked one replaces an
+      unchecked one here;
+    - two unchecked readings: the newer wins;
+    - two different checked readings: this machine's stays, and the verse is reported as a conflict.
+    With `units` ({id: unit}), every incoming reading must still spell its verse; one that doesn't is
+    left out and reported. Returns {added, updated, kept, conflicts: [ids], invalid: [ids]}."""
+    out = {"added": 0, "updated": 0, "kept": 0, "conflicts": [], "invalid": []}
+    with _LOCK:
+        d = _load(work)
+        for uid, rec in (incoming or {}).items():
+            if not isinstance(rec, dict) or rec.get("status") not in STATUSES:
+                out["invalid"].append(uid)
+                continue
+            if units is not None:
+                u = units.get(uid)
+                try:
+                    if not u:
+                        raise ValueError("no such verse here")
+                    validate(u, rec)
+                except ValueError:
+                    out["invalid"].append(uid)
+                    continue
+            cur = d.get(uid)
+            if cur is None:
+                d[uid] = rec
+                out["added"] += 1
+            elif _same(cur, rec):
+                continue
+            elif cur.get("status") == "checked" and rec.get("status") != "checked":
+                out["kept"] += 1
+            elif rec.get("status") == "checked" and cur.get("status") != "checked":
+                d[uid] = rec
+                out["updated"] += 1
+            elif cur.get("status") == "checked":
+                out["kept"] += 1
+                if not _same({k: cur.get(k) for k in ("words", "anvaya", "literal")}, {k: rec.get(k) for k in ("words", "anvaya", "literal")}):
+                    out["conflicts"].append(uid)
+            elif str(rec.get("at", "")) > str(cur.get("at", "")):
+                d[uid] = rec
+                out["updated"] += 1
+            else:
+                out["kept"] += 1
+        if out["added"] or out["updated"]:
+            _save(work, d)
+    return out
+
+
+def works_read() -> list[str]:
+    """The works that have readings on this machine."""
+    return sorted(p.stem for p in words_dir().glob("*.json")) if words_dir().exists() else []

@@ -105,6 +105,10 @@ Proton path:
 2. **Push:** the book's readings, saved text, history and status, but only when something changed
    since the last push, so an unchanged 460-page book isn't uploaded again.
 
+The same run brings the **study readings** (word-by-word readings of verses, docs/librarian.md) together
+with `<material folder>/library/words/`, verse by verse: a checked reading is never replaced by an
+unchecked one, and each must still spell its verse here.
+
 What never goes to Proton: members, passwords, sessions and tokens (`data\hosted\`) and the server's
 settings. Back those up privately.
 
