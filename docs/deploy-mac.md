@@ -1,6 +1,6 @@
 # Hosting Agama Mancha on a Mac, through Cloudflare
 
-Agama Mancha can run on a Mac (the Mac Studio) in an account of its own, reached from anywhere at an
+Agama Mancha can run on a Mac in an account of its own, reached from anywhere at an
 HTTPS address through a **Cloudflare Tunnel**: `cloudflared` on the Mac connects *out* to Cloudflare,
 so no port is opened on the router and the app itself listens on 127.0.0.1 only.
 
@@ -10,7 +10,7 @@ whether or not anyone is signed in to it (`scripts/macos/install.sh`):
 | Job | What it does | Log (in `data/`) |
 |---|---|---|
 | `org.agamamancha.server` | the app (`amocr serve --hosted`), members only, on 127.0.0.1:8770; restarted if it stops | `serve.log` |
-| `org.agamamancha.tunnel` | `cloudflared`: `https://agama.<your domain>` → 127.0.0.1:8770, and SSH for deploys | `tunnel.log` |
+| `org.agamamancha.tunnel` | `cloudflared`: `https://agamamancha.org` → 127.0.0.1:8770, and SSH for deploys | `tunnel.log` |
 | `org.agamamancha.sync` | every 30 minutes: `amocr sync` with Proton Drive | `sync.log` |
 
 **Releases** come from `main`, as on the VPS: when a pull request is merged, GitHub Actions runs
@@ -20,7 +20,7 @@ the tests, then connects to the Mac over SSH **through the tunnel**, and runs
 everyone else: Cloudflare Access lets through only GitHub's service token, and the key GitHub holds
 can run nothing but the deploy script. The Mac still opens no port to the internet.
 
-Below, *the account* is the one the server runs in (here `vimarsha`), and *an administrator* is an
+Below, *the account* is the one the server runs in (written `<account>` below), and *an administrator* is an
 account that can use `sudo`. The account needs no administrator rights.
 
 ## 1. As an administrator, once
@@ -30,7 +30,7 @@ brew install cloudflared          # into /opt/homebrew/bin, usable by every acco
 ```
 
 **Ollama.** The server uses this Mac's Ollama with `bge-m3` for the library's search, at
-`http://127.0.0.1:11435` (the port the Mac Studio's Ollama listens on). It must be running for search
+the library's default Ollama address (`src/librarian/index.py`). It must be running for search
 to work; if it runs in another account's login session, that account must stay signed in (or run
 Ollama headless). A different address goes in the account's `~/.config/agama-mancha/server.env`
 as `AMOCR_OLLAMA=http://127.0.0.1:<port>`.
@@ -43,7 +43,7 @@ over it (step 2). For SSH, turn off password sign-in so only keys work: in
 
 ## 2. As the account, once
 
-Sign in to the account (or `ssh vimarsha@<mac>.local`), then:
+Sign in to the account (or `ssh <account>@<mac>.local`), then:
 
 ```sh
 curl -LsSf https://astral.sh/uv/install.sh | sh          # uv, into ~/.local/bin
@@ -56,7 +56,7 @@ proofreading) to `~/agama-mancha/data/`, once, while that server is stopped so n
 during the copy. From the Windows machine:
 
 ```powershell
-scp -r data vimarsha@<mac>.local:agama-mancha/
+scp -r data <account>@<mac>.local:agama-mancha/
 ```
 
 `data/hosted/` holds the members, password hashes, sessions and tokens: it goes from machine to
@@ -72,13 +72,16 @@ uv run amocr init --operator "Agama Mancha server" --proton-root "/shared-with-m
 uv run amocr doctor          # the Proton lines should say ok
 ```
 
-**The tunnel.** The domain must be on Cloudflare (its DNS managed there). Then:
+**The tunnel.** The site is `https://agamamancha.org`; the domain's DNS must be managed by
+Cloudflare. GitHub's deploys use a second host name on it, `<ssh host>` below: pick a subdomain that
+says nothing about what it is, and keep it out of the repository (it goes only in GitHub's secrets
+and Cloudflare). Then:
 
 ```sh
 cloudflared tunnel login                          # a browser: choose the domain; saves ~/.cloudflared/cert.pem
 cloudflared tunnel create agama-mancha            # prints the tunnel's id; saves ~/.cloudflared/<id>.json
-cloudflared tunnel route dns agama-mancha agama.<your domain>
-cloudflared tunnel route dns agama-mancha ssh-agama.<your domain>      # for GitHub's deploys
+cloudflared tunnel route dns agama-mancha agamamancha.org
+cloudflared tunnel route dns agama-mancha <ssh host>      # for GitHub's deploys
 cp scripts/macos/cloudflared-config.yml.example ~/.cloudflared/config.yml
 nano ~/.cloudflared/config.yml                    # the id (twice), the account name, the host names
 ```
@@ -88,19 +91,19 @@ nano ~/.cloudflared/config.yml                    # the id (twice), the account 
 ## 3. As an administrator: start it
 
 ```sh
-sudo /Users/vimarsha/agama-mancha/scripts/macos/install.sh vimarsha
+sudo /Users/<account>/agama-mancha/scripts/macos/install.sh <account>
 sudo launchctl list | grep agamamancha          # a pid for server and tunnel; deploy and sync run on a timer
 curl -s http://127.0.0.1:8770/api/version       # {"code": "<commit>"}
 ```
 
-Then open `https://agama.<your domain>`: the sign-in page. Running `install.sh` again replaces the
+Then open `https://agamamancha.org`: the sign-in page. Running `install.sh` again replaces the
 jobs (do that after adding the tunnel's config, after changing it, or if the jobs themselves change
-in a pull request); `sudo …/install.sh vimarsha --remove` stops and removes them.
+in a pull request); `sudo …/install.sh <account> --remove` stops and removes them.
 
 Cloudflare passes `X-Forwarded-Proto: https`, so the sign-in cookie is marked Secure. Requests may
 stay open for up to 100 seconds there, which covers the listeners' 55-second waits. Don't put
 Cloudflare Access in front of the website: helpers and listeners sign in with their tokens, not
-through a browser. Access goes only in front of `ssh-agama.<your domain>` (next).
+through a browser. Access goes only in front of `<ssh host>` (next).
 
 ## 4. Deploys from GitHub
 
@@ -108,7 +111,7 @@ through a browser. Access goes only in front of `ssh-agama.<your domain>` (next)
 
 1. **Access → Service Auth → Service Tokens → Create**, named `github-deploy`. Copy its *Client ID*
    and *Client Secret* straight into GitHub (below); Cloudflare shows the secret only once.
-2. **Access → Applications → Add → Self-hosted**: domain `ssh-agama.<your domain>`, one policy
+2. **Access → Applications → Add → Self-hosted**: domain `<ssh host>`, one policy
    with action **Service Auth** that includes only the service token `github-deploy`. Nothing else
    gets through, not even a browser.
 
@@ -122,7 +125,7 @@ As the account, in `~/.ssh/authorized_keys` (create `~/.ssh` with `mkdir -m 700 
 public key **restricted to the deploy script**, so this key can do nothing else, whatever it's asked:
 
 ```
-command="/Users/vimarsha/agama-mancha/scripts/macos/deploy.sh",restrict ssh-ed25519 AAAA… github-actions deploy
+command="/Users/<account>/agama-mancha/scripts/macos/deploy.sh",restrict ssh-ed25519 AAAA… github-actions deploy
 ```
 
 The script reads what the workflow sends only as `deploy` or `deploy <commit>`, and deploys a commit
@@ -131,7 +134,7 @@ only if it is on `main`; anything else is refused.
 **The Mac's host key**, for GitHub to pin (on the Mac):
 
 ```sh
-echo "ssh-agama.<your domain> $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
+echo "<ssh host> $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
 ```
 
 **GitHub:** **Settings → Environments → New environment → `production`**, with these
@@ -139,8 +142,8 @@ echo "ssh-agama.<your domain> $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pu
 
 | Secret | Value |
 |---|---|
-| `VPS_HOST` | `ssh-agama.<your domain>` |
-| `VPS_USER` | `vimarsha` |
+| `VPS_HOST` | `<ssh host>` |
+| `VPS_USER` | `<account>` |
 | `VPS_SSH_KEY` | the **private** key (`agama-deploy`, the whole file) |
 | `VPS_KNOWN_HOSTS` | the host-key line above |
 | `CF_ACCESS_CLIENT_ID` | the service token's Client ID |
@@ -162,11 +165,11 @@ isn't restored automatically: run the workflow with the last good commit.
    (`Unregister-ScheduledTask -TaskName "Agama Mancha redeploy","Agama Mancha sync" -Confirm:$false`),
    so only the Mac writes to Proton from then on.
 2. Copy `data\` to the Mac (above), install the jobs, check the sign-in page.
-3. On each member's machine, set `AGAMA_SERVER=https://agama.<your domain>` in
+3. On each member's machine, set `AGAMA_SERVER=https://agamamancha.org` in
    `~/.config/agama-mancha/hosted.env` (the token stays the same: it's in `data/hosted/`), then
    `uv run librarian hosted check`.
 4. Restart the helpers and listener (`amocr helpers`, `amocr listen --hosted`) so they use the new
-   address; on the Mac Studio itself they run in the members' own accounts, not the server's.
+   address; on the server's Mac itself they run in the members' own accounts, not the server's.
 
 ## Day to day
 

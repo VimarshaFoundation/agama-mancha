@@ -6,8 +6,8 @@
 tunnel: <TUNNEL-ID>
 credentials-file: /Users/<account>/.cloudflared/<TUNNEL-ID>.json
 ingress:
-  - hostname: agama.<your domain>
+  - hostname: agamamancha.org
     service: http://127.0.0.1:8770
-  - hostname: ssh-agama.<your domain>
+  - hostname: <ssh host>          # for deploys; not written in the repository
     service: ssh://127.0.0.1:22
   - service: http_status:404

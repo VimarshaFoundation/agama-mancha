@@ -2,7 +2,7 @@
 # Install (or remove) Agama Mancha's launchd jobs on a Mac, as system daemons that run as one account
 # (UserName), so they keep running whether or not anyone is signed in to that account.
 # Run by an administrator (docs/deploy-mac.md):
-#   sudo scripts/macos/install.sh <account>             # e.g. vimarsha; checkout in ~<account>/agama-mancha
+#   sudo scripts/macos/install.sh <account>             # checkout in ~<account>/agama-mancha
 #   sudo scripts/macos/install.sh <account> --remove    # stop and remove them
 # Jobs (each runs scripts/macos/run.sh <job> as <account>, logging to data/<job>.log):
 #   org.agamamancha.server   the app, on 127.0.0.1:8770, restarted if it stops

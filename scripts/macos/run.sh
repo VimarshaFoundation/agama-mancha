@@ -9,8 +9,8 @@ main() {
   set -uo pipefail
   export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
   export LANG="${LANG:-en_US.UTF-8}"
-  # This Mac's Ollama (with bge-m3, for the library's search). Override in ~/.config/agama-mancha/server.env.
-  export AMOCR_OLLAMA="${AMOCR_OLLAMA:-http://127.0.0.1:11435}"
+  # Settings such as AMOCR_OLLAMA (Ollama with bge-m3, for the library's search; default in
+  # src/librarian/index.py) go in ~/.config/agama-mancha/server.env.
   if [ -f "$HOME/.config/agama-mancha/server.env" ]; then set -a; . "$HOME/.config/agama-mancha/server.env"; set +a; fi
   local port="${AMOCR_PORT:-8770}"
   cd "$(dirname "$0")/../.." || exit 1
