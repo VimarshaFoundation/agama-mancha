@@ -59,8 +59,10 @@ main() {
   [ -f data/serve.pid ] && pid=$(cat data/serve.pid)
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then kill "$pid" 2>/dev/null || true; fi
   for _ in $(seq 1 10); do [ -z "$(lsof -ti "tcp:$port" -sTCP:LISTEN 2>/dev/null)" ] && break; sleep 1; done
-  # Whatever of ours still holds the port (a child uv didn't stop): stop it too.
-  for p in $(lsof -ti "tcp:$port" -sTCP:LISTEN -u "$(id -u)" 2>/dev/null); do kill "$p" 2>/dev/null || true; done
+  # Whatever of ours still holds the port (a child uv didn't stop): stop it too. -a makes lsof AND its
+  # selections; without it they're OR'ed, and every process of this account would be stopped, the
+  # tunnel and this deploy's own SSH session among them.
+  for p in $(lsof -a -ti "tcp:$port" -sTCP:LISTEN -u "$(id -u)" 2>/dev/null); do kill "$p" 2>/dev/null || true; done
 
   local code=""
   for _ in $(seq 1 60); do

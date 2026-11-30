@@ -119,3 +119,15 @@ def test_session_cookie_is_secure_behind_https():
     assert "; Secure" in h._session_cookie("abc") and "; Secure" in h._session_cookie(None)
     h.headers = {}
     assert "Secure" not in h._session_cookie("abc")  # plain HTTP at home: a Secure cookie would never come back
+
+
+def test_scripts_never_stop_a_whole_account():
+    """lsof ORs its selections unless given -a: `lsof -ti tcp:8770 -u <account>` lists every process of
+    the account, so a deploy that kills that list stops the tunnel and its own SSH session too."""
+    import re
+    from pathlib import Path
+
+    for f in Path(__file__).resolve().parents[1].glob("scripts/**/*.sh"):
+        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            if re.search(r"\blsof\b", line) and re.search(r"\s-u\b", line):
+                assert re.search(r"\s-a\b", line), f"{f.name}:{n}: lsof with -u needs -a (AND), or it selects the whole account"
