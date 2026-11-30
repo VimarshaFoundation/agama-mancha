@@ -120,7 +120,10 @@ def sync(ids: list[str] | None = None, push_unchanged: bool = False, log=print) 
             _record(r)
             log(_line(r))
         if not ids:                                    # a full sync also brings the study readings together
-            for name, fn in (("study readings", sync_words), ("recordings", sync_audio)):
+            from .backup import backup
+
+            for name, fn in (("study readings", sync_words), ("recordings", sync_audio),
+                             ("members backup", lambda _unused: backup())):
                 try:
                     r = fn(push_unchanged)
                 except (SystemExit, Exception) as e:  # noqa: BLE001
@@ -249,6 +252,8 @@ def _line(r: dict) -> str:
         return f"{r['book']}: FAILED: {r['failed']}"
     if "skipped" in r:
         return f"{r['book']}: skipped, {r['skipped']}"
+    if r["book"] == "members backup":
+        return f"members backup: {r['pushed']}"
     if r["book"] == "recordings":
         return (f"recordings: {r['pulled']} pulled; "
                 + ("nothing new to push" if r["pushed"] == "unchanged" else f"pushed {r['pushed']}"))

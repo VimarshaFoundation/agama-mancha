@@ -60,7 +60,7 @@ scp -r data <account>@<mac>.local:agama-mancha/
 ```
 
 `data/hosted/` holds the members, password hashes, sessions and tokens: it goes from machine to
-machine directly, never through Proton or GitHub. Starting fresh instead: `uv run amocr member add
+machine directly, never through GitHub, and to Proton only encrypted (Backups, below). Starting fresh instead: `uv run amocr member add
 "Your name" --role admin` prints an invite link.
 
 **Proton Drive, for `amocr sync`:** `uv run amocr setup-proton`, then sign in with the Proton tool's
@@ -183,7 +183,37 @@ isn't restored automatically: run the workflow with the last good commit.
 | revoke GitHub's access | delete the service token in Cloudflare, or the key's line in `~/.ssh/authorized_keys` |
 | restart | `scripts/macos/deploy.sh --force` (or `sudo launchctl kickstart -k system/org.agamamancha.server`) |
 | members | `uv run amocr member add "Name" --role proofreader` (prints an invite link) |
-| backups | `data/hosted/` (members) privately, e.g. nightly to another machine; the books are on Proton through sync |
+| backups | `data/hosted/` (members): daily and encrypted, by sync (Backups, below); the books are on Proton through sync |
+
+## Backups
+
+`data/hosted/` (members, password and token hashes, sessions, the OCR queue) is backed up once a day
+by the sync job, to `<material folder>/backups/hosted/` on Proton, **encrypted** with
+[age](https://age-encryption.org): the material folder is shared with the team, and only the admin's
+private key opens a backup. The server holds only the public key, so it can make backups but can't
+open them. The last 7 also stay in `data/backups/` on the Mac. Once:
+
+1. **The key, on the admin's own machine (not the server):**
+   ```sh
+   brew install age            # or the age release for Windows/Linux
+   age-keygen -o ~/.config/agama-mancha/backup-key.txt && chmod 600 ~/.config/agama-mancha/backup-key.txt
+   age-keygen -y ~/.config/agama-mancha/backup-key.txt      # the public key, age1…
+   ```
+   Keep a copy of `backup-key.txt` in a password manager: without it, no backup can be opened.
+2. **The server:** an administrator installs `age` (`brew install age`); as the account, add the
+   public key to `~/.config/agama-mancha/server.env` as `AMOCR_BACKUP_RECIPIENT=age1…`, then
+   `uv run amocr backup --now` (it prints the file it uploaded). From then on sync does it daily
+   (`members backup:` in `sync.log`).
+
+**Restoring** (on the server, with the server stopped, using the key from the admin's machine):
+
+```sh
+age -d -i backup-key.txt hosted-<date>.tar.gz.age | tar -xzf - -C ~/agama-mancha/data
+```
+
+Prefer a copy from `data/backups/` on the Mac, or one downloaded from Proton that you have checked
+(`… | tar -tzvf -` lists it): anyone who knows the public key could put a file of their own in the
+shared folder.
 
 If `sync.log` says the Proton tool isn't signed in although `uv run amocr doctor` is fine when you're
 signed in to the account, the Proton sign-in isn't readable without a login session: sign in to the

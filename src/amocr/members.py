@@ -1,7 +1,8 @@
 """Members of a hosted Agama Mancha: who they are, how they sign in, and who is making the current request.
 
 - **Passwords** are stored only as salted scrypt hashes (never encrypted, never readable back), on the
-  server only: `data/hosted/members.json`, never the shared drive (its editors could change the file).
+  server: `data/hosted/members.json`, never plain on the shared drive (its editors could change the file);
+  its daily backup goes there encrypted to the admin's key (backup.py).
 - **Invites**: a new member gets a one-time link (7 days) to choose their password; a forgotten
   password is a new invite from the coordinator.
 - **Sessions**: signing in sets a cookie holding a random session id; the server keeps only its hash
