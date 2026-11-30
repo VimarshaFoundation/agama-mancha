@@ -1647,3 +1647,20 @@ def test_requests_to_the_server_say_what_they_are(monkeypatch):
     remote.call("https://example.org", "/api/me", token="am_x")
     remote.fetch("https://example.org", "/img/B-x/1", token="am_x")
     assert len(seen) == 2 and all(ua and ua.startswith("agama-mancha/") and "Python" not in ua for ua in seen)
+
+
+def test_invite_link_uses_the_servers_address(tmp_path, monkeypatch, capsys):
+    """member add prints a link to send as it is: AMOCR_PUBLIC_URL from the env or server.env."""
+    from amocr import cli
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("AMOCR_PUBLIC_URL", raising=False)
+    cli.main(["member", "add", "Anna"])
+    assert "http://HOST:8770/invite?code=" in capsys.readouterr().out          # nothing set: as before
+    env = tmp_path / ".config" / "agama-mancha"
+    env.mkdir(parents=True)
+    (env / "server.env").write_text("AMOCR_BACKUP_RECIPIENT=age1x\nAMOCR_PUBLIC_URL=https://agamamancha.org/\n")
+    cli.main(["member", "invite", "Anna"])
+    out = capsys.readouterr().out
+    assert "https://agamamancha.org/invite?code=" in out and "HOST" not in out
