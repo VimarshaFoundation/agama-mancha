@@ -30,8 +30,8 @@ section + section { margin-top: 18px; }
   <a class="mark" href="/library" title="Agama Mancha">
     <span class="name">Agama Mancha</span><span class="deva" lang="sa">आगम मञ्च</span>
   </a>
-  <span class="by">Vimarsha Foundation · members only</span>
-  <nav aria-label="Sections" id="nav" hidden><a href="/library">Library</a><a href="/proofread">Proofreading</a><a href="/librarian">Librarian</a></nav>
+  <span class="by">Vimarsha Foundation · by invitation only</span>
+  <nav aria-label="Sections" id="nav" hidden><a href="/about">About</a><a href="/library">Library</a><a href="/proofread">Proofreading</a><a href="/librarian">Librarian</a></nav>
 </div>
 <main id="main"></main>
 <script>
@@ -44,11 +44,11 @@ const next = () => { const n = q.get("next") || "/library"; return n.startsWith(
 
 function login() {
   document.title = "Sign in · Agama Mancha";
-  $("main").innerHTML = `<form class="card" id="f"><h1>Sign in</h1><p>For members of Vimarsha.</p>
+  $("main").innerHTML = `<form class="card" id="f"><h1>Sign in</h1><p>Agama Mancha is a project of the <strong>Vimarsha Foundation</strong>, open <strong>by invitation only</strong>. <a href="/about">What is Agama Mancha?</a></p>
     <label for="n">Name</label><input id="n" autocomplete="username" required autofocus>
     <label for="p">Password</label><input id="p" type="password" autocomplete="current-password" required>
     <button>Sign in</button><div class="err" id="e"></div>
-    <p style="margin-top:16px">New, or forgot your password? Ask the coordinator for an invite link.</p></form>`;
+    <p style="margin-top:16px">New, or forgot your password? Accounts are created by the Foundation's coordinators: ask yours for an invite link (<a href="/about#access">how to get access</a>).</p></form>`;
   $("f").onsubmit = async (ev) => { ev.preventDefault(); $("e").textContent = "";
     try { await post("/api/auth/login", { name: $("n").value, password: $("p").value }); location.replace(next()); }
     catch (err) { $("e").textContent = err.message; $("p").value = ""; $("p").focus(); } };
