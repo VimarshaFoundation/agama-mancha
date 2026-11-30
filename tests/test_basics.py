@@ -1628,3 +1628,22 @@ def test_audio_recordings(tmp_path, monkeypatch):
     assert audio.stale(m, unit | {"iast": "śrutaṃ devā"})
     with pytest.raises(ValueError):
         audio.paths("../../etc/passwd")
+
+
+def test_requests_to_the_server_say_what_they_are(monkeypatch):
+    """Cloudflare in front of the server refuses Python's default User-Agent (403, error 1010)."""
+    import io
+    import urllib.request
+
+    from librarian import remote
+
+    seen = []
+
+    def urlopen(req, timeout=0):
+        seen.append(req.get_header("User-agent"))
+        return io.BytesIO(b"{}")
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    remote.call("https://example.org", "/api/me", token="am_x")
+    remote.fetch("https://example.org", "/img/B-x/1", token="am_x")
+    assert len(seen) == 2 and all(ua and ua.startswith("agama-mancha/") and "Python" not in ua for ua in seen)

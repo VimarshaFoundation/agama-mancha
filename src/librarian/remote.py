@@ -114,7 +114,7 @@ def _via_curl(method: str, url: str, token: str, data: bytes | None, timeout: fl
     import tempfile
 
     cfg = f'header = "Authorization: Bearer {token}"\nheader = "Content-Type: application/json"\n'
-    args = ["curl", "-sS", "-m", str(int(timeout)), "-X", method, "--config", "-", "-w", "\n%{http_code}"]
+    args = ["curl", "-sS", "-m", str(int(timeout)), "-X", method, "-A", _user_agent(), "--config", "-", "-w", "\n%{http_code}"]
     body_file = None
     if data is not None:
         body_file = tempfile.NamedTemporaryFile(delete=False)
@@ -131,13 +131,25 @@ def _via_curl(method: str, url: str, token: str, data: bytes | None, timeout: fl
     return int(code or 0), out
 
 
+def _user_agent() -> str:
+    """Who is calling, in every request to the server. Without it Python announces itself as
+    "Python-urllib", which Cloudflare's browser integrity check in front of the server refuses (403,
+    error 1010): so the members' helpers and listeners say what they are."""
+    try:
+        from amocr import __version__
+    except ImportError:
+        __version__ = "0"
+    return f"agama-mancha/{__version__} (helper; +https://github.com/vmkonda/agama-mancha)"
+
+
 def call(base: str, path: str, token: str | None = None, body: dict | None = None, query: dict | None = None,
          timeout: float = 90) -> dict:
     url = f"{base}{path}" + (("?" + urllib.parse.urlencode(query)) if query else "")
     data = json.dumps(body).encode() if body is not None else None
     tok = _token(token)
     req = urllib.request.Request(url, data=data, method="POST" if body is not None else "GET",
-                                 headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})
+                                 headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json",
+                                          "User-Agent": _user_agent()})
     try:
         return json.load(urllib.request.urlopen(req, timeout=timeout))
     except urllib.error.HTTPError as e:
@@ -166,7 +178,7 @@ def fetch(base: str, path: str, token: str | None = None, timeout: float = 120) 
     """Download a file (a page image, say) from the server; the same macOS fallback through curl."""
     url = f"{base}{path}"
     tok = _token(token)
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {tok}"})
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {tok}", "User-Agent": _user_agent()})
     try:
         return urllib.request.urlopen(req, timeout=timeout).read()
     except urllib.error.HTTPError as e:
