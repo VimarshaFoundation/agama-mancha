@@ -1655,6 +1655,7 @@ def test_invite_link_uses_the_servers_address(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setenv("AMOCR_DATA", str(tmp_path / "data"))
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # Windows' home
     monkeypatch.delenv("AMOCR_PUBLIC_URL", raising=False)
     cli.main(["member", "add", "Anna"])
     assert "http://HOST:8770/invite?code=" in capsys.readouterr().out          # nothing set: as before
