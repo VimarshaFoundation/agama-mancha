@@ -59,6 +59,9 @@ during the copy. From the Windows machine:
 scp -r data <account>@<mac>.local:agama-mancha/
 ```
 
+**The site's address**, for the invite links `amocr member add` prints: in
+`~/.config/agama-mancha/server.env`, `AMOCR_PUBLIC_URL=https://agamamancha.org`.
+
 `data/hosted/` holds the members, password hashes, sessions and tokens: it goes from machine to
 machine directly, never through GitHub, and to Proton only encrypted (Backups, below). Starting fresh instead: `uv run amocr member add
 "Your name" --role admin` prints an invite link.

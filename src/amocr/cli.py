@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -1151,17 +1152,32 @@ def cmd_queue(args) -> None:
         print(f"  worker {w} on {x['host']} ({', '.join(x['engines'])}), seen {x['seconds_ago']}s ago")
 
 
+def _public_url() -> str | None:
+    """The server's address for links it prints: AMOCR_PUBLIC_URL, from the environment or the
+    account's ~/.config/agama-mancha/server.env (where the launchd jobs read their settings)."""
+    url = os.environ.get("AMOCR_PUBLIC_URL", "").strip()
+    env = Path.home() / ".config" / "agama-mancha" / "server.env"
+    if not url and env.is_file():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            k, _, v = line.partition("=")
+            if k.strip() == "AMOCR_PUBLIC_URL":
+                url = v.strip().strip("'\"")
+    return url or None
+
+
 def cmd_member(args) -> None:
     """Members of a hosted server: add (an invite link to choose a password), invite (a new link, for a
     forgotten password), token (a listener token for their machine), list, remove."""
     from . import members
 
-    link = lambda code: f"http://HOST:{args.port}/invite?code={code}"
+    base = (args.url or _public_url() or f"http://HOST:{args.port}").rstrip("/")
+    link = lambda code: f"{base}/invite?code={code}"
+    where = "" if "HOST" not in base else " (replace HOST with the server's address)"
     if args.action in ("add", "invite", "token", "remove") and not args.name:
         raise SystemExit(f'member {args.action} needs a name, e.g. amocr member {args.action} "Anna"')
     if args.action == "add":
         code = members.add(args.name, args.role)
-        print(f"{args.name} ({args.role}) added. Send them this invite link (replace HOST with the server's address);")
+        print(f"{args.name} ({args.role}) added. Send them this invite link privately{where};")
         print(f"it works once, for {members.INVITE_DAYS} days, to choose their password:\n  {link(code)}")
     elif args.action == "invite":
         print(f"A new invite link for {args.name} (to set a new password; works once, {members.INVITE_DAYS} days):\n  {link(members.invite(args.name))}")
@@ -1359,7 +1375,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("action", choices=["add", "invite", "token", "list", "remove"])
     p.add_argument("name", nargs="?")
     p.add_argument("--role", default="proofreader", choices=["reader", "proofreader", "validator", "coordinator", "admin"])
-    p.add_argument("--port", type=int, default=8770, help="for the invite link it prints")
+    p.add_argument("--url", help="the server's address for the invite link (default: AMOCR_PUBLIC_URL in server.env)")
+    p.add_argument("--port", type=int, default=8770, help="for the invite link, when no address is set")
     p = plain_cmd("merge", cmd_merge, "merge a duplicate book into another: copy what's missing, then move it to data/trash")
     p.add_argument("dup", help="the book id to merge away")
     p.add_argument("keep", help="the book id to keep")
