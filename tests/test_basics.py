@@ -850,6 +850,9 @@ def test_hosted_members_only(tmp_path, monkeypatch):
         code_, hdr, _ = req("/library")
         assert code_ == 303 and hdr["Location"] == "/login?next=%2Flibrary"
         assert req("/api/works")[0] == 401 and req("/login")[0] == 200 and req("/theme.css")[0] == 200
+        st, _, page = req("/about")                      # what it is and who it's for: open to anyone
+        assert st == 200 and b"Vimarsha Foundation" in page and b"invitation only" in page
+        assert req("/about/x")[0] == 303 and req("/api/about")[0] == 401         # only /about itself is open
         assert req("/api/auth/invite", {"code": code, "password": "short"})[0] == 400          # too short
         st, hdr, _ = req("/api/auth/invite", {"code": code, "password": "a long passphrase"})
         assert st == 200 and "am_session=" in hdr["Set-Cookie"] and "HttpOnly" in hdr["Set-Cookie"]

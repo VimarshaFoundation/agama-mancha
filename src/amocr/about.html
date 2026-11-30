@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About · Agama Mancha</title>
+<meta name="description" content="Agama Mancha, a project of the Vimarsha Foundation: a reliable source of the āgamas and a place to study them slowly. By invitation only.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%23812911%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 text-anchor=%27middle%27 fill=%27%23f0e1da%27 font-family=%27serif%27%3E%E0%A4%86%3C/text%3E%3C/svg%3E">
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { color: var(--text); font-size: 16px; line-height: 1.6; }
+main { max-width: 760px; margin: 0 auto; padding: 28px 16px 64px; }
+h1, h2, h3 { font-family: Raleway, "Avenir Next", sans-serif; line-height: 1.25; }
+h1 { font-size: 28px; margin: 4px 0 6px; }
+h2 { font-size: 21px; margin: 40px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+h3 { font-size: 16px; margin: 22px 0 4px; }
+p, li { margin: 6px 0; }
+ul { padding-left: 22px; }
+.lede { font-family: "Gentium Basic", Georgia, serif; font-size: 19px; color: var(--muted); margin: 0 0 18px; }
+.deva { font-family: "Noto Serif Devanagari", serif; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin: 18px 0; }
+.invite { border-left: 4px solid var(--brand); }
+.invite strong { color: var(--accent); }
+.steps { counter-reset: s; list-style: none; padding: 0; }
+.steps li { counter-increment: s; position: relative; padding-left: 36px; margin: 10px 0; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--here); color: var(--here-text); font: 600 13px/24px Raleway, sans-serif; text-align: center; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 12px 0; }
+.grid .card { margin: 0; }
+.grid h3 { margin-top: 0; }
+kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--panel); }
+.toc { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; margin: 10px 0 0; }
+.muted { color: var(--muted); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.btn { display: inline-block; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--accent); text-decoration: none; font-size: 15px; }
+.btn.primary { background: var(--accent); color: var(--panel); }
+footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+</style>
+<link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+<div class="brand">
+  <a class="mark" href="/about" title="Agama Mancha">
+    <span class="name">Agama Mancha</span><span class="deva" lang="sa">आगम मञ्च</span>
+  </a>
+  <span class="by">Vimarsha Foundation · by invitation only</span>
+  <nav aria-label="Sections" id="nav"><a href="/about" aria-current="page">About</a><a href="/login" id="signin">Sign in</a></nav>
+</div>
+<main>
+  <p class="muted" style="margin:0">A project of the <strong>Vimarsha Foundation</strong></p>
+  <h1>Agama Mancha <span class="deva" lang="sa">आगम मञ्च</span></h1>
+  <p class="lede">A reliable source of the āgamas, and a place to study them slowly and rigorously, in their sound and in their meaning.</p>
+
+  <div class="card invite">
+    <p><strong>By invitation only.</strong> Agama Mancha is run by the Vimarsha Foundation for its own
+    members and the people working with them. There is no public sign-up: every account is created by
+    the Foundation's coordinators, who send a personal invite link.</p>
+    <p>The scans and texts here are for the Vimarsha Foundation's internal use. Please don't copy,
+    publish or pass them on outside the Foundation.</p>
+    <div class="actions"><a class="btn primary" href="/login" id="cta">Sign in</a><a class="btn" href="#access">How to get access</a></div>
+  </div>
+
+  <nav class="toc" aria-label="On this page">
+    <a href="#what">What it is</a><a href="#how">How a text is made</a><a href="#use">Using it</a>
+    <a href="#proofread">Proofreading</a><a href="#study">Study</a><a href="#help">Helping</a>
+    <a href="#rules">Principles</a><a href="#access">Access</a>
+  </nav>
+
+  <h2 id="what">What it is</h2>
+  <p>The āgamas are hard to understand because their meaning lies both in <em>what they say</em> and in
+  <em>how they sound</em>, and neither is obvious. A proper study uncovers meaning in layers, by repeated
+  study: absorbing how a text sounds, and working out what it means by triangulating a sādhaka's regular
+  practice, the sound and the meaning across different āgamas.</p>
+  <p>Agama Mancha has two aims:</p>
+  <ol>
+    <li><strong>A reliable source of the āgamas:</strong> the text exactly as printed, checked line by line
+    by two people, citable, and always traceable to the page it came from. Study is only as good as the
+    text, so this comes first.</li>
+    <li><strong>A place to study them slowly:</strong> their sound and their meaning, in layers, down to
+    the Sanskrit roots (dhātus), across texts.</li>
+  </ol>
+
+  <h2 id="how">How a text is made</h2>
+  <ol class="steps">
+    <li><strong>The scan.</strong> Each printed edition starts as a scan in the Foundation's library.</li>
+    <li><strong>Machine reading (OCR).</strong> Text-recognition engines read every page on members'
+    computers. Their reading is only a first draft.</li>
+    <li><strong>Pointers for people.</strong> Lines likely to be misread are marked, likely fixes are
+    suggested, and a member's own Claude can check lines against the scan. These only say where to look:
+    they never change the text by themselves.</li>
+    <li><strong>Proofread, then validated.</strong> A proofreader reads every line against the scan; a
+    second person validates the page. Only then does it count as done.</li>
+    <li><strong>Citable units.</strong> Validated verses and passages become units with stable ids, each
+    linked back to its page, ready to read, search and cite.</li>
+  </ol>
+  <p class="muted">The rule throughout: transcribe what is printed, never what the text "should" say.
+  Misprints stay as printed and are noted; variant readings in footnotes are kept as data.</p>
+
+  <h2 id="use">Using it</h2>
+  <p>After signing in, the bar at the top leads to the three parts of Agama Mancha. Your name, at the
+  right of that bar, opens your <strong>Account</strong>.</p>
+  <div class="grid">
+    <div class="card"><h3>Library</h3><p>Every book: its pages, how far each has come
+    (<em>draft → proofread → validated</em>), who is working on it, and its place in the reading queue.</p></div>
+    <div class="card"><h3>Proofreading</h3><p>A page's scan beside its text: read, correct and save,
+    line by line. The same view for every book.</p></div>
+    <div class="card"><h3>Librarian</h3><p>Search and read the texts in context, study a verse word by
+    word, listen to it, and ask questions that are answered from the library with citations.</p></div>
+  </div>
+
+  <h3 id="proofread">Proofreading a page</h3>
+  <ul>
+    <li><strong>Start from</strong> the machine reading you find best; once saved, the page keeps it.</li>
+    <li><strong>Orange lines</strong> are worth a second look (the higher the number beside them, the more
+    likely misread); <strong>yellow</strong>, the engine was unsure; <strong>green</strong> underlines are
+    suggested fixes you <em>Apply</em> or <em>Reject</em>. <kbd>F2</kbd> jumps to the next one.</li>
+    <li><strong>Check with Claude</strong> (<kbd>⌘/Ctrl K</kbd>) asks your own Claude to compare the selected
+    lines with the scan; it proposes, you decide.</li>
+    <li><strong>Ask someone</strong> sends a question about a line to named members; they're told in the
+    top bar and answer on the line itself.</li>
+    <li><strong>Save</strong> (<kbd>⌘/Ctrl S</kbd>), or <strong>Save and next</strong>
+    (<kbd>⌘/Ctrl ↵</kbd>), with the page's status and a note for the next reader. Unsaved edits are kept
+    in your browser.</li>
+  </ul>
+  <p class="muted">The <a href="https://github.com/vmkonda/agama-mancha/blob/main/docs/proofreading-guide.md">proofreading
+  guide</a> has the conventions in full (look-alike letters, line breaks, footnote markers, what to do when unsure).</p>
+
+  <h3 id="study">Studying</h3>
+  <ul>
+    <li><strong>Search</strong> in English, Sanskrit (Devanagari or IAST) or any other language, and read
+    each result in its place in the work.</li>
+    <li><strong>Words</strong> shows a verse word by word: its scansion and metre, each word's form and
+    root, and a literal reading. Root pages gather every verse where a root appears. Readings are drafted
+    by AI and marked as such until a member has checked them.</li>
+    <li><strong>▶ Listen</strong> plays the verse read aloud by an AI voice: an aid to hearing it, not a
+    teacher's recitation.</li>
+    <li><strong>Study with Claude</strong> answers your questions only from the library, quoting the
+    original with a translation and citing every passage, so you can read it in context. It's an aid to
+    study, not an authoritative translation or a ruling on practice.</li>
+  </ul>
+
+  <h3 id="help">Helping with your own computer</h3>
+  <p>Some members also lend their computers: to read pages for OCR, to make edits proofreaders describe
+  with a local AI, and to answer their own questions with their own Claude (a personal plan; nobody's
+  questions go to anyone else's). Your Account page gives you what you need for this; the
+  <a href="https://github.com/vmkonda/agama-mancha/blob/main/docs/hosted-server.md#members-machines">guide
+  for helping machines</a> explains the setup.</p>
+
+  <h2 id="rules">Principles</h2>
+  <ul>
+    <li><strong>Accuracy first.</strong> Faster or cheaper methods are used only if they don't lower the
+    accuracy of what reaches the reader. Every page is checked by two people.</li>
+    <li><strong>AI proposes; people decide.</strong> Anything an AI produces is labelled as such and checked
+    by a person before it counts. AI never edits the text by itself.</li>
+    <li><strong>Restricted books stay with people.</strong> Works marked restricted are never sent to Claude
+    or any other outside AI service.</li>
+    <li><strong>Internal use.</strong> The material is for the Vimarsha Foundation's internal use; the
+    licence of each work travels with it.</li>
+    <li><strong>Private by design.</strong> Passwords and tokens are stored only as one-way hashes;
+    everything except this page and the sign-in page needs a member's sign-in.</li>
+  </ul>
+
+  <h2 id="access">Getting access</h2>
+  <div class="card invite">
+    <p>Agama Mancha is <strong>by invitation only</strong>. If you are working with the Vimarsha
+    Foundation and would like to take part, as a reader, a proofreader or a scholar, ask your contact at
+    the Foundation. A coordinator will create your account and send you a personal invite link.</p>
+    <ul>
+      <li>The invite link opens a page where you choose your password (at least 10 characters). It works
+      <strong>once</strong>, for <strong>7 days</strong>. Keep it to yourself.</li>
+      <li>From then on, sign in at <a href="/login">agamamancha.org</a> with your name and password.
+      Sessions last 30 days.</li>
+      <li>Forgot your password, or the link expired? Ask the coordinator for a new invite link.</li>
+    </ul>
+  </div>
+
+  <footer>Agama Mancha · a project of the Vimarsha Foundation · by invitation only, for the Foundation's
+  internal use. The software is open source (<a href="https://github.com/vmkonda/agama-mancha">GitHub</a>);
+  the texts and scans are not.</footer>
+</main>
+<script>
+// Signed in: the usual sections in the bar, and the button goes to the Library.
+fetch("/api/me").then((r) => r.ok ? r.json() : null).then((me) => {
+  if (!me || !me.name) return;
+  document.getElementById("nav").innerHTML = '<a href="/about" aria-current="page">About</a><a href="/library">Library</a><a href="/proofread">Proofreading</a><a href="/librarian">Librarian</a>';
+  const cta = document.getElementById("cta"); cta.textContent = "Go to the Library"; cta.href = "/library";
+}).catch(() => {});
+</script>
+</body>
+</html>

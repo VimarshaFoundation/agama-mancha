@@ -234,7 +234,7 @@ class Handler(BaseHTTPRequestHandler):
 
     hosted = False
 
-    PUBLIC = {"/login", "/invite", "/theme.css", "/api/auth/login", "/api/auth/invite", "/api/version"}
+    PUBLIC = {"/about", "/login", "/invite", "/theme.css", "/api/auth/login", "/api/auth/invite", "/api/version"}
 
     def _cookie(self, name: str) -> str | None:
         for part in (self.headers.get("Cookie") or "").split(";"):
@@ -437,6 +437,8 @@ class Handler(BaseHTTPRequestHandler):
                 # The home page is the Library. Old links to the viewer (/#book/page…) still work: the
                 # part after # never reaches the server, so a tiny page forwards it to /proofread.
                 return self._send(HOME, "text/html; charset=utf-8")
+            if parts == ["about"]:                       # what Agama Mancha is, for anyone: open without signing in
+                return self._send(files("amocr").joinpath("about.html").read_bytes(), "text/html; charset=utf-8")
             if parts in (["login"], ["invite"], ["account"]):
                 return self._send(files("amocr").joinpath("signin.html").read_bytes(), "text/html; charset=utf-8")
             if parts == ["api", "ocr", "queue"]:
