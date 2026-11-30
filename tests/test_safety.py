@@ -131,3 +131,35 @@ def test_scripts_never_stop_a_whole_account():
         for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             if re.search(r"\blsof\b", line) and re.search(r"\s-u\b", line):
                 assert re.search(r"\s-a\b", line), f"{f.name}:{n}: lsof with -u needs -a (AND), or it selects the whole account"
+
+
+def test_members_backup_is_encrypted_and_opens_only_with_the_key(tmp_path, monkeypatch):
+    """data/hosted goes to the shared material folder only as an age file; nothing plain is written."""
+    import shutil
+    import subprocess
+
+    import pytest
+
+    from amocr import backup
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path / "data"))
+    monkeypatch.delenv("AMOCR_BACKUP_RECIPIENT", raising=False)
+    hosted = tmp_path / "data" / "hosted"
+    hosted.mkdir(parents=True)
+    (hosted / "members.json").write_text('{"Anna": {"scrypt": "secret-hash"}}', encoding="utf-8")
+
+    assert "skipped" in backup.backup()                     # no recipient: nothing is made or uploaded
+    with pytest.raises(SystemExit):
+        backup.make("not-a-key")
+    if not (shutil.which("age") and shutil.which("age-keygen")):
+        pytest.skip("age isn't installed")
+    key = tmp_path / "key.txt"
+    subprocess.run(["age-keygen", "-o", str(key)], check=True, capture_output=True)
+    recipient = subprocess.run(["age-keygen", "-y", str(key)], check=True, capture_output=True, text=True).stdout.strip()
+    out = backup.make(recipient)
+    raw = out.read_bytes()
+    assert raw.startswith(backup.HEADER) and b"secret-hash" not in raw
+    assert [p.name for p in out.parent.iterdir()] == [out.name]          # no plain archive left behind
+    plain = subprocess.run(["age", "-d", "-i", str(key), str(out)], check=True, capture_output=True).stdout
+    files = subprocess.run(["tar", "-tzf", "-"], input=plain, check=True, capture_output=True).stdout
+    assert b"hosted/members.json" in files

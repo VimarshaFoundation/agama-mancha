@@ -81,8 +81,9 @@ pages), **coordinator** (also queues books for OCR), **admin** (everything).
 
 Every page, scan and API call needs a signed-in session or a member's token; pages without one go to
 the sign-in page. Five wrong passwords lock a name for a minute; sessions last 30 days. Passwords,
-sessions and tokens are kept only as hashes, in `data\hosted\` on the server, never in Proton, GitHub
-or a chat. Back that folder up privately.
+sessions and tokens are kept only as hashes, in `data\hosted\` on the server, never in GitHub or a
+chat. `amocr sync` backs that folder up daily to Proton, encrypted to the admin's key
+([deploy-mac.md](deploy-mac.md), "Backups").
 
 ## Keeping the server in step with Proton Drive
 

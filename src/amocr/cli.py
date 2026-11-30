@@ -684,6 +684,14 @@ def cmd_sync(args) -> None:
         raise SystemExit(f"{failed} book(s) failed; see above (and data/sync.log)")
 
 
+def cmd_backup(args) -> None:
+    """On a server: an encrypted backup of the members (data/hosted) to the material folder."""
+    from . import backup
+
+    r = backup.backup(force=args.now)
+    print(r.get("pushed") or f"skipped: {r['skipped']}")
+
+
 def _board_quietly() -> None:
     """Share this person's progress on the board; never fail the command over it."""
     from . import board
@@ -1307,6 +1315,8 @@ def main(argv: list[str] | None = None) -> None:
     book_cmd("pull", cmd_pull, help="download results others pushed")
     p = book_cmd("languages", cmd_languages, help="show or set a book's languages (the Tesseract models it's read with)")
     p.add_argument("codes", nargs="*", metavar="code", help="e.g. san hin eng (Devanagari with English commentary)")
+    p = plain_cmd("backup", cmd_backup, help="on a server: an encrypted backup of the members to the material folder")
+    p.add_argument("--now", action="store_true", help="even if the last backup is less than a day old")
     p = plain_cmd("sync", cmd_sync, help="on a server: pull from and push to the material folder, every book")
     p.add_argument("books", nargs="*", metavar="book", help="only these books (default: every book with a Proton path)")
     p.add_argument("--push-all", action="store_true", help="push even books that haven't changed since their last push")
