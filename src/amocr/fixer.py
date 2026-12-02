@@ -7,7 +7,9 @@ edited lines; they come back to the chat panel as proposals with *Apply*, exactl
 model never looks at the scan and never decides what is right: it only carries out the person's words.
 Claude listeners and helpers never get these requests (chat.pending keeps them apart).
 
-Server side: next_task / submit (GET /api/fix/next, POST /api/fix/answer). Worker: `amocr fix-worker`.
+Server side: next_task / submit (GET /api/fix/next, POST /api/fix/answer). Where Ollama runs on the
+server's own machine, the server makes the edits itself (serve_locally; AMOCR_LOCAL_AI=off turns that
+off); elsewhere a member's machine does, with `amocr helpers` (or `amocr fix-worker`).
 """
 
 from __future__ import annotations
@@ -106,6 +108,47 @@ def submit(works: dict, b: dict) -> dict:
         text += f" ({skipped} edit(s) outside the selected lines were left out.)"
     _CLAIMS.pop(q["id"], None)
     return chat.post(work, "ai", text, reply_to=q["id"], actions=actions or None, model=str(b.get("model") or "")[:80])
+
+
+# ---- on the server itself ---------------------------------------------------------------------------
+
+def ollama_has(model: str = MODEL, ollama: str | None = None) -> bool:
+    """Does Ollama answer here, with the model?"""
+    from librarian.index import OLLAMA
+
+    try:
+        tags = json.load(urllib.request.urlopen(f"{(ollama or OLLAMA).rstrip('/')}/api/tags", timeout=5))
+    except Exception:  # noqa: BLE001 - not running, not reachable: simply not available
+        return False
+    return any(m.get("name") == model for m in tags.get("models", []))
+
+
+def serve_locally(works: dict, model: str = MODEL, stop=None, log=print) -> None:
+    """The server makes the edits itself when Ollama runs on its own machine (the Mac Studio): no
+    helper in between. While Ollama isn't answering it doesn't poll, so the panel truthfully says the
+    local AI isn't running, and a member's helper elsewhere can still take the requests."""
+    told = None
+    while not (stop and stop.is_set()):
+        up = ollama_has(model)
+        if up != told:
+            log(f"local AI on this machine ({model}): {'on' if up else 'not answering; waiting'}")
+            told = up
+        if not up:
+            time.sleep(30)
+            continue
+        t = next_task(works, timeout=25)
+        if not t:
+            continue
+        try:
+            out = edit(t, model)
+            body = {"work": t["work"], "id": t["id"], "edits": out.get("edits") or [], "note": out.get("note", ""), "model": model}
+        except Exception as e:  # noqa: BLE001 - a model failure becomes an answer the person sees
+            body = {"work": t["work"], "id": t["id"], "edits": [], "model": model,
+                    "note": f"The local AI couldn't make this change ({str(e)[:160]}). Try rewording it, or make it by hand."}
+        try:
+            submit(works, body)
+        except ValueError as e:                  # answered meanwhile, or the page changed
+            log(f"local AI: {t['work']} p{t['page']}: not posted ({e})")
 
 
 # ---- the worker ------------------------------------------------------------------------------------
