@@ -1012,6 +1012,14 @@ def _librarian_eval_post(parts: list[str], body: dict) -> object:
     raise LookupError("not found")
 
 
+class Server(ThreadingHTTPServer):
+    """Python's default waiting line for new connections is 5: a browser opening a page makes several
+    requests in parallel, so a few members at once overflowed it and were turned away ("connection
+    reset"). 128 is the operating system's usual limit."""
+    request_queue_size = 128
+    daemon_threads = True
+
+
 def serve(port: int = 8791, open_browser: bool = True, page: str | None = None,
           host: str = "127.0.0.1", hosted: bool = False) -> None:
     Handler.works = load_works()
@@ -1027,7 +1035,7 @@ def serve(port: int = 8791, open_browser: bool = True, page: str | None = None,
         probe.settimeout(0.5)
         if probe.connect_ex(("127.0.0.1", port)) == 0:
             raise SystemExit(f"port {port} is already in use by another process; pass --port")
-    httpd = ThreadingHTTPServer((host, port), Handler)
+    httpd = Server((host, port), Handler)
     if os.environ.get("AMOCR_LOCAL_AI", "auto") != "off":     # Ollama on this machine: the server edits itself
         from . import fixer
 
