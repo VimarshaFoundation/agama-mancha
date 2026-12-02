@@ -1,0 +1,33 @@
+# Is https://agamamancha.org up? Every 15 minutes GitHub checks the public pages (no sign-in, no
+# secrets). A failed run is emailed to the person who last changed this schedule (GitHub's
+# notifications for scheduled workflows), so an outage is noticed before members say so.
+# A down site fails a run every 15 minutes until it's back. Note: GitHub pauses scheduled workflows
+# after 60 days without commits to the repository; re-enable under Actions -> uptime.
+name: uptime
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The site answers
+        run: |
+          set -u
+          site=https://agamamancha.org
+          ua="agama-mancha/uptime (+https://github.com/vmkonda/agama-mancha)"
+          for attempt in 1 2 3; do               # ride out a deploy's restart (a minute or two)
+            v=$(curl -fsS -m 20 -A "$ua" "$site/api/version" 2>&1) \
+              && about=$(curl -fsS -m 20 -A "$ua" -o /dev/null -w "%{http_code}" "$site/about" 2>&1) \
+              && [ "$about" = 200 ] && { echo "up: $v"; exit 0; }
+            echo "attempt $attempt: ${v:-} ${about:-}"
+            sleep 60
+          done
+          echo "::error::$site isn't answering (checked 3 times over 3 minutes)"
+          exit 1
