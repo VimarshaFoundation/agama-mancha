@@ -30,6 +30,7 @@ from .catalog import data_dir
 
 ROLES = ("reader", "proofreader", "validator", "coordinator", "admin")
 INVITE_DAYS = 7
+_PLAIN = "abcdefghijkmnpqrstuvwxyz23456789"   # 32 letters and digits, no look-alikes (l/1, o/0): 160 bits
 SESSION_DAYS = 30
 MIN_PASSWORD = 10
 _SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1}
@@ -86,7 +87,9 @@ def invite(name: str) -> str:
     d = load()
     if name not in d["members"]:
         raise ValueError(f"no member {name!r}")
-    code = "inv_" + secrets.token_urlsafe(24)
+    # Letters and digits only: chat apps read _…_ as italics and drop the underscores, and some end a
+    # link at "-", so a token_urlsafe code often arrived broken ("this invite isn't valid").
+    code = "inv" + "".join(secrets.choice(_PLAIN) for _ in range(32))
     d["members"][name]["invite"] = {"sha256": _h(code), "expires": time.time() + INVITE_DAYS * 86400}
     save(d)
     return code
