@@ -185,6 +185,7 @@ isn't restored automatically: run the workflow with the last good commit.
 | pause deploys | set `VPS_DEPLOY` to anything but `on` |
 | update by hand | as the account: `scripts/macos/deploy.sh` (`--force` restarts anyway) |
 | logs | `tail -f data/serve.log`; also `tunnel.log`, `redeploy.log`, `sync.log` |
+| is it up? | GitHub checks the site every 15 minutes (`.github/workflows/uptime.yml`) and emails a failed check; Actions -> uptime shows the history |
 | revoke GitHub's access | delete the service token in Cloudflare, or the key's line in `~/.ssh/authorized_keys` |
 | restart | `scripts/macos/deploy.sh --force` (or `sudo launchctl kickstart -k system/org.agamamancha.server`) |
 | members | `uv run amocr member add "Name" --role proofreader` (prints an invite link) |
