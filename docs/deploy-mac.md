@@ -33,7 +33,9 @@ brew install cloudflared          # into /opt/homebrew/bin, usable by every acco
 the library's default Ollama address (`src/librarian/index.py`). It must be running for search
 to work; if it runs in another account's login session, that account must stay signed in (or run
 Ollama headless). A different address goes in the account's `~/.config/agama-mancha/server.env`
-as `AMOCR_OLLAMA=http://127.0.0.1:<port>`.
+as `AMOCR_OLLAMA=http://127.0.0.1:<port>`. With the Local AI's model there too (`qwen3.8:27b-mlx`),
+the server makes the edits proofreaders describe itself; no helper is needed for them
+(`AMOCR_LOCAL_AI=off` in `server.env` leaves them to helpers).
 
 **Remote Login** (System Settings → General → Sharing): on, with the account allowed under *Allow
 access for*. GitHub's deploys come in through it (via the tunnel), and you can copy the data in

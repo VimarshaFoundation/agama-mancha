@@ -1075,7 +1075,21 @@ def cmd_helpers(args) -> None:
     if not jobs:
         raise SystemExit("nothing to offer on this machine")
     stop = threading.Event()
-    threads = [threading.Thread(target=fn, args=(stop,), name=tag, daemon=True) for tag, fn in jobs]
+
+    def keep(tag, fn):
+        # A thread that raises SystemExit ends silently (threading prints nothing for it): say why, and
+        # start again in a minute, so one refused request doesn't quietly end the helping.
+        def loop(stop):
+            while not stop.is_set():
+                try:
+                    fn(stop)
+                    return
+                except (SystemExit, Exception) as e:  # noqa: BLE001
+                    print(f"[{tag}] stopped: {e}; starting again in 60 s", flush=True)
+                    stop.wait(60)
+        return loop
+
+    threads = [threading.Thread(target=keep(tag, fn), args=(stop,), name=tag, daemon=True) for tag, fn in jobs]
     for t in threads:
         t.start()
     print(f"helping {srv} with: {', '.join(tag for tag, _ in jobs)}. Ctrl-C stops.", flush=True)

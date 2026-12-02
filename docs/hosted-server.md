@@ -145,7 +145,8 @@ uv run --extra surya amocr helpers --engines surya     # the OCR worker and the 
 ```
 
 `amocr helpers` runs what the machine can: the **OCR worker** if it has an engine (Surya, Tesseract),
-and the **Local AI** (the edits proofreaders describe) if Ollama answers with its model. `--no-ocr` or
+and the **Local AI** (the edits proofreaders describe) if Ollama answers with its model. A server whose
+own machine runs Ollama with that model makes these edits itself, so there no helper is needed for them. `--no-ocr` or
 `--no-local-ai` leaves one out. Ctrl-C stops both: the page being read finishes, and pages still leased
 go back to the queue. Both serve everyone's work; Claude is never a worker.
 

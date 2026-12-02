@@ -78,6 +78,10 @@ def check(base: str | None, token: str | None = None) -> str:
         ("a listener is already active for you" if r.get("listening") else "no listener active yet")
 
 
+# What a proxy (Cloudflare) answers while the server behind it restarts: try again, don't give up.
+_RESTARTING = {502, 503, 504, 520, 521, 522, 523, 524}
+
+
 class Unreachable(SystemExit):
     """The server couldn't be reached (down, restarting, asleep): worth trying again later, unlike a refusal."""
 
@@ -153,6 +157,8 @@ def call(base: str, path: str, token: str | None = None, body: dict | None = Non
     try:
         return json.load(urllib.request.urlopen(req, timeout=timeout))
     except urllib.error.HTTPError as e:
+        if e.code in _RESTARTING:
+            raise Unreachable(f"{base}: the server is restarting (HTTP {e.code})") from None
         try:
             msg = json.load(e).get("error")
         except Exception:
@@ -169,6 +175,8 @@ def call(base: str, path: str, token: str | None = None, body: dict | None = Non
         payload = json.loads(out or b"{}")
     except ValueError:
         payload = {}
+    if code in _RESTARTING:
+        raise Unreachable(f"{base}: the server is restarting (HTTP {code})")
     if code >= 400:
         raise SystemExit(f"{base}: {payload.get('error') or f'HTTP {code}'}")
     return payload

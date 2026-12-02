@@ -11,6 +11,7 @@ import difflib
 import getpass
 import json
 import os
+import threading
 import re
 import time
 import urllib.parse
@@ -1027,6 +1028,10 @@ def serve(port: int = 8791, open_browser: bool = True, page: str | None = None,
         if probe.connect_ex(("127.0.0.1", port)) == 0:
             raise SystemExit(f"port {port} is already in use by another process; pass --port")
     httpd = ThreadingHTTPServer((host, port), Handler)
+    if os.environ.get("AMOCR_LOCAL_AI", "auto") != "off":     # Ollama on this machine: the server edits itself
+        from . import fixer
+
+        threading.Thread(target=fixer.serve_locally, args=(Handler.works,), name="local AI", daemon=True).start()
     url = f"http://{'127.0.0.1' if host in ('0.0.0.0', '::') else host}:{port}/" + (f"proofread#{page}" if page else "")
     print(f"amocr viewer at {url}  (Ctrl-C to stop)", flush=True)
     if hosted:

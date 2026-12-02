@@ -1670,6 +1670,39 @@ def test_invite_link_uses_the_servers_address(tmp_path, monkeypatch, capsys):
     assert "https://agamamancha.org/invite?code=" in out and "HOST" not in out
 
 
+def test_server_makes_local_ai_edits_itself(monkeypatch):
+    """With Ollama on the server's machine, the server answers fix requests without a helper."""
+    import threading
+
+    from amocr import fixer
+
+    stop, sent = threading.Event(), []
+    task = {"work": "B-x", "id": "m1", "page": 3, "instruction": "२ not 2", "lines": [{"n": 1, "text": "योगी 2"}]}
+    tasks = [task]
+    monkeypatch.setattr(fixer, "ollama_has", lambda model=None, ollama=None: True)
+    monkeypatch.setattr(fixer, "next_task", lambda works, timeout=25: tasks.pop() if tasks else stop.set())
+    monkeypatch.setattr(fixer, "edit", lambda t, model=None: {"edits": [{"line": 1, "to": "योगी २"}], "note": ""})
+    monkeypatch.setattr(fixer, "submit", lambda works, body: sent.append(body))
+    fixer.serve_locally({}, stop=stop, log=lambda m: None)
+    assert sent and sent[0]["id"] == "m1" and sent[0]["edits"][0]["to"] == "योगी २"
+
+
+def test_helpers_ride_out_a_restart_behind_cloudflare(monkeypatch):
+    """A 502 from the proxy while the server restarts is 'try again', not a refusal that ends the helper."""
+    import io
+    import urllib.error
+    import urllib.request
+
+    import pytest
+
+    from librarian import remote
+
+    def boom(req, timeout=0):
+        raise urllib.error.HTTPError(req.full_url, 502, "Bad Gateway", {}, io.BytesIO(b""))
+
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
+    with pytest.raises(remote.Unreachable):
+        remote.call("https://example.org", "/api/fix/next", token="am_x")
 def test_invite_codes_survive_chat_apps(tmp_path, monkeypatch):
     """No _ or - in an invite code: WhatsApp/Slack turn _x_ into italics, and some apps end links at -."""
     import re
