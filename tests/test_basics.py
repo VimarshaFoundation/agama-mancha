@@ -1713,3 +1713,10 @@ def test_invite_codes_survive_chat_apps(tmp_path, monkeypatch):
     codes = [members.add(f"M{i}", "reader") for i in range(20)]
     assert all(re.fullmatch(r"inv[a-z2-9]{32}", c) for c in codes) and len(set(codes)) == 20
     assert members.use_invite(codes[0], "a long passphrase") == "M0"
+
+
+def test_server_has_room_for_many_connections_at_once():
+    """Python's default listen backlog (5) turned members away when a few browsers opened pages at once."""
+    from amocr import server
+
+    assert server.Server.request_queue_size >= 64 and server.Server.daemon_threads
