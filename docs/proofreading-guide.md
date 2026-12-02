@@ -102,7 +102,8 @@ relearned from one book to the next. From top to bottom:
 3. **The page bar:** chapter, printed page number, the verses on the page, the
    commentary that closes on it.
 4. **Warnings**, if any: verse numbers the assembler can't use. Each jumps to its line.
-5. **The text**, with a **tag beside every line** and the scan beside it.
+5. **The text**, with a **line number and a tag beside every line** and the scan beside it. The
+   numbers count lines of text, the same numbers used in warnings, questions and links to a line.
 6. **Save as** (the page's status; hover a status for what it means, and the chosen one is explained under
    it), the note, **Save**, **Save and next**, **Check with Claude**, **Ask someone**. This bar stays at the
    bottom of the text pane while you scroll, so you never have to scroll down to save.

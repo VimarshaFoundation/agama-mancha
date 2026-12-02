@@ -74,14 +74,15 @@ details li { margin: 2px 0; }
 sup.fn { color: var(--accent); font-weight: 700; font-size: .72em; line-height: 0; padding: 0 1px; }
 /* Footnote markers (a digit right after a letter: योगी२) look like letters in Devanagari fonts (२/र, ३/इ); tint them. */
 #hl .fnm { background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 3px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
-.ed.withgut textarea, .ed.withgut #hl { padding-left: 128px; }
-#gut { position: absolute; left: 0; top: 0; bottom: 0; width: 120px; overflow: hidden; pointer-events: none; padding: 10px 0 80px 0; border-right: 1px solid var(--line); z-index: 1; }
+.ed.withgut textarea, .ed.withgut #hl { padding-left: 156px; }
+#gut { position: absolute; left: 0; top: 0; bottom: 0; width: 148px; overflow: hidden; pointer-events: none; padding: 10px 0 80px 0; border-right: 1px solid var(--line); z-index: 1; }
 #gut > div { height: var(--lh); line-height: var(--lh); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; padding: 0 6px; color: var(--muted); letter-spacing: .02em; }
 #gut .t-header, #gut .t-signature { opacity: .7; }
 #gut .t-verse { color: var(--accent); font-weight: 600; }
 #gut .t-footnote { font-style: italic; }
 #gut .t-colophon { color: var(--accent); font-style: italic; }
 #gut .warn { background: var(--low); color: var(--low-text); border-radius: 3px; }
+#gut .no { display: inline-block; min-width: 2.2em; margin-right: 6px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 400; font-style: normal; color: var(--muted); opacity: .75; }
 /* The note, Save as and the buttons stay in view at the bottom of the text pane while the text scrolls. */
 .actbar { position: sticky; bottom: -40px;   /* the pane's bottom padding: flush with its edge */ z-index: 3; background: var(--panel); border-top: 1px solid var(--line);
   margin: 10px -20px 0; padding: 8px 20px 10px; box-shadow: 0 -6px 12px -8px rgba(0,0,0,.25); }
@@ -597,7 +598,7 @@ function renderEdit() {
       const t = ST.lines[r.k];
       const su = susAt(r.k + 1);
       const fx = fixesAt(r.k + 1), hq = helpAt(r.k + 1);
-      return `<div class="t-${esc(t ? t.type : "")}${warnAt.has(r.k + 1) ? " warn" : ""}" title="${esc(TAG(t))}${su ? " · worth a second look (" + su.score + "): " + esc(su.notes.join("; ")) : ""}${fx.length ? " · suggested: " + esc(fx.map((f) => f.from + " → " + f.to).join(", ")) : ""}">${su ? `<span class="sc ${susLevel(su)}">${su.score}</span>` : ""}${fx.length ? `<span class="fx">fix</span>` : ""}${hq.length ? `<span class="hq${hq.some((q) => q.status === "answered") ? " ans" : ""}" title="${esc(hq.map((q) => q.by + ": " + q.question).join("\n"))}">${hq.some((q) => q.status === "answered") ? "✓" : "?"}</span>` : ""}${esc(TAG(t))}</div>`;
+      return `<div class="t-${esc(t ? t.type : "")}${warnAt.has(r.k + 1) ? " warn" : ""}" title="${esc(TAG(t))}${su ? " · worth a second look (" + su.score + "): " + esc(su.notes.join("; ")) : ""}${fx.length ? " · suggested: " + esc(fx.map((f) => f.from + " → " + f.to).join(", ")) : ""}">${su ? `<span class="sc ${susLevel(su)}">${su.score}</span>` : ""}${fx.length ? `<span class="fx">fix</span>` : ""}${hq.length ? `<span class="hq${hq.some((q) => q.status === "answered") ? " ans" : ""}" title="${esc(hq.map((q) => q.by + ": " + q.question).join("\n"))}">${hq.some((q) => q.status === "answered") ? "✓" : "?"}</span>` : ""}<span class="no">${r.k + 1}</span>${esc(TAG(t))}</div>`;
     }).join("");
     sync();
     const span = (a) => a.length ? (a.length === 1 ? a[0] : `${a[0].split("-")[0]}–${a[a.length - 1].split("-").pop()}`) : "none";
