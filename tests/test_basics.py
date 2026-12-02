@@ -1703,3 +1703,13 @@ def test_helpers_ride_out_a_restart_behind_cloudflare(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", boom)
     with pytest.raises(remote.Unreachable):
         remote.call("https://example.org", "/api/fix/next", token="am_x")
+def test_invite_codes_survive_chat_apps(tmp_path, monkeypatch):
+    """No _ or - in an invite code: WhatsApp/Slack turn _x_ into italics, and some apps end links at -."""
+    import re
+
+    from amocr import members
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    codes = [members.add(f"M{i}", "reader") for i in range(20)]
+    assert all(re.fullmatch(r"inv[a-z2-9]{32}", c) for c in codes) and len(set(codes)) == 20
+    assert members.use_invite(codes[0], "a long passphrase") == "M0"
