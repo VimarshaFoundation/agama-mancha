@@ -13,7 +13,10 @@
 main() {
   set -euo pipefail
   export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+  if [ -f "$HOME/.config/agama-mancha/server.env" ]; then set -a; . "$HOME/.config/agama-mancha/server.env"; set +a; fi
   local branch="${AMOCR_DEPLOY_BRANCH:-main}" port="${AMOCR_PORT:-8770}"
+  local extras=(--extra librarian)                 # the same extras as run.sh's jobs, or uv removes Surya
+  [ "${AMOCR_OCR:-off}" = on ] && extras+=(--extra surya)
   cd "$(dirname "$0")/../.."
   mkdir -p data
   exec > >(tee -a data/redeploy.log) 2>&1     # to whoever asked (GitHub's log) and to the Mac's log
@@ -49,7 +52,7 @@ main() {
     git log --oneline "$before..$target" 2>/dev/null | head -20 || true
     git checkout --quiet -B "$branch" "origin/$branch"
     git reset --quiet --hard "$target"
-    uv sync --quiet --extra librarian
+    uv sync --quiet "${extras[@]}"
   else
     say "restarting ${target:0:7} (it answered '$(serving | cut -c1-7)')"
   fi
@@ -74,6 +77,11 @@ main() {
     say "the server isn't answering with ${target:0:7} (it says '${code:0:7}'). The last lines of data/serve.log:"
     tail -n 30 data/serve.log 2>/dev/null || true
     exit 1
+  fi
+  # The OCR workers (if any) pick up the new code too: stop them; launchd starts them again. A page
+  # being read goes back to the queue when its lease runs out.
+  if [ "$before" != "$target" ]; then
+    pkill -u "$(id -u)" -f "amocr worker --engines surya" 2>/dev/null && say "OCR workers restarted" || true
   fi
   say "running ${target:0:7} (was ${before:0:7})"
 }

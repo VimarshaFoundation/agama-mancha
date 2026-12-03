@@ -34,6 +34,10 @@ class Engine(ABC):
     @abstractmethod
     def run(self, image: Path) -> OcrResult: ...
 
+    def run_many(self, images: list[Path]) -> list[OcrResult]:
+        """Several pages; engines that read faster together (Surya) override this."""
+        return [self.run(i) for i in images]
+
     def close(self) -> None:
         """Release anything the engine started (e.g. a local inference server)."""
 
