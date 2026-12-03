@@ -12,6 +12,7 @@ whether or not anyone is signed in to it (`scripts/macos/install.sh`):
 | `org.agamamancha.server` | the app (`amocr serve --hosted`), members only, on 127.0.0.1:8770; restarted if it stops | `serve.log` |
 | `org.agamamancha.tunnel` | `cloudflared`: `https://agamamancha.org` → 127.0.0.1:8770, and SSH for deploys | `tunnel.log` |
 | `org.agamamancha.sync` | every 30 minutes: `amocr sync` with Proton Drive | `sync.log` |
+| `org.agamamancha.ocr` | optional: OCR workers reading the server's queue with Surya (OCR, below) | `ocr.log` |
 
 **Releases** come from `main`, as on the VPS: when a pull request is merged, GitHub Actions runs
 the tests, then connects to the Mac over SSH **through the tunnel**, and runs
@@ -190,6 +191,27 @@ isn't restored automatically: run the workflow with the last good commit.
 | restart | `scripts/macos/deploy.sh --force` (or `sudo launchctl kickstart -k system/org.agamamancha.server`) |
 | members | `uv run amocr member add "Name" --role proofreader` (prints an invite link) |
 | backups | `data/hosted/` (members): daily and encrypted, by sync (Backups, below); the books are on Proton through sync |
+
+## OCR on the server's Mac
+
+The Mac can read the OCR queue itself, as a service beside the server, instead of a helper in someone's
+session. Members' helpers elsewhere still read in parallel. Once, as the account:
+
+```sh
+echo 'AMOCR_OCR=on' >> ~/.config/agama-mancha/server.env
+cd ~/agama-mancha && uv sync --extra librarian --extra surya     # Surya; its models download on first use
+```
+
+The workers sign in like a member's helper: a member of their own (role proofreader), with its token in
+`~/.config/agama-mancha/hosted.env` as `AGAMA_SERVER=http://127.0.0.1:8770` and `AGAMA_TOKEN=…`
+(`uv run amocr member add "OCR (Mac Studio)" --role proofreader`, then `uv run amocr member token "OCR (Mac Studio)"`;
+the readings are credited to it). Surya runs its model in `llama-server`: Homebrew's `llama.cpp`, or
+the one inside the Ollama app, which the job finds. Then an administrator runs `install.sh` again.
+
+One worker hands Surya 4 pages at a time. Measured on the Mac Studio (M4 Max) on 12 pages: one page at a
+time 296 pages an hour; 4 together 439, with identical text; 8 together 446; 2 workers 339, 3 workers 389.
+So one worker is the default; `AMOCR_OCR_WORKERS=2` in `server.env` runs more. A deploy restarts the
+workers on the new code; a page being read goes back to the queue when its lease runs out.
 
 ## Backups
 

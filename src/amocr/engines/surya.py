@@ -269,21 +269,40 @@ class Surya(Engine):
     def label(self) -> str:
         return "surya-2.5"
 
-    def _predict(self, image: Path):
+    def _ready(self):
         if self._predictor is None:
             from surya import RecognitionPredictor, SuryaInferenceManager
 
             self._manager = SuryaInferenceManager()
             self._predictor = RecognitionPredictor(self._manager)
             self._predictor.disable_tqdm = True
+        return self._predictor
+
+    def _predict(self, image: Path):
         from PIL import Image
 
         with Image.open(image) as im:
-            return self._predictor([im.convert("RGB")])[0]
+            return self._ready()([im.convert("RGB")])[0]
 
     def run(self, image: Path) -> OcrResult:
         t0 = time.monotonic()
-        page = self._predict(image)
+        return self._result(self._predict(image), image, t0)
+
+    def run_many(self, images: list[Path]) -> list[OcrResult]:
+        """Pages handed to the model together: on the Mac Studio 4 pages together read ~1.5x as many pages
+        an hour as one at a time, with identical text (measured on pp. 231-242 of the Malinivijayottara)."""
+        from PIL import Image
+
+        t0 = time.monotonic()
+        ims = []
+        for p in images:
+            with Image.open(p) as im:
+                ims.append(im.convert("RGB"))
+        pages = self._ready()(ims)
+        share = (time.monotonic() - t0) / max(len(images), 1)
+        return [self._result(pg, img, time.monotonic() - share) for pg, img in zip(pages, images)]
+
+    def _result(self, page, image: Path, t0: float) -> OcrResult:
         tess_lines = self._tess.run(image).lines if self._tess else []
         lines, confs = [], []
         blocks = sorted((b for b in page.blocks if b.label not in SKIP_LABELS and not getattr(b, "skipped", False)),

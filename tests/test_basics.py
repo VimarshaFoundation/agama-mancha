@@ -1720,3 +1720,13 @@ def test_server_has_room_for_many_connections_at_once():
     from amocr import server
 
     assert server.Server.request_queue_size >= 64 and server.Server.daemon_threads
+
+
+def test_worker_hands_pages_to_the_engine_together():
+    """Up to TOGETHER pages of the same engine and languages go to the engine in one call."""
+    from amocr import worker
+
+    jobs = [{"engine": "surya", "langs": "san+hin", "n": i} for i in range(6)] + [{"engine": "tesseract", "langs": "eng", "n": 9}]
+    groups = worker._groups(jobs, {})
+    assert [len(g) for g in groups] == [worker.TOGETHER, 6 - worker.TOGETHER, 1]
+    assert groups[-1][0]["engine"] == "tesseract"

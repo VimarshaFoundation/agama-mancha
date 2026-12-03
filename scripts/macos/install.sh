@@ -8,6 +8,7 @@
 #   org.agamamancha.server   the app, on 127.0.0.1:8770, restarted if it stops
 #   org.agamamancha.tunnel   cloudflared, only if ~<account>/.cloudflared/config.yml exists
 #   org.agamamancha.sync     every 30 minutes: amocr sync with Proton Drive
+#   org.agamamancha.ocr      OCR workers (Surya), only if ~<account>/.config/agama-mancha/server.env has AMOCR_OCR=on
 set -euo pipefail
 account="${1:-}"; action="${2:-install}"
 [ "$(id -u)" = 0 ] || { echo "run with sudo: sudo $0 <account>"; exit 1; }
@@ -15,7 +16,7 @@ account="${1:-}"; action="${2:-install}"
 home=$(dscl . -read "/Users/$account" NFSHomeDirectory | awk '{print $2}')
 repo="$home/agama-mancha"
 dir=/Library/LaunchDaemons
-jobs=(server tunnel sync)
+jobs=(server tunnel sync ocr)
 
 for job in "${jobs[@]}"; do
   label="org.agamamancha.$job"
@@ -63,4 +64,9 @@ else
   echo "skipped org.agamamancha.tunnel: no $home/.cloudflared/config.yml yet (run this again once it's there)"
 fi
 plist sync '  <key>StartInterval</key><integer>1800</integer>'
-echo "logs: $repo/data/{serve,tunnel,sync,redeploy}.log   status: sudo launchctl list | grep agamamancha"
+if grep -qs '^AMOCR_OCR=on' "$home/.config/agama-mancha/server.env"; then
+  plist ocr "$keep"
+else
+  echo "skipped org.agamamancha.ocr: AMOCR_OCR=on isn't in $home/.config/agama-mancha/server.env"
+fi
+echo "logs: $repo/data/{serve,tunnel,sync,ocr,redeploy}.log   status: sudo launchctl list | grep agamamancha"

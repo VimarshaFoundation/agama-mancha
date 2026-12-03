@@ -28,6 +28,31 @@ def available(wanted: list[str] | None = None) -> dict:
 _BY_LANGS: dict[str, object] = {}   # Tesseract engines by models
 
 
+TOGETHER = 4    # pages handed to an engine at once (Surya: measured best on the Mac Studio; 8 was no faster)
+
+
+def _groups(jobs: list[dict], engs: dict) -> list[list[dict]]:
+    """Consecutive jobs for the same engine and book languages, up to TOGETHER at a time."""
+    out: list[list[dict]] = []
+    for j in jobs:
+        key = (j["engine"], j.get("langs"))
+        if out and (out[-1][0]["engine"], out[-1][0].get("langs")) == key and len(out[-1]) < TOGETHER:
+            out[-1].append(j)
+        else:
+            out.append([j])
+    return out
+
+
+def _release(server: str, token, j: dict, e: BaseException, log) -> None:
+    from librarian import remote
+
+    log(f"  {j['book']} p{j['page']}: failed ({str(e)[:120]}); back to the queue")
+    try:
+        remote.call(server, "/api/ocr/release", token, body={"job": j["job"], "key": j["key"], "error": str(e)})
+    except SystemExit:
+        pass
+
+
 def _for_book(engs: dict, job: dict):
     """The engine for a job, with the book's Tesseract models (the job says which: san+hin, eng ...).
     Tesseract reads with them; Surya places its lines with Tesseract boxes read with them."""
@@ -72,27 +97,35 @@ def run(server: str, token: str | None = None, engines: list[str] | None = None,
                     break
                 (stop.wait(idle) if stop else time.sleep(idle))
                 continue
-            for j in jobs:
+            for group in _groups(jobs, engs):
                 if stop and stop.is_set():   # the rest of the batch goes back to the queue when its lease expires
                     break
-                eng = _for_book(engs, j)
+                eng = _for_book(engs, group[0])
                 with tempfile.TemporaryDirectory() as td:
-                    img = Path(td) / "page.png"
-                    try:
-                        img.write_bytes(remote.fetch(server, j["image"], token))
-                        res = eng.run(img)
-                        rec = res.to_json() | {"amocr_version": __version__}
-                        remote.call(server, "/api/ocr/result", token,
-                                    body={"job": j["job"], "key": j["key"], "label": f"{eng.label}-{eng.version()}", "record": rec})
-                        done += 1
-                        log(f"  {j['book']} p{j['page']}: {j['engine']} conf {res.confidence}  {res.seconds}s  ({done} done)")
-                    except (Exception, SystemExit) as e:
-                        log(f"  {j['book']} p{j['page']}: failed ({str(e)[:120]}); back to the queue")
+                    ready = []
+                    for k, j in enumerate(group):
+                        img = Path(td) / f"page{k}.png"
                         try:
-                            remote.call(server, "/api/ocr/release", token, body={"job": j["job"], "key": j["key"], "error": str(e)})
-                        except SystemExit:
-                            pass
-                # the page image was in the temporary folder, now gone
+                            img.write_bytes(remote.fetch(server, j["image"], token))
+                            ready.append((j, img))
+                        except (Exception, SystemExit) as e:
+                            _release(server, token, j, e, log)
+                    try:
+                        results = eng.run_many([img for _, img in ready]) if ready else []
+                    except (Exception, SystemExit) as e:
+                        for j, _ in ready:
+                            _release(server, token, j, e, log)
+                        continue
+                    for (j, _), res in zip(ready, results):
+                        try:
+                            rec = res.to_json() | {"amocr_version": __version__}
+                            remote.call(server, "/api/ocr/result", token,
+                                        body={"job": j["job"], "key": j["key"], "label": f"{eng.label}-{eng.version()}", "record": rec})
+                            done += 1
+                            log(f"  {j['book']} p{j['page']}: {j['engine']} conf {res.confidence}  {res.seconds}s  ({done} done)")
+                        except (Exception, SystemExit) as e:
+                            _release(server, token, j, e, log)
+                # the page images were in the temporary folder, now gone
     except KeyboardInterrupt:
         log("stopped; any pages still leased go back to the queue when their lease expires")
     finally:
