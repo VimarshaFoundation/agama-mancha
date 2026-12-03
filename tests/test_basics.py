@@ -1730,3 +1730,21 @@ def test_worker_hands_pages_to_the_engine_together():
     groups = worker._groups(jobs, {})
     assert [len(g) for g in groups] == [worker.TOGETHER, 6 - worker.TOGETHER, 1]
     assert groups[-1][0]["engine"] == "tesseract"
+
+
+def test_monier_williams_lookup(tmp_path, monkeypatch):
+    """Entries come out in IAST, escaped, with their senses, roots and printed page; nothing raw."""
+    from librarian import dictionary as d
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    sample = ("<L>63409<pc>346,3<k1>gam<k2>gam<h>1<e>1\n<hom>1.</hom> <s>gam</s> ¦ <ab>cl.</ab> 1. <ab>P.</ab> <s>ga/cCati</s>, to go\n<LEND>\n"
+              "<L>210902<pc>1044,2<k1>Sakti<k2>Sa/kti<e>2\n<s>Sa/kti</s> ¦ <lex>f.</lex> power <b>&</b> <s>prA<srs/>s</s>\n<LEND>\n"
+              "<L>210903<pc>1044,2<k1>Sakti<k2>Sa/kti<e>2A\n¦ effectiveness <script>x</script>\n<LEND>\n")
+    assert d.build(sample) == 3
+    assert d.to_slp1("śakti") == "Sakti" and d.to_iast("gacCati") == "gacchati"
+    (g,) = d.root("gam")
+    assert g["root"] and "gacchati" in g["html"] and g["page"] == "346,3" and "page=346" in g["scan"]
+    (s,) = d.lookup("śakti")
+    assert "power" in s["html"] and "prās" in s["html"] and "&amp;" in s["html"] and "<srs" not in s["html"]
+    assert s["senses"] and "effectiveness" in s["senses"][0] and "<script>" not in s["senses"][0]
+    assert d.root("śakti") == [] and d.lookup("nothing") == []

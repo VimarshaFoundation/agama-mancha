@@ -83,7 +83,9 @@ Every Sanskrit verse has a **Words** button:
   compound's members on their own rows; the words in prose order (anvaya); a literal rendering; notes;
   and what isn't sure.
 - **Roots** link to a page with every word from that root in the verses read so far, across texts
-  (`#root=bhid`), each linked to its verse in context.
+  (`#root=bhid`), each linked to its verse in context, under the root's entries in **Monier-Williams**.
+- **MW** under a word's meaning opens Monier-Williams' entry for its lemma, with a link to the printed
+  page: the dictionary's own words beside the reading, so a checker can compare them.
 - A link straight to a verse's words: `#read=<passage id>&words`.
 
 **Who reads them.** Claude drafts readings in a member's own Claude Code session ("read the next verses
@@ -130,6 +132,16 @@ uv run librarian build                     # the index (about 10 minutes for 15,
 uv run librarian search "spanda"           # or Devanagari, or English
 uv run librarian get ET-0003/1/1/mula      # a sūtra with the vārttika on it
 uv run --extra librarian amocr serve       # the app, with the Librarian page
+```
+
+**The dictionary.** Monier-Williams' *Sanskrit-English Dictionary* (1899), from the Cologne Digital
+Sanskrit Dictionaries: digital edition © 2014 The Sanskrit Library and Thomas Malten, under CC BY-NC-SA 3.0
+(non-commercial, credit, share-alike). It is not in this repository: each machine fetches it (about 10 MB,
+indexed in a second into `data/library/dictionaries/mw.sqlite`):
+
+```sh
+uv run librarian dictionary fetch
+uv run librarian dictionary show śakti     # or: dictionary root gam
 ```
 
 `librarian gretil search|import` imports from the command line. In Claude Code in this folder, the

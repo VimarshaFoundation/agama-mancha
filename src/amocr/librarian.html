@@ -63,6 +63,10 @@ th { color: var(--muted); font-weight: 600; font-family: Raleway, sans-serif; }
 .wordsbox td.sf { font-weight: 600; white-space: nowrap; }
 .wordsbox tr.part td { color: var(--muted); font-size: 12px; } .wordsbox tr.part td.sf { font-weight: 400; padding-left: 18px; }
 .wordsbox a.root { white-space: nowrap; }
+.mw { margin: 2px 0; font-size: 13px; } .mw summary { cursor: pointer; color: var(--accent); font-size: 12px; display: inline; }
+.mw .ent { margin: 4px 0 6px; line-height: 1.45; } .mw .ent i, .dict i { font-family: "Gentium Basic", Georgia, serif; }
+.mw .pg, .dict .pg { font-size: 12px; white-space: nowrap; } .dict .ent { margin: 8px 0; line-height: 1.5; } .dict .sense { margin: 3px 0 3px 14px; }
+.credit { font-size: 12px; color: var(--muted); margin-top: 10px; }
 .wordsbox .prose { margin: 6px 0 2px; } .wordsbox .prose b { font-weight: 600; font-size: 12px; color: var(--muted); display: block; }
 .unit { display: grid; grid-template-columns: 92px 1fr; gap: 10px; padding: 6px 8px; border-radius: 6px; }
 .unit .ref { font-size: 11px; color: var(--muted); padding-top: 6px; font-variant-numeric: tabular-nums; }
@@ -444,8 +448,13 @@ function wordsHtml(d) {
     ? `<span class="banner checked">Checked by ${esc(r.checked_by || "someone")}${r.checked_at ? " on " + esc(r.checked_at.slice(0, 10)) : ""}</span>`
     : `<span class="banner ai">AI reading, unchecked: ${esc(r.by || "Claude")}. Check each word against the verse before relying on it.</span> <button data-check="1" title="You went through it word by word and agree">Mark checked</button>`;
   if (d.stale) h += ` <span class="banner ai">The verse's text has changed since this reading was made.</span>`;
+  const MW = (d.dictionary && d.dictionary.entries) || {};
+  const mwKey = (x) => String(x.lemma || x.word || "").split(" ")[0].replace(/[()]/g, "");
+  // Monier-Williams' own words (server-escaped; Sanskrit in IAST), with a link to the printed page.
+  const mwA = (x) => { const e = MW[mwKey(x)]; return !e ? "" : `<details class="mw"><summary title="Monier-Williams, ${esc(e.head)}">MW</summary><div class="ent">${e.html} <a class="pg" href="${esc(e.scan)}" target="_blank" rel="noopener" title="the printed page (Cologne)">MW p. ${esc(e.page)}</a>${e.senses.map((s) => `<div>${s}</div>`).join("")}</div></details>`; };
   const rootA = (x) => x.root ? `<a class="root" href="#root=${encodeURIComponent(x.root)}" title="${esc(x.root_sense || "")}: every read verse with a word from this root">√${esc(x.root)}</a>${x.root_sense ? ` <span class="muted">${esc(x.root_sense)}</span>` : ""}` : "";
-  h += `<table><tr><th>as printed</th><th>word</th><th>root</th><th>form</th><th>meaning</th></tr>${r.words.map((w) => `<tr><td class="sf">${esc(w.surface)}</td><td>${esc(w.word || "")}${w.lemma && w.lemma !== w.word ? ` <span class="muted">(${esc(w.lemma)})</span>` : ""}</td><td>${rootA(w)}</td><td>${esc([w.pos, w.form].filter(Boolean).join(", "))}</td><td>${esc(w.gloss)}</td></tr>${(w.parts || []).map((p) => `<tr class="part"><td class="sf">${esc(p.word || "")}</td><td>${esc(p.lemma || "")}</td><td>${rootA(p)}</td><td>member</td><td>${esc(p.gloss || "")}</td></tr>`).join("")}`).join("")}</table>`;
+  h += `<table><tr><th>as printed</th><th>word</th><th>root</th><th>form</th><th>meaning</th></tr>${r.words.map((w) => `<tr><td class="sf">${esc(w.surface)}</td><td>${esc(w.word || "")}${w.lemma && w.lemma !== w.word ? ` <span class="muted">(${esc(w.lemma)})</span>` : ""}</td><td>${rootA(w)}</td><td>${esc([w.pos, w.form].filter(Boolean).join(", "))}</td><td>${esc(w.gloss)}${mwA(w)}</td></tr>${(w.parts || []).map((p) => `<tr class="part"><td class="sf">${esc(p.word || "")}</td><td>${esc(p.lemma || "")}</td><td>${rootA(p)}</td><td>member</td><td>${esc(p.gloss || "")}${mwA(p)}</td></tr>`).join("")}`).join("")}</table>`;
+  if (d.dictionary && d.dictionary.credit) h += `<div class="credit">MW: ${esc(d.dictionary.credit)} (<a href="${esc(d.dictionary.licence)}" target="_blank" rel="noopener">licence</a>).</div>`;
   if (r.anvaya) h += `<div class="prose"><b>In prose order (anvaya)</b>${esc(r.anvaya)}</div>`;
   if (r.literal) h += `<div class="prose"><b>Literally</b>${esc(r.literal)}</div>`;
   if (r.notes) h += `<div class="prose"><b>Notes</b>${esc(r.notes)}</div>`;
@@ -458,6 +467,8 @@ async function renderRoot(root) {
   for (const o of d.occurrences) (byWork[o.title] = byWork[o.title] || []).push(o);
   $("main").innerHTML = `<div class="reader"><div class="rhead"><button id="back">◀ Back</button><h2>√${esc(d.root)}</h2>
       <span class="muted">${d.occurrences.length} word${d.occurrences.length === 1 ? "" : "s"} from this root in the verses read so far${d.occurrences[0] && d.occurrences[0].sense ? " · " + esc(d.occurrences[0].sense) : ""}</span></div>
+    ${d.dictionary && d.dictionary.length ? `<div class="dict"><h3>In Monier-Williams</h3>${d.dictionary.map((e) => `<div class="ent">${e.html} <a class="pg" href="${esc(e.scan)}" target="_blank" rel="noopener" title="the printed page (Cologne)">MW p. ${esc(e.page)}</a>${e.senses.map((s) => `<div class="sense">${s}</div>`).join("")}</div>`).join("")}
+      <div class="credit">${esc(d.credit || "")} (<a href="${esc(d.licence)}" target="_blank" rel="noopener">licence</a>). The dictionary's own words, not a reading made here.</div></div><h3>In the verses read so far</h3>` : ""}
     ${Object.entries(byWork).map(([t, os]) => `<h3>${esc(t)}</h3>${os.map((o) => `<div class="unit"><div class="ref"><a href="#read=${encodeURIComponent(o.unit)}">${esc(o.unit.split("/").slice(1, 3).join("."))}</a></div>
       <div><b>${esc(o.word || o.surface)}</b> <span class="muted">${esc(o.form || "")}</span> · ${esc(o.gloss || "")}<div class="iast">${esc(o.iast || "")}</div></div></div>`).join("")}`).join("")
       || `<p class="muted">No read verse has a word from this root yet.</p>`}</div>`;
