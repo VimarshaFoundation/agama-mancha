@@ -984,7 +984,7 @@ def _librarian_get(parts: list[str], q: dict) -> object:
             raise LookupError("no such passage")
         rec = words.get(u["work"], u["id"])
         return {"unit": u["id"], "iast": u.get("iast"), "scan": words.scan(u.get("iast") or ""), "reading": rec,
-                "stale": bool(rec and words.stale(rec, u))}
+                "stale": bool(rec and words.stale(rec, u)), "dictionary": _dictionary_for(rec)}
     if parts == ["audio"]:                             # which verses of a work have a recording, and their state
         from librarian import audio
 
@@ -997,7 +997,10 @@ def _librarian_get(parts: list[str], q: dict) -> object:
         for o in occ:
             u = store.get(o["unit"], context=0)
             o["title"], o["iast"] = (u["title"], u.get("iast")) if u else ("", "")
-        return {"root": r, "occurrences": occ}
+        from librarian import dictionary
+
+        return {"root": r, "occurrences": occ, "dictionary": dictionary.root(r),
+                "credit": dictionary.CREDIT if dictionary.available() else None, "licence": dictionary.LICENCE_URL}
     if parts == ["eval"]:
         return {"questions": evals.load(), "types": evals.TYPES, "last_run": evals.last_run()}
     raise LookupError("not found")
@@ -1010,6 +1013,23 @@ def _librarian_eval_post(parts: list[str], body: dict) -> object:
     if len(parts) == 1:
         return evals.update(parts[0], body, members.who() or "unknown")
     raise LookupError("not found")
+
+
+def _dictionary_for(rec: dict | None) -> dict:
+    """Monier-Williams entries for a reading's lemmas (and compound members'), first entry each."""
+    from librarian import dictionary
+
+    if not rec or not dictionary.available():
+        return {}
+    out = {}
+    for w in rec.get("words", []):
+        for x in [w, *w.get("parts", [])]:
+            lemma = str(x.get("lemma") or x.get("word") or "").split(" ")[0].strip("()")
+            if lemma and lemma not in out:
+                es = dictionary.lookup(lemma, limit=1, senses=4)
+                if es:
+                    out[lemma] = es[0]
+    return {"entries": out, "credit": dictionary.CREDIT, "licence": dictionary.LICENCE_URL} if out else {}
 
 
 class Server(ThreadingHTTPServer):

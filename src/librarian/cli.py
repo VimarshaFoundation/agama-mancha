@@ -47,6 +47,9 @@ def main(argv=None) -> None:
     p.add_argument("action", choices=["todo", "push", "status"])
     p.add_argument("what", nargs="?", help="a work id (ET-0002); push: optional")
     p.add_argument("-n", type=int, default=1000, help="todo: at most this many verses")
+    p = sub.add_parser("dictionary", help="Monier-Williams (Cologne, CC BY-NC-SA 3.0): fetch it to this machine, or look a word up")
+    p.add_argument("action", choices=["fetch", "show", "root"])
+    p.add_argument("word", nargs="?", help="show/root: a word or root in IAST (śakti, gam)")
     a = ap.parse_args(argv)
     from . import remote
 
@@ -60,6 +63,25 @@ def main(argv=None) -> None:
         return _words(a, srv)
     if a.cmd == "audio":
         return _audio(a, srv)
+    if a.cmd == "dictionary":
+        import re as _re
+
+        from . import dictionary
+        if a.action == "fetch":
+            dictionary.fetch()
+            print(dictionary.CREDIT)
+            return
+        if not dictionary.available():
+            raise SystemExit("no dictionary here yet: uv run librarian dictionary fetch")
+        es = dictionary.root(a.word or "") if a.action == "root" else dictionary.lookup(a.word or "")
+        for e in es:
+            text = lambda h: _re.sub(r"<[^>]+>", "", h).replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"')
+            print(f"[MW p. {e['page']}] {text(e['html'])}")
+            for s_ in e["senses"]:
+                print("   " + text(s_))
+        if not es:
+            print(f"not in Monier-Williams as a headword{' root' if a.action == 'root' else ''}: {a.word}")
+        return
 
     if a.cmd == "ingest":
         from . import etext
