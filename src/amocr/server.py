@@ -442,6 +442,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(files("amocr").joinpath("about.html").read_bytes(), "text/html; charset=utf-8")
             if parts in (["login"], ["invite"], ["account"]):
                 return self._send(files("amocr").joinpath("signin.html").read_bytes(), "text/html; charset=utf-8")
+            if parts == ["api", "projects"]:           # the Library's projects; coordinators and admins edit them
+                from . import projects
+
+                d = projects.load()["projects"]
+                return self._json({"projects": [{"id": k} | v for k, v in sorted(d.items(), key=lambda kv: kv[1]["name"].lower())],
+                                   "can_edit": self._role() in ("coordinator", "admin")})
             if parts == ["api", "ocr", "queue"]:
                 from . import ocrqueue
 
@@ -724,6 +730,22 @@ class Handler(BaseHTTPRequestHandler):
         parts = [p for p in urlparse(self.path).path.split("/") if p]
         if parts[:2] == ["api", "ocr"]:
             return self._ocr_post(parts[2:])
+        if parts[:2] == ["api", "projects"]:
+            from . import projects
+
+            if self._role() not in ("coordinator", "admin"):
+                return self._err("only a coordinator or admin edits projects", HTTPStatus.FORBIDDEN)
+            try:
+                b = self._body()
+                if parts == ["api", "projects"]:                                   # create, or change (with id)
+                    return self._json(projects.save(b, members.who()))
+                if len(parts) == 4 and parts[3] == "books":                       # add / remove books
+                    return self._json(projects.books(parts[2], b.get("add") or [], b.get("remove") or [], members.who()))
+                if len(parts) == 4 and parts[3] == "delete":
+                    return self._json({"deleted": projects.delete(parts[2])})
+                return self._err("not found", HTTPStatus.NOT_FOUND)
+            except (ValueError, TypeError, json.JSONDecodeError) as e:
+                return self._err(str(e))
         if parts == ["api", "fix", "answer"]:             # the local AI worker's edits, as proposals to apply
             from . import fixer
 

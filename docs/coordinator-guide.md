@@ -68,6 +68,20 @@ The **Library** page lists every PDF in the team library, with search and folder
 - **Stages:** listed → inventoried → read → reviewed → proofreading → verified → assembled, updated as
   people work. A book is *verified* only when every page is validated or has no text.
 
+## Projects: following a set of books together
+
+A **project** is a named set of the Library's books (Haṭha Yoga, the Trika tantras …), to follow their
+progress together. It changes nothing about who may work on what; anyone can still work on any book.
+
+- **Library → the project menu** (first on the bar) shows only the project's books, with a summary:
+  books, pages validated, proofread and read by OCR (with a bar), pages in the OCR queue, the books'
+  stages, and who is working on them. *Link to this project* gives a link to share (`/library#project=…`).
+- **Coordinators and admins** create one with **＋ New project…** (a name, a description, who is on it,
+  and optionally whole folders such as `Texts/Agamas`, whose later PDFs join too), then tick its books
+  under **Add or remove books**. Books are matched by their file's contents, so the same PDF filed in
+  two folders shows twice, and a moved or renamed PDF stays in.
+- Projects are kept on the server (`data/hosted/projects.json`), in the members' daily encrypted backup.
+
 ## The OCR queue
 
 Members' computers read the scans for the server ([hosted-server.md](hosted-server.md), "Members'

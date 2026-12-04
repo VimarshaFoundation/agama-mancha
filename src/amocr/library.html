@@ -58,6 +58,20 @@ tr.gone td { opacity: .6; }
 td.act { white-space: nowrap; text-align: right; } td.act button { font-size: 12px; padding: 2px 8px; }
 .empty { padding: 24px; text-align: center; color: var(--muted); }
 @media (max-width: 700px) { .hide-sm { display: none; } }
+
+#proj:empty { display: none; }
+#proj { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 10px 0; }
+#proj h2 { font: 600 18px Raleway, sans-serif; margin: 0 0 2px; }
+#proj .desc { color: var(--muted); margin: 2px 0 8px; }
+#proj .nums { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0; }
+#proj .nums b { font-size: 17px; }
+#proj .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; display: flex; max-width: 520px; margin: 6px 0 4px; }
+#proj .bar span { display: block; height: 100%; }
+#proj .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
+#proj form { display: grid; gap: 6px; max-width: 620px; margin-top: 8px; }
+#proj form label { font-size: 13px; color: var(--muted); }
+#proj form input, #proj form textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); }
+td.act label.inproj { white-space: nowrap; font-size: 13px; }
 </style>
 <link rel="stylesheet" href="/theme.css">
 <script src="/me.js" defer></script>
@@ -71,6 +85,7 @@ td.act { white-space: nowrap; text-align: right; } td.act button { font-size: 12
   <nav aria-label="Sections"><a href="/about">About</a><a href="/library" aria-current="page">Library</a><a href="/proofread">Proofreading</a><a href="/librarian">Librarian</a></nav>
 </div>
 <header>
+  <select id="project" aria-label="Project" title="A project: a set of books to follow together"><option value="">All books</option></select>
   <input id="q" type="search" placeholder="Search title or path" aria-label="Search">
   <select id="folder" aria-label="Folder"><option value="">All folders</option></select>
   <select id="show" aria-label="Show">
@@ -94,7 +109,7 @@ td.act { white-space: nowrap; text-align: right; } td.act button { font-size: 12
   <button id="theme" title="Toggle theme">◐</button>
 </header>
 <div id="status" class="muted">Loading…</div>
-<main><div id="list"></div></main>
+<main><div id="proj"></div><div id="list"></div></main>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -143,8 +158,91 @@ function queueStatus() {
   return ` · OCR: ${left ? `<b>${left}</b> pages waiting or being read` : "queue empty"} · ${ws.length ? "workers online: " + who : '<span class="err">no OCR worker online</span>'}`;
 }
 
+// ---- projects: a set of books to follow together (a view of the Library; it changes no permissions) ----
+const P = { list: [], can_edit: false, editing: false, form: null };
+const cur = () => P.list.find((p) => p.id === $("project").value);
+const inProject = (p, e) => (p.books || []).includes(e.sha1) || (p.folders || []).some((f) => e.path === f || e.path.startsWith(f + "/"));
+async function loadProjects() {
+  try { const d = await (await fetch("/api/projects")).json(); P.list = d.projects || []; P.can_edit = !!d.can_edit; } catch { P.list = []; }
+  const want = (location.hash.match(/^#project=([\w-]+)/) || [])[1] ?? store.get("project") ?? "";
+  $("project").innerHTML = `<option value="">All books</option>` + P.list.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")
+    + (P.can_edit ? `<option value="+new">＋ New project…</option>` : "");
+  $("project").value = P.list.some((p) => p.id === want) ? want : "";
+}
+const postJ = async (u, b) => { const r = await fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return j; };
+function projSummary() {
+  const p = cur();
+  if (P.form) return projForm();
+  if (!p) return "";
+  const es = S.cat.entries.filter((e) => e.state !== "gone" && inProject(p, e));
+  const tot = { pages: 0, read: 0, checked: 0, validated: 0 }, by = {}, people = new Set();
+  let queued = 0;
+  for (const e of es) {
+    const b = e.board || {}, g = b.progress || {}, pages = g.pages || (e.inv && e.inv.pages) || 0;
+    tot.pages += pages; tot.read += g.read || 0; tot.checked += g.checked ?? g.verified ?? 0; tot.validated += g.validated || 0;
+    const st = b.stage_label || (b.holder ? "claimed" : "not started");
+    by[st] = (by[st] || 0) + 1;
+    if (b.holder) people.add(b.holder === S.cat.me ? "you" : b.holder);
+    if (e.book && S.q) for (const r of (S.q.queue || []).filter((x) => x.book === e.book)) queued += (r.queued || 0) + (r.leased || 0);
+  }
+  const pct = (n) => tot.pages ? (100 * n / tot.pages) : 0;
+  const share = location.origin + location.pathname + "#project=" + encodeURIComponent(p.id);
+  return `<h2>${esc(p.name)}</h2>${p.description ? `<div class="desc">${esc(p.description)}</div>` : ""}
+    <div class="nums"><span><b>${es.length}</b> book${es.length === 1 ? "" : "s"}</span>
+      <span><b>${tot.validated}</b> of ${tot.pages} pages validated</span><span><b>${tot.checked}</b> proofread</span>
+      <span><b>${tot.read}</b> read by OCR</span>${queued ? `<span><b>${queued}</b> pages in the OCR queue</span>` : ""}</div>
+    <div class="bar" title="validated · proofread · read by OCR, of all pages"><span style="width:${pct(tot.validated)}%;background:#2f8a43"></span><span style="width:${pct(Math.max(0, tot.checked - tot.validated))}%;background:#c9b32f"></span><span style="width:${pct(Math.max(0, tot.read - tot.checked))}%;background:var(--rose)"></span></div>
+    <div class="muted">Books: ${Object.entries(by).map(([k, n]) => `${n} ${esc(k)}`).join(" · ") || "none yet"}${people.size ? ` · working on it: ${[...people].map(esc).join(", ")}` : ""}${(p.members || []).length ? ` · on the project: ${p.members.map(esc).join(", ")}` : ""}</div>
+    <div class="acts"><a href="${esc(share)}" title="A link to this project">link to this project</a>
+      ${P.can_edit ? `<button id="pbooks">${P.editing ? "Done adding books" : "Add or remove books"}</button><button id="pedit">Edit details</button>` : ""}
+      ${P.editing ? `<span class="muted">All of the Library is listed: tick the books that belong to ${esc(p.name)}.</span>` : ""}</div>`;
+}
+function projForm() {
+  const p = P.form;
+  return `<h2>${p.id ? "Edit " + esc(p.name) : "New project"}</h2><form id="pform">
+    <label>Name <input name="name" value="${esc(p.name || "")}" required maxlength="80"></label>
+    <label>Description <textarea name="description" rows="2" maxlength="600">${esc(p.description || "")}</textarea></label>
+    <label>Who is on it (names, separated by commas) <input name="members" value="${esc((p.members || []).join(", "))}"></label>
+    <label>Whole folders (one per line; later PDFs in them join too), e.g. Texts/Agamas <textarea name="folders" rows="2">${esc((p.folders || []).join("\n"))}</textarea></label>
+    <div class="acts"><button>${p.id ? "Save" : "Create, then add books"}</button><button type="button" id="pcancel">Cancel</button>
+      ${p.id ? `<button type="button" id="pdel">Delete project</button>` : ""}<span class="err" id="perr"></span></div></form>`;
+}
+function wireProj() {
+  const b = $("pbooks"); if (b) b.onclick = () => { P.editing = !P.editing; render(); };
+  const e = $("pedit"); if (e) e.onclick = () => { P.form = { ...cur() }; render(); };
+  const f = $("pform"); if (!f) return;
+  $("pcancel").onclick = () => { P.form = null; if ($("project").value === "+new") $("project").value = ""; render(); };
+  const del = $("pdel");
+  if (del) del.onclick = async () => {
+    if (del.dataset.armed !== "1") { del.dataset.armed = "1"; del.textContent = "Sure? Delete it (the books stay)"; return; }
+    await postJ(`/api/projects/${encodeURIComponent(P.form.id)}/delete`, {}); P.form = null; store.set("project", ""); history.replaceState(null, "", location.pathname);
+    await loadProjects(); render();
+  };
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(f);
+    const body = { name: fd.get("name"), description: fd.get("description"), members: String(fd.get("members")).split(",").map((s) => s.trim()).filter(Boolean),
+                   folders: String(fd.get("folders")).split("\n").map((s) => s.trim()).filter(Boolean) };
+    if (P.form.id) body.id = P.form.id;
+    try {
+      const p = await postJ("/api/projects", body);
+      const fresh = !P.form.id; P.form = null; await loadProjects(); $("project").value = p.id; pickProject(); if (fresh) { P.editing = true; render(); }
+    } catch (err) { $("perr").textContent = err.message; }
+  };
+}
+function pickProject() {
+  const v = $("project").value;
+  if (v === "+new") { P.form = {}; P.editing = false; render(); return; }
+  P.form = null; P.editing = false; store.set("project", v);
+  history.replaceState(null, "", v ? "#project=" + encodeURIComponent(v) : location.pathname);
+  render();
+}
+$("project").onchange = pickProject;
+
 async function load() {
   const r = await fetch("/api/catalog"); S.cat = await r.json();
+  await loadProjects();
   const folders = [...new Set(S.cat.entries.map((e) => e.folder).filter(Boolean))].sort();
   const keep = $("folder").value || store.get("folder") || "";
   $("folder").innerHTML = `<option value="">All folders</option>` + folders.map((f) =>
@@ -189,6 +287,9 @@ function status() {
 
 function rows() {
   const q = $("q").value.trim().toLowerCase(), f = $("folder").value, show = $("show").value;
+  const pj = !P.editing && !P.form && cur();
+  if (pj) return S.cat.entries.filter((e) => e.state !== "gone" && inProject(pj, e) && (!q || segs(e.path).join("/").toLowerCase().includes(q)))
+    .sort((a, b) => (a.path < b.path ? -1 : 1));
   let es = S.cat.entries.filter((e) => {
     if (f && e.folder !== f) return false;
     const h = e.board && e.board.holder, v = e.inv && e.inv.verdict;
@@ -231,7 +332,10 @@ async function renderEtexts() {
 }
 
 function render() {
-  if ($("show").value === "etexts") return renderEtexts();
+  $("proj").innerHTML = projSummary(); wireProj();
+  const inProj = !!cur() && !P.editing && !P.form;          // a project shows all its books: these filters don't apply
+  for (const id of ["folder", "show"]) { $(id).disabled = inProj; $(id).title = inProj ? "A project shows all its books; choose All books to filter the Library" : ""; }
+  if ($("show").value === "etexts" && !inProj) return renderEtexts();
   if (!S.cat.entries.length) { $("list").innerHTML = ""; return; }
   const es = rows();
   const arrow = (k) => S.sort === k ? (S.dir > 0 ? " ▲" : " ▼") : "";
@@ -262,6 +366,8 @@ function render() {
       + (v.script || v.pages ? `<div class="prog">${esc([v.script, v.pages ? v.pages + " pp" : ""].filter(Boolean).join(" · "))}</div>` : "");
   };
   const act = (e) => {
+    const pe = P.editing && cur();
+    if (pe && e.sha1) return `<label class="inproj"><input type="checkbox" data-proj="${e.sha1}"${inProject(pe, e) ? " checked" : ""}${(pe.folders || []).some((f) => e.path.startsWith(f + "/")) ? " disabled title=\"in the project through its folder\"" : ""}> in ${esc(pe.name)}</label>`;
     if (e.state === "gone" || !e.sha1) return "";
     const h = e.board && e.board.holder;
     if (!h) return `<button data-do="claim" data-key="${e.sha1}" title="Claim it${e.book ? "" : " and download the PDF to this machine"}">Work on this</button>`;
@@ -288,6 +394,13 @@ function render() {
       await job(b.dataset.do, b.dataset.key);
     };
   }
+  for (const c of document.querySelectorAll("input[data-proj]")) c.onchange = async () => {
+    const p = cur(); if (!p) return;
+    try {
+      const np = await postJ(`/api/projects/${encodeURIComponent(p.id)}/books`, c.checked ? { add: [c.dataset.proj] } : { remove: [c.dataset.proj] });
+      Object.assign(p, np); $("proj").innerHTML = projSummary(); wireProj();
+    } catch (err) { c.checked = !c.checked; alert(err.message); }
+  };
   for (const th of document.querySelectorAll("th[data-k]")) th.onclick = () => {
     S.dir = S.sort === th.dataset.k ? -S.dir : 1; S.sort = th.dataset.k; store.set("sort", S.sort); store.set("dir", S.dir); render();
   };
