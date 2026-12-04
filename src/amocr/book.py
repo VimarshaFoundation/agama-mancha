@@ -203,16 +203,52 @@ def fetch(remote_pdf: str, title: str | None = None, restricted: bool = False) -
     return work, pull(work)
 
 
+def _seen_path(work: Work) -> Path:
+    return work.workdir / "proton-seen.json"
+
+
+def _seen(work: Work) -> str | None:
+    try:
+        return json.loads(_seen_path(work).read_text(encoding="utf-8")).get("book_json")
+    except (OSError, ValueError):
+        return None
+
+
+def _mark_seen(work: Work, book_json: Path) -> None:
+    import hashlib
+
+    _seen_path(work).write_text(json.dumps({"book_json": hashlib.sha256(book_json.read_bytes()).hexdigest(),
+                                            "at": now()}), encoding="utf-8")
+
+
 def pull(work: Work) -> dict:
-    """Bring down results other volunteers already pushed for this book."""
+    """Bring down results other volunteers already pushed for this book. Every push rewrites the
+    folder's book.json (its "updated" time), so only that small file is fetched first: if it is the one
+    this machine last pushed or pulled, nobody else has pushed and the whole folder (~1,900 files, about
+    ten minutes for the Proton tool) isn't downloaded again."""
+    import hashlib
+
     pd, _ = _proton()
     remote = remote_results(work)
     if not pd.exists(remote):
         return {"remote": "none yet"}
     tmp = Path(tempfile.mkdtemp(dir=data_dir()))
     try:
-        pd.download(remote, tmp)
-        return merge_in(work, tmp / posixpath.basename(remote))
+        seen = _seen(work)
+        if seen:
+            try:
+                pd.download(posixpath.join(remote, "book.json"), tmp / "head")
+                head = next((tmp / "head").rglob("book.json"), None)
+            except ProtonError:
+                head = None                          # can't tell: download the whole folder, as before
+            if head and hashlib.sha256(head.read_bytes()).hexdigest() == seen:
+                return {"results": 0, "groundtruth": 0, "kept_local": 0, "unchanged": True}
+        pd.download(remote, tmp / "all")
+        folder = tmp / "all" / posixpath.basename(remote)
+        out = merge_in(work, folder)
+        if (folder / "book.json").exists():
+            _mark_seen(work, folder / "book.json")
+        return out
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -263,4 +299,5 @@ def push(work: Work, full: bool = False) -> str:
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     _manifest_path(work).write_text(json.dumps({"remote": remote, "files": now}, indent=0), encoding="utf-8")
+    _mark_seen(work, local / "book.json")             # Proton now has this book.json: the next pull can skip
     return f"{remote} ({len(changed)} of {len(now)} files)"

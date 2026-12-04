@@ -291,7 +291,7 @@ def _line(r: dict) -> str:
                         for w, x in r["pulled"].items()) or "nothing on Proton yet"
         return f"study readings: {got}; " + ("nothing new to push" if r["pushed"] == "unchanged" else f"pushed {r['pushed']}")
     p = r["pulled"]
-    pulled = "nothing on Proton yet" if p.get("remote") == "none yet" else (
+    pulled = "nothing on Proton yet" if p.get("remote") == "none yet" else "unchanged on Proton" if p.get("unchanged") else (
         f"{p.get('results', 0)} readings, {p.get('groundtruth', 0)} saved pages pulled"
         + (f"; {p['kept_local']} files differ on Proton, the server's kept" if p.get("kept_local") else ""))
     pushed = "nothing new to push" if r["pushed"] == "unchanged" else f"pushed to {r['pushed']}"
