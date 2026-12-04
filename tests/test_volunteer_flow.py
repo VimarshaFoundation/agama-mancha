@@ -234,10 +234,11 @@ def test_server_sync_pulls_new_readings_and_pushes_only_changes(tmp_path, monkey
     assert (shared / "groundtruth/p0001.txt").read_text(encoding="utf-8") == "पृष्ठ १ (शुद्ध)\n"
     assert json.loads((shared / "book.json").read_text(encoding="utf-8"))["updated_by"] == "Server"
 
-    # Nothing changed since: nothing is uploaded.
+    # Nothing changed since: nothing is uploaded, and the folder isn't downloaded again (only book.json).
     stamp = (shared / "book.json").stat().st_mtime_ns
     main(["sync"])
-    assert "nothing new to push" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "nothing new to push" in out and "unchanged on Proton" in out
     assert (shared / "book.json").stat().st_mtime_ns == stamp
 
     # A save on the server: the next sync pushes it.
@@ -248,6 +249,18 @@ def test_server_sync_pulls_new_readings_and_pushes_only_changes(tmp_path, monkey
     log = [json.loads(x) for x in (tmp_path / "Server/sync.log").read_text(encoding="utf-8").splitlines()]
     log = [x for x in log if x["book"] == wid]                     # each run also logs the study readings
     assert len(log) == 3 and log[1]["pushed"] == "unchanged"
+
+    # Someone else pushes again: book.json on Proton differs, so the server downloads and merges.
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path / "Anna"))
+    ocr4 = anna.page_dir(2) / "ocr"
+    ocr4.mkdir(parents=True)
+    (ocr4 / "surya-2.5-0.24.0.json").write_text(json.dumps({"text": "पृष्ठ ४\n", "operator": "Anna"}), encoding="utf-8")
+    (ocr4 / "surya-2.5-0.24.0.txt").write_text("पृष्ठ ४\n", encoding="utf-8")
+    main(["push", wid])
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path / "Server"))
+    capsys.readouterr()
+    main(["sync"])
+    assert "1 readings" in capsys.readouterr().out and (server.page_dir(2) / "ocr/surya-2.5-0.24.0.json").exists()
 
 
 def test_sync_one_at_a_time(tmp_path, monkeypatch):
