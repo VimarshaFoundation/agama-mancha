@@ -25,6 +25,7 @@ Everything is for Vimarsha's internal use. The team library holds 976 PDFs (32.8
 |---|---|---|
 | **Catalog** | every PDF in the library, refreshed safely (new, moved, changed, gone); the **Library** page | [coordinator guide](coordinator-guide.md) |
 | **Claims and progress** | *Work on this* / *Release*; stages from listed to assembled; one file per person on the drive | [coordinator guide](coordinator-guide.md) |
+| **Projects** | named sets of books (Haṭha Yoga …) with their progress in one place: pages validated, proofread, read by OCR; who is working | [coordinator guide](coordinator-guide.md#projects-following-a-set-of-books-together) |
 | **Inventory** | which PDFs need OCR: text layers measured and graded, script detected | [coordinator guide](coordinator-guide.md) |
 | **OCR** | Tesseract (each book's languages) and Surya, on members' machines through the server's queue | [engines](engines.md), [hosted server](hosted-server.md) |
 | **Claude review** | Claude checks every line of Surya's reading against its image, in a member's own session | [engines](engines.md) |

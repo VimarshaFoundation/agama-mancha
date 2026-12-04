@@ -7,7 +7,8 @@ For the Vimarsha Foundation's internal use. See [the plan](docs/plan.md) for the
 ## How it works
 
 - **The library** of scanned books lives on the team's Proton Drive. The **Library** page lists every
-  PDF, which ones need OCR, who is working on what, and how far each book has got.
+  PDF, which ones need OCR, who is working on what, and how far each book has got. **Projects**
+  (Haṭha Yoga, the Trika tantras …) group books to follow their progress together.
 - **Reading the scans:** Tesseract and Surya read every page, free, on members' machines; Claude, in a
   member's own Claude Code session, checks every line of Surya's reading against its image.
 - **Proofreading:** in the browser, the scan beside the text, one standard view for every book. A page
