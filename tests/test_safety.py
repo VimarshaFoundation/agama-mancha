@@ -163,3 +163,14 @@ def test_members_backup_is_encrypted_and_opens_only_with_the_key(tmp_path, monke
     plain = subprocess.run(["age", "-d", "-i", str(key), str(out)], check=True, capture_output=True).stdout
     files = subprocess.run(["tar", "-tzf", "-"], input=plain, check=True, capture_output=True).stdout
     assert b"hosted/members.json" in files
+    # what only the server has goes in too: a book's chat and questions, the study chat
+    (tmp_path / "data" / "works" / "B-x").mkdir(parents=True)
+    (tmp_path / "data" / "works" / "B-x" / "chat.jsonl").write_text("{}", encoding="utf-8")
+    (tmp_path / "data" / "works" / "B-x" / "help.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "data" / "library" / "study").mkdir(parents=True)
+    (tmp_path / "data" / "library" / "study" / "chat.jsonl").write_text("{}", encoding="utf-8")
+    out2 = backup.make(recipient, out_dir=tmp_path / "b2")
+    plain = subprocess.run(["age", "-d", "-i", str(key), str(out2)], check=True, capture_output=True).stdout
+    files = subprocess.run(["tar", "-tzf", "-"], input=plain, check=True, capture_output=True).stdout
+    for f in (b"hosted/members.json", b"works/B-x/chat.jsonl", b"works/B-x/help.json", b"library/study/chat.jsonl"):
+        assert f in files, f

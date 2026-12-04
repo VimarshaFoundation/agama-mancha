@@ -442,6 +442,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(files("amocr").joinpath("about.html").read_bytes(), "text/html; charset=utf-8")
             if parts in (["login"], ["invite"], ["account"]):
                 return self._send(files("amocr").joinpath("signin.html").read_bytes(), "text/html; charset=utf-8")
+            if parts == ["api", "sync", "health"]:      # is the backup to Proton working (the Library warns if not)
+                from . import sync
+
+                return self._json(sync.health())
             if parts == ["api", "projects"]:           # the Library's projects; coordinators and admins edit them
                 from . import projects
 

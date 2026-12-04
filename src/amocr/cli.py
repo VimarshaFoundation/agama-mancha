@@ -831,7 +831,7 @@ def cmd_languages(work: Work, args) -> None:
 
 def cmd_init(args) -> None:
     cfg = cfgmod.load()
-    for k in ("operator", "proton_root", "proton_bin", "material"):
+    for k in ("operator", "proton_root", "proton_bin", "material", "proton_store"):
         v = getattr(args, k)
         if v is not None:
             setattr(cfg, k, v.rstrip("/") if k == "proton_root" else v)
@@ -868,9 +868,12 @@ def cmd_doctor(args) -> None:
     line(bool(cfg.operator), f"your name for credits: {cfg.operator!r}", 'amocr init --operator "Your Name"')
     line(bool(cfg.proton_root), f"team folder: {cfg.proton_root!r}", 'amocr init --proton-root "/shared-with-me/<team folder>"')
     try:
+        cfgmod.apply_proton_store(cfg)
         pd = Proton(cfg.proton_bin)
         v = pd.version()
         line(True, f"Proton Drive CLI: {v.splitlines()[0] if v else '?'}")
+        print(f"       sign-in kept in: {cfg.proton_store or 'keychain'}"
+              + (" (a server's background jobs can't open a keychain: amocr init --proton-store pass)" if not cfg.proton_store else ""))
         if TESTED_VERSION not in v:
             print(f"       note: amocr was tested with CLI {TESTED_VERSION}")
         if cfg.proton_root:
@@ -913,6 +916,7 @@ def cmd_folders(args) -> None:
     from .proton import Proton, ProtonError
 
     cfg = cfgmod.load()
+    cfgmod.apply_proton_store(cfg)
     try:
         names = Proton(cfg.proton_bin).list(args.path)
     except ProtonError as e:
@@ -1231,6 +1235,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--operator", help="your name, credited on every page you process")
     p.add_argument("--proton-root", dest="proton_root", help='team folder, e.g. "/shared-with-me/Library"')
     p.add_argument("--proton-bin", dest="proton_bin", help="path to the proton-drive program")
+    p.add_argument("--proton-store", dest="proton_store", choices=["keychain", "pass"],
+                   help="where the Proton sign-in is kept: keychain (default) or pass (for a server's background jobs)")
     p.add_argument("--material", "--mirror", dest="material",
                    help='the material folder, where results go: a full path like "/shared-with-me/[OCR Mirror]/Agama Mancha", '
                         "or a folder name inside the team folder (--mirror is the old name)")
