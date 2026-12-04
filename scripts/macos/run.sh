@@ -5,6 +5,7 @@
 #   run.sh tunnel   the Cloudflare Tunnel that gives it its HTTPS address (~/.cloudflared/config.yml)
 #   run.sh sync     one `amocr sync` with the material folder on Proton Drive
 #   run.sh ocr      OCR workers reading the server's queue with Surya (AMOCR_OCR=on; docs/deploy-mac.md)
+#   run.sh voice    the AI voice reading queued works aloud (AMOCR_VOICE=on; docs/deploy-mac.md)
 # The body is a function, read whole before it runs, so a deploy that rewrites this file can't trip it.
 main() {
   set -uo pipefail
@@ -47,7 +48,17 @@ main() {
       uv sync --quiet "${extras[@]}" || exit 1
       for i in $(seq 1 "$n"); do uv run --no-sync "${extras[@]}" amocr worker --engines surya & done
       wait ;;
-    *) echo "usage: run.sh server|tunnel|sync|ocr" >&2; exit 2 ;;
+    voice)
+      # Works a coordinator asked to be read aloud (Librarian -> Read aloud), read by the local voice
+      # (scripts/voice/read_aloud.py, its own environment) straight into data/library/audio/, where the
+      # server reads them; amocr sync backs them up to Proton. The model must be in this account's
+      # Hugging Face cache (docs/deploy-mac.md); it is used offline.
+      exec >>data/voice.log 2>&1
+      [ "${AMOCR_VOICE:-off}" = on ] || { echo "AMOCR_VOICE isn't on in server.env"; sleep 3600; exit 0; }
+      echo "$(date '+%Y-%m-%d %H:%M')  starting the voice service ($(git rev-parse --short HEAD))"
+      export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
+      exec uv run --no-sync "${extras[@]}" librarian audio serve ;;
+    *) echo "usage: run.sh server|tunnel|sync|ocr|voice" >&2; exit 2 ;;
   esac
 }
 main "$@"; exit

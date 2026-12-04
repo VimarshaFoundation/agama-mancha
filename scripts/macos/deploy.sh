@@ -82,6 +82,7 @@ main() {
   # being read goes back to the queue when its lease runs out.
   if [ "$before" != "$target" ]; then
     pkill -u "$(id -u)" -f "amocr worker --engines surya" 2>/dev/null && say "OCR workers restarted" || true
+    pkill -u "$(id -u)" -f "librarian audio serve" 2>/dev/null && say "voice service restarted" || true
   fi
   say "running ${target:0:7} (was ${before:0:7})"
 }

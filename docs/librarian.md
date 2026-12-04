@@ -103,8 +103,14 @@ listening. It runs on a member's computer (on the Mac Studio about 8 s a verse, 
 is sent anywhere. It is an AI voice, not a teacher's recitation, and the reader says so. In the Words
 panel, a member who has listened presses **Sounds right**, or **Flag** and says what's wrong.
 
-Making recordings (the model, ~3.5 GB, downloads once from Hugging Face, after accepting its terms on the
-model's page and signing in with `uvx --from huggingface_hub hf auth login`):
+**From the app:** above a work in the Librarian, *Recorded by the AI voice: N of M verses*. Coordinators
+and admins press **Read aloud** to have every verse without a recording read by the server's voice service
+(docs/deploy-mac.md, "Reading aloud on the server's Mac"); the bar shows *reading now* and the time left,
+and the recordings appear as they are made. The service writes them on the server, so no push is needed,
+and `amocr sync` backs them up to Proton.
+
+Making recordings on your own computer instead (the model, ~3.5 GB, downloads once from Hugging Face, after
+accepting its terms on the model's page and signing in with `uvx --from huggingface_hub hf auth login`):
 
 ```sh
 uv run librarian audio todo ET-0002            # the verses without a recording

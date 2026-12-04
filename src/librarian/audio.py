@@ -15,6 +15,7 @@ push`, and on Proton through `amocr sync`, like the readings.
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -116,3 +117,142 @@ def stale(m: dict, unit: dict) -> bool:
 def works_recorded() -> list[str]:
     return sorted(p.name for p in audio_dir().iterdir() if p.is_dir() and re.fullmatch(r"[A-Za-z]{2}-\d{4}", p.name)) \
         if audio_dir().exists() else []
+
+
+# ---- reading aloud on the server's machine: a queue of works, and the service that reads them ---------
+# A coordinator presses "Read aloud" on a work (POST /api/librarian/audio/queue); `librarian audio serve`
+# (the launchd job org.agamamancha.voice on the Mac, AMOCR_VOICE=on) reads its verses without a recording
+# with scripts/voice/read_aloud.py, straight into audio_dir(), where the server reads them.
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+SERVICE_FRESH = 120          # seconds: the service is "on" if it said so this recently
+BATCH = 40                   # verses per run of the voice (the model loads once per run, ~15 s)
+
+
+def verses(work: str) -> list[dict]:
+    """Every Sanskrit root-text verse of a work, in reading order: what the voice can read."""
+    from . import store
+
+    first = next((w["first"] for w in store.catalog() if w["id"] == work), None)
+    if not first:
+        raise ValueError(f"no work {work!r} in the library")
+    c = store.context(first)
+    units = [u for ch in c["chapters"] for u in store.context(c["units"][0]["id"], ch)["units"]] if c else []
+    return [u for u in units if u["layer"] == "mula" and u.get("lang") == "san" and u.get("iast") and letters(u["iast"])]
+
+
+def to_read(work: str) -> list[dict]:
+    have = of_work(work)
+    return [u for u in verses(work) if u["id"] not in have or stale(have[u["id"]], u)]
+
+
+def _queue_path() -> Path:
+    return audio_dir() / "queue.json"
+
+
+def _queue() -> dict:
+    p = _queue_path()
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"works": {}, "service": {}}
+
+
+def _queue_write(d: dict) -> None:
+    p = _queue_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(p)
+
+
+def queue_add(work: str, who: str) -> dict:
+    """Ask for a work to be read aloud: its verses without a recording (or with an outdated one)."""
+    left = len(to_read(work))
+    d = _queue()
+    if left:
+        d.setdefault("works", {})[work] = {"by": who, "at": _now()}
+        _queue_write(d)
+    return queue_status(work) | {"added": bool(left)}
+
+
+def queue_status(work: str | None = None) -> dict:
+    d = _queue()
+    sv = d.get("service") or {}
+    try:
+        ago = (datetime.now(timezone.utc) - datetime.fromisoformat(sv["seen"])).total_seconds()
+    except (KeyError, ValueError):
+        ago = None
+    out = {"service_on": ago is not None and ago < SERVICE_FRESH, "reading": sv.get("reading") if ago is not None and ago < SERVICE_FRESH else None,
+           "seconds_per_verse": sv.get("seconds_per_verse"), "queued": sorted(d.get("works", {}))}
+    if work:
+        vs = verses(work)
+        have = of_work(work)
+        out |= {"work": work, "verses": len(vs), "recorded": sum(1 for u in vs if u["id"] in have and not stale(have[u["id"]], u)),
+                "in_queue": work in d.get("works", {})}
+    return out
+
+
+def _heartbeat(reading: str | None = None, seconds_per_verse: float | None = None) -> None:
+    d = _queue()
+    sv = d.setdefault("service", {})
+    sv["seen"], sv["reading"] = _now(), reading
+    if seconds_per_verse:
+        sv["seconds_per_verse"] = round(seconds_per_verse, 1)
+    _queue_write(d)
+
+
+def serve(script: Path, log=print, stop=None, once: bool = False) -> None:
+    """Read queued works aloud, verse by verse, until stopped. The voice runs in its own environment
+    (scripts/voice/read_aloud.py through `uv run`), a batch at a time."""
+    import subprocess
+    import time
+
+    log(f"reading aloud: queued works from {_queue_path()} with {script.name}")
+    while not (stop and stop.is_set()):
+        _heartbeat()
+        works = list(_queue().get("works", {}))
+        if not works:
+            if once:
+                return
+            (stop.wait(20) if stop else time.sleep(20))
+            continue
+        work = works[0]
+        try:
+            todo = to_read(work)
+        except ValueError as e:                     # the work is gone from the library
+            todo, _ = [], log(f"{work}: {e}; taken off the queue")
+        if not todo:
+            d = _queue()
+            d.get("works", {}).pop(work, None)
+            _queue_write(d)
+            log(f"{work}: every verse has a recording")
+            continue
+        batch = todo[:BATCH]
+        f = audio_dir() / "todo" / f"{work}.json"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"audio_dir": str(audio_dir()), "verses": [
+            {"id": u["id"], "work": u["work"], "iast": u["iast"], "speak": spoken_text(u["text"])} for u in batch]},
+            ensure_ascii=False, indent=1), encoding="utf-8")
+        _heartbeat(work)
+        t0 = time.time()
+        log(f"{work}: reading {len(batch)} of {len(todo)} verse(s) left")
+        env = dict(os.environ, TOKENIZERS_PARALLELISM="false")
+        p = subprocess.Popen(["uv", "run", "--quiet", str(script), str(f)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+        for line in p.stdout:                       # the voice prints a line per verse: keep the heartbeat fresh
+            line = line.rstrip()
+            if line.startswith("[") or " loaded in " in line or re.search(r"Error|Traceback|error:", line):
+                log("  " + line)                    # the verses and any error, not the model's settings
+            _heartbeat(work)
+        if p.wait() != 0:
+            if once:                                # a single run reports the failure; it never loops
+                raise RuntimeError(f"{work}: the voice stopped with an error (exit {p.returncode})")
+            log(f"{work}: the voice stopped with an error (exit {p.returncode}); trying again in a minute")
+            (stop.wait(60) if stop else time.sleep(60))
+            continue
+        _heartbeat(None, (time.time() - t0) / len(batch))
+        if once:
+            return

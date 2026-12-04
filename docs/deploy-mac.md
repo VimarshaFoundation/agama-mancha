@@ -13,6 +13,7 @@ whether or not anyone is signed in to it (`scripts/macos/install.sh`):
 | `org.agamamancha.tunnel` | `cloudflared`: `https://agamamancha.org` → 127.0.0.1:8770, and SSH for deploys | `tunnel.log` |
 | `org.agamamancha.sync` | every 30 minutes: `amocr sync` with Proton Drive | `sync.log` |
 | `org.agamamancha.ocr` | optional: OCR workers reading the server's queue with Surya (OCR, below) | `ocr.log` |
+| `org.agamamancha.voice` | optional: the AI voice reading works aloud (Reading aloud, below) | `voice.log` |
 
 **Releases** come from `main`, as on the VPS: when a pull request is merged, GitHub Actions runs
 the tests, then connects to the Mac over SSH **through the tunnel**, and runs
@@ -211,6 +212,23 @@ One worker hands Surya 4 pages at a time. Measured on the Mac Studio (M4 Max) on
 time 296 pages an hour; 4 together 439, with identical text; 8 together 446; 2 workers 339, 3 workers 389.
 So one worker is the default; `AMOCR_OCR_WORKERS=2` in `server.env` runs more. A deploy restarts the
 workers on the new code; a page being read goes back to the queue when its lease runs out.
+
+## Reading aloud on the server's Mac
+
+The Librarian's **Read aloud** button (coordinators and admins) queues a work; the voice service reads its
+verses without a recording with the local voice (`scripts/voice/read_aloud.py`, AI4Bharat Indic
+Parler-TTS, "Aryan, slow"; about 8 s a verse on the M4 Max, plus ~10 s to load per batch of 40) straight
+into `data/library/audio/`, which `amocr sync` backs up to Proton. Once, as the account:
+
+```sh
+echo 'AMOCR_VOICE=on' >> ~/.config/agama-mancha/server.env
+```
+
+The model (~3.5 GB) must be in the account's Hugging Face cache (`~/.cache/huggingface`): sign in once
+with `uvx --from huggingface_hub hf auth login` (a Hugging Face account that has accepted the model's
+terms) and run the voice once, or copy the cache from a member's account that has it. The service then
+runs offline (`HF_HUB_OFFLINE=1`). Then an administrator runs `install.sh` again
+(`org.agamamancha.voice`, log `voice.log`). It shares the GPU with Surya and the Local AI.
 
 ## Backups
 
