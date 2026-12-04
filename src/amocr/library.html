@@ -147,6 +147,9 @@ function ocrLine(r) {
   if (r.failed) bits.push(`<span class="err" title="${esc(r.failed_pages.map((f) => "p" + f.page + ": " + f.error).join("\n"))}">${r.failed} set aside</span>`);
   return `<div class="prog ocrq" title="OCR queue${r.per_hour ? ": about " + r.per_hour + " pages an hour lately" : ""}">OCR · ${esc(ENGINE[r.engine] || r.engine)}: ${bits.join(" · ")}</div>`;
 }
+async function loadHealth() {
+  try { const r = await fetch("/api/sync/health"); S.health = r.ok ? await r.json() : null; } catch { S.health = null; }
+}
 async function loadQueue() {
   try { const r = await fetch("/api/ocr/queue"); if (r.ok) S.q = await r.json(); } catch {}
 }
@@ -250,10 +253,10 @@ async function load() {
   if (folders.includes(keep)) $("folder").value = keep;
   $("show").value = store.get("show") ?? "needs";
   $("q").value = store.get("q") || "";
-  await loadQueue();
+  await loadQueue(); await loadHealth();
   status(); render();
   if (S.cat.refresh.running || S.cat.job.running) poll();
-  setInterval(async () => { await loadQueue(); status(); if ($("show").value !== "etexts") render(); }, 30000);
+  setInterval(async () => { await loadQueue(); await loadHealth(); status(); if ($("show").value !== "etexts") render(); }, 30000);
 }
 
 function status() {
@@ -278,6 +281,11 @@ function status() {
   else if (jb.result && jb.result.ok === false) html += ` · <span class="err">${esc(jb.result.why)}</span>`;
   if (rf.error) html += ` · <span class="err">Refresh failed: ${esc(rf.error)}</span>`;
   html += queueStatus();
+  const sh = S.health;                       // the backup to Proton: say so plainly when it isn't working
+  if (sh && sh.ok === false) {
+    const bad = sh.problems.map((n) => { const x = sh.parts[n]; return `${esc(n)}: ${x.failing ? "failing (" + esc(String(x.failing).slice(0, 140)) + ")" : "no success for " + (x.hours_since_ok == null ? "a long time" : Math.round(x.hours_since_ok) + " h")}`; });
+    html = `<div class="err" style="margin-bottom:4px"><b>Backup to Proton isn't working.</b> ${bad.join(" · ")}. Saves are safe on the server, but not yet on Proton (docs/deploy-mac.md, "Proton for the server").</div>` + html;
+  }
   $("status").innerHTML = html;
   $("refresh").disabled = rf.running;
   $("sync").disabled = jb.running;

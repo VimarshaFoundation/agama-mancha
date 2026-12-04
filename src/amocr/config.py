@@ -12,6 +12,9 @@ from .catalog import data_dir
 class Config:
     operator: str = ""  # name credited on every page this machine processes
     proton_bin: str = "proton-drive"  # path to the Proton Drive CLI
+    # Where the Proton tool keeps its sign-in: "" (the OS keychain, for a person at their own computer) or
+    # "pass" (a GPG-encrypted file: a server's background jobs can't open a keychain). docs/deploy-mac.md.
+    proton_store: str = ""
     proton_root: str = ""  # team folder, e.g. "/shared-with-me/Library"
     # The material folder: where Agama Mancha's material (readings, proofread text) is written.
     # A full path ("/shared-with-me/[OCR Mirror]/Agama Mancha") or a folder name inside
@@ -22,6 +25,18 @@ class Config:
 
 def path():
     return data_dir() / "config.toml"
+
+
+def apply_proton_store(cfg: "Config") -> None:
+    """Tell the Proton tool where its sign-in is, through the environment it inherits
+    (PROTON_DRIVE_CREDENTIALS_STORE, its README): set here, before any Proton call, so the safety
+    wrapper (proton.py) stays unchanged. Keychain is the tool's own default."""
+    import os
+
+    if cfg.proton_store not in ("", "keychain", "pass"):
+        raise SystemExit(f'proton_store must be "keychain" or "pass", not {cfg.proton_store!r}')
+    if cfg.proton_store:
+        os.environ["PROTON_DRIVE_CREDENTIALS_STORE"] = cfg.proton_store
 
 
 def load() -> Config:

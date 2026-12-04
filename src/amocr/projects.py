@@ -3,7 +3,7 @@ together. A project changes nothing about who may work on what: it is a view of 
 
 A project holds its books (by the PDF's sha1, so a moved or renamed file stays in) and folders (every PDF
 whose path starts with one, including PDFs added there later), a description, and who is on it (for
-show). Stored on the server in data/hosted/projects.json, so the members backup covers it.
+show). Stored on the server in data/hosted/projects.json, so the server backup covers it.
 Coordinators and admins edit projects; everyone sees them.
 """
 
