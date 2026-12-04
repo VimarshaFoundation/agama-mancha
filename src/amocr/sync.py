@@ -325,6 +325,7 @@ def health(stale_hours: float = 2) -> dict:
         except json.JSONDecodeError:
             continue
         name = str(r.get("book", ""))
+        name = {"members backup": "server backup"}.get(name, name)    # its name before it covered more
         last[name] = r
         if "failed" not in r:
             good[name] = r.get("at", "")
