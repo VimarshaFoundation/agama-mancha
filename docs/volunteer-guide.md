@@ -35,7 +35,7 @@ other Proton tools on the team folders while a Claude session is running.
    command to paste into Terminal on a Mac, or PowerShell on Windows).
 2. **Get this repository and start Claude in it.** In Terminal (Mac, Linux) or PowerShell (Windows):
    ```sh
-   git clone https://github.com/vmkonda/agama-mancha.git
+   git clone https://github.com/VimarshaFoundation/agama-mancha.git
    cd agama-mancha
    claude
    ```
@@ -150,7 +150,7 @@ these lines one at a time.
 5. Get the repository and its Python packages:
    ```sh
    cd ~
-   git clone https://github.com/vmkonda/agama-mancha.git
+   git clone https://github.com/VimarshaFoundation/agama-mancha.git
    cd agama-mancha
    uv sync
    ```
@@ -177,7 +177,7 @@ Open **PowerShell** (Start menu, type `powershell`).
 5. Get the repository:
    ```powershell
    cd ~
-   git clone https://github.com/vmkonda/agama-mancha.git
+   git clone https://github.com/VimarshaFoundation/agama-mancha.git
    cd agama-mancha
    uv sync
    ```

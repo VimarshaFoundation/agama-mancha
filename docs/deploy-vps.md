@@ -36,7 +36,7 @@ Then as that user (`sudo -iu agama`):
 
 ```sh
 curl -LsSf https://astral.sh/uv/install.sh | sh          # uv, into ~/.local/bin
-git clone https://github.com/vmkonda/agama-mancha.git ~/agama-mancha
+git clone https://github.com/VimarshaFoundation/agama-mancha.git ~/agama-mancha
 cd ~/agama-mancha && uv sync --extra librarian
 ```
 

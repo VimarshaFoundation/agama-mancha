@@ -143,7 +143,7 @@ def _user_agent() -> str:
         from amocr import __version__
     except ImportError:
         __version__ = "0"
-    return f"agama-mancha/{__version__} (helper; +https://github.com/vmkonda/agama-mancha)"
+    return f"agama-mancha/{__version__} (helper; +https://github.com/VimarshaFoundation/agama-mancha)"
 
 
 def call(base: str, path: str, token: str | None = None, body: dict | None = None, query: dict | None = None,

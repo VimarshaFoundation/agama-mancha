@@ -21,7 +21,7 @@ jobs:
         run: |
           set -u
           site=https://agamamancha.org
-          ua="agama-mancha/uptime (+https://github.com/vmkonda/agama-mancha)"
+          ua="agama-mancha/uptime (+https://github.com/VimarshaFoundation/agama-mancha)"
           for attempt in 1 2 3; do               # ride out a deploy's restart (a minute or two)
             v=$(curl -fsS -m 20 -A "$ua" "$site/api/version" 2>&1) \
               && about=$(curl -fsS -m 20 -A "$ua" -o /dev/null -w "%{http_code}" "$site/about" 2>&1) \

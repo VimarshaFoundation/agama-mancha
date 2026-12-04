@@ -48,7 +48,7 @@ browser. Nothing to install.
 **To help with a machine** (OCR, Local AI, recordings, or your own Claude for your questions):
 
 ```sh
-git clone https://github.com/vmkonda/agama-mancha.git
+git clone https://github.com/VimarshaFoundation/agama-mancha.git
 cd agama-mancha
 claude          # then say: "Set me up"
 ```

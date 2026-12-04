@@ -24,7 +24,7 @@ ollama pull bge-m3
 
 # 2. The code
 cd $HOME
-git clone https://github.com/vmkonda/agama-mancha.git
+git clone https://github.com/VimarshaFoundation/agama-mancha.git
 cd agama-mancha
 uv sync --extra librarian
 
