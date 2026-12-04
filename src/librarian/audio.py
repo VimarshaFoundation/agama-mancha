@@ -248,6 +248,8 @@ def serve(script: Path, log=print, stop=None, once: bool = False) -> None:
                 log("  " + line)                    # the verses and any error, not the model's settings
             _heartbeat(work)
         if p.wait() != 0:
+            if once:                                # a single run reports the failure; it never loops
+                raise RuntimeError(f"{work}: the voice stopped with an error (exit {p.returncode})")
             log(f"{work}: the voice stopped with an error (exit {p.returncode}); trying again in a minute")
             (stop.wait(60) if stop else time.sleep(60))
             continue

@@ -1787,7 +1787,7 @@ def test_read_aloud_queue_and_service(tmp_path, monkeypatch):
     fake = tmp_path / "fake_voice.py"
     fake.write_text(
         "import json, sys, pathlib\n"
-        "t = json.loads(pathlib.Path(sys.argv[1]).read_text())\n"
+        "t = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'))\n"
         "for v in t['verses']:\n"
         "    b = pathlib.Path(t['audio_dir']) / v['work'] / v['id'].replace('/', '_')\n"
         "    b.parent.mkdir(parents=True, exist_ok=True)\n"
