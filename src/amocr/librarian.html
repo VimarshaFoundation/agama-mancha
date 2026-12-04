@@ -95,6 +95,9 @@ body.study-open main { margin-right: 444px; max-width: none; }
 #study .sfoot { border-top: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 #sin { width: 100%; min-height: 64px; resize: vertical; }
 @media (max-width: 1100px) { #study { left: 12px; width: auto; top: auto; height: 55vh; } body.study-open main { margin-right: 0; } }
+
+.aloud:empty { display: none; }
+.aloud { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
 </style>
 <link rel="stylesheet" href="/theme.css">
 <script src="/me.js" defer></script>
@@ -357,6 +360,7 @@ async function renderReader(id, chapter) {
       <select id="ch">${c.chapters.map((x) => `<option ${x === c.chapter ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
       <button id="next" ${c.next ? "" : "disabled"}>${esc(c.next || "")} ▶</button>
       <button id="studybtn" title="Ask Claude about what you're reading; answers cite the library">Study with Claude</button></div>
+    <div class="aloud" id="aloud"></div>
     <div class="src">${w.kind === "etext" ? `${w.origin === "upload" ? "Uploaded e-text" : "GRETIL e-text"}${w.added ? `, fetched ${esc(w.added.slice(0, 10))}` : ""} (a pinned copy, never edited): ${esc(w.source || "")}${w.licence ? " · " + esc(w.licence) : ""}${c.source_url ? ` · <a href="${esc(c.source_url)}" target="_blank" rel="noopener">source file on GRETIL</a>` : ""}`
       : `The team's printed copy (OCR; <i>draft</i> units are unproofread).${c.book ? ` Each passage links to its page; the scan opens with the lines outlined.` : ""}`}
       · chapter ${esc(c.chapter)} · ${c.units.length} passages</div>
@@ -378,6 +382,7 @@ async function renderReader(id, chapter) {
   }));
   $("studybtn").onclick = () => studyToggle(true);
   wordsWire(c);
+  aloudWire(c.work.id);
 }
 
 // ---- Words: the slow-study layer (scansion from the text; the reading drafted by Claude, checked by people)
@@ -392,6 +397,30 @@ function listen(uid, btn) {
   PLAYER.onplay = () => { btn.classList.add("playing"); btn.textContent = "❚❚ Pause"; };
   PLAYER.onpause = done; PLAYER.onended = done;
   PLAYER.play().catch((e) => { done(); btn.title = "Couldn't play: " + e.message; });
+}
+// "Read aloud": the server's voice service records a whole work's verses (coordinators and admins ask).
+let ME = null, ALOUD_T = null;
+async function aloudWire(work) {
+  clearTimeout(ALOUD_T);
+  const box = $("aloud"); if (!box) return;
+  try { ME = ME || await api("/api/me"); } catch { ME = {}; }
+  let q;
+  try { q = await api(`/api/librarian/audio/queue?work=${encodeURIComponent(work)}`); } catch { box.innerHTML = ""; return; }
+  if (!q.verses) { box.innerHTML = ""; return; }
+  const can = !ME.hosted || ["coordinator", "admin"].includes(ME.role);
+  const left = q.verses - q.recorded;
+  const eta = q.seconds_per_verse && left ? ` · about ${Math.max(1, Math.round(left * q.seconds_per_verse / 60))} min left` : "";
+  let msg = `▶ Recorded by the AI voice: <b>${q.recorded}</b> of ${q.verses} verses`;
+  if (q.in_queue) msg += q.service_on ? (q.reading === work ? ` · <b>reading now</b>${eta}` : ` · waiting its turn`) : ` · queued, but the voice service isn't running`;
+  box.innerHTML = msg + (can && left && !q.in_queue ? ` <button id="aloudgo" title="The AI voice (Aryan, slow) reads every verse without a recording, on the server's Mac">Read aloud (${left} verse${left === 1 ? "" : "s"})</button>` : "");
+  const go = $("aloudgo");
+  if (go) go.onclick = async () => {
+    go.disabled = true;
+    try { await api("/api/librarian/audio/queue", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ work }) }); }
+    catch (e) { go.disabled = false; go.title = e.message; return; }
+    aloudWire(work);
+  };
+  if (q.in_queue) ALOUD_T = setTimeout(() => { if ($("aloud")) aloudWire(work).then(() => wordsWire({ work: { id: work } })); }, 20000);
 }
 async function wordsWire(c) {
   try { AUDIO = await api(`/api/librarian/audio?work=${encodeURIComponent(c.work.id)}`); } catch { AUDIO = {}; }

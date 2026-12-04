@@ -44,7 +44,7 @@ def main(argv=None) -> None:
     p.add_argument("what", nargs="?", help="next/import: a work id (ET-0002); show/check: a unit id; roots: a root (optional)")
     p.add_argument("-n", type=int, default=10, help="next: how many verses")
     p = sub.add_parser("audio", help="verses read aloud by a local AI voice: todo (for scripts/voice/read_aloud.py), push, status")
-    p.add_argument("action", choices=["todo", "push", "status"])
+    p.add_argument("action", choices=["todo", "push", "status", "serve"])
     p.add_argument("what", nargs="?", help="a work id (ET-0002); push: optional")
     p.add_argument("-n", type=int, default=1000, help="todo: at most this many verses")
     p = sub.add_parser("dictionary", help="Monier-Williams (Cologne, CC BY-NC-SA 3.0): fetch it to this machine, or look a word up")
@@ -281,11 +281,10 @@ def _words(a, srv: str | None) -> None:
 
 def _verses(work: str) -> list[dict]:
     """Every Sanskrit root-text verse of a work, in reading order."""
-    from . import store, words
+    from . import audio
 
-    c = store.context(_first_unit(work))
-    units = [u for ch in c["chapters"] for u in store.context(c["units"][0]["id"], ch)["units"]] if c else []
-    return [u for u in units if u["layer"] == "mula" and u.get("lang") == "san" and u.get("iast") and words.letters(u["iast"])]
+    _first_unit(work)                                  # says which work is missing, in the command line's words
+    return audio.verses(work)
 
 
 def _audio(a, srv: str | None) -> None:
@@ -294,6 +293,15 @@ def _audio(a, srv: str | None) -> None:
 
     from . import audio, remote
 
+    if a.action == "serve":                       # the server's voice service (launchd: org.agamamancha.voice)
+        from pathlib import Path as _P
+
+        script = _P(__file__).resolve().parents[2] / "scripts" / "voice" / "read_aloud.py"
+        try:
+            audio.serve(script, log=lambda m: print(m, flush=True))
+        except KeyboardInterrupt:
+            print("stopped")
+        return
     if a.action == "todo":
         if not a.what:
             raise SystemExit("which work? e.g. uv run librarian audio todo ET-0002")

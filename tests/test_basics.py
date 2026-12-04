@@ -1771,3 +1771,38 @@ def test_projects(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         projects.save({"name": ""}, "Vijay")
     assert projects.delete("hatha-yoga-2") and set(projects.load()["projects"]) == {"hatha-yoga"}
+
+
+def test_read_aloud_queue_and_service(tmp_path, monkeypatch):
+    """A queued work's verses without a recording go to the voice; the work leaves the queue when done."""
+    import json as _j
+    import sys as _s
+
+    from librarian import audio
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    vs = [{"id": f"ET-0009/1/{i}/mula", "work": "ET-0009", "iast": f"śloka {i}", "text": f"श्लोक {i}", "layer": "mula", "lang": "san"} for i in (1, 2, 3)]
+    monkeypatch.setattr(audio, "verses", lambda work: vs)
+    # A stand-in voice: writes each verse's .json and .m4a where read_aloud.py would.
+    fake = tmp_path / "fake_voice.py"
+    fake.write_text(
+        "import json, sys, pathlib\n"
+        "t = json.loads(pathlib.Path(sys.argv[1]).read_text())\n"
+        "for v in t['verses']:\n"
+        "    b = pathlib.Path(t['audio_dir']) / v['work'] / v['id'].replace('/', '_')\n"
+        "    b.parent.mkdir(parents=True, exist_ok=True)\n"
+        "    b.with_suffix('.m4a').write_bytes(b'x')\n"
+        "    b.with_suffix('.json').write_text(json.dumps({'unit': v['id'], 'text': v['iast'], 'status': 'ai'}))\n"
+        "    print(v['id'], flush=True)\n", encoding="utf-8")
+    monkeypatch.setattr(audio, "stale", lambda m, u: False)
+    st = audio.queue_add("ET-0009", "Vijay")
+    assert st["added"] and st["in_queue"] and st["recorded"] == 0 and st["verses"] == 3
+    import subprocess as _sp
+    real = _sp.Popen
+    monkeypatch.setattr(_sp, "Popen", lambda args, **kw: real([_s.executable, args[-2], args[-1]], **kw))
+    audio.serve(fake, log=lambda m: None, once=True)            # reads the batch
+    assert audio.queue_status("ET-0009")["recorded"] == 3
+    audio.serve(fake, log=lambda m: None, once=True)            # nothing left: off the queue
+    st = audio.queue_status("ET-0009")
+    assert not st["in_queue"] and st["service_on"] and not audio.queue_add("ET-0009", "Vijay")["added"]
+    assert _j.loads((audio.audio_dir() / "queue.json").read_text())["works"] == {}

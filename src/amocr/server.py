@@ -804,6 +804,10 @@ class Handler(BaseHTTPRequestHandler):
                 if Handler.hosted and self._role() == "reader":
                     raise ValueError("readers don't add or mark recordings")
                 b = self._body()
+                if parts[3:] == ["queue"]:                    # "Read aloud": coordinators queue a whole work
+                    if self._role() not in ("coordinator", "admin"):
+                        raise ValueError("only a coordinator or admin asks for a work to be read aloud")
+                    return self._json(audio.queue_add(str(b.get("work", "")), members.who() or "someone"))
                 u = store.get(str(b.get("unit", "")), context=0)
                 if not u:
                     raise LookupError("no such passage")
@@ -1011,6 +1015,13 @@ def _librarian_get(parts: list[str], q: dict) -> object:
         from librarian import audio
 
         return audio.of_work(one("work"))
+    if parts == ["audio", "queue"]:                    # reading aloud on the server: is it on, how far is a work
+        from librarian import audio
+
+        try:
+            return audio.queue_status(one("work") or None)
+        except ValueError as e:
+            raise LookupError(str(e)) from None
     if parts == ["root"]:                              # a root's words across every read verse
         from librarian import words
 
