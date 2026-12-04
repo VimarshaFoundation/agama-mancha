@@ -1871,3 +1871,17 @@ def test_sync_says_failed_when_proton_cannot_be_reached(tmp_path, monkeypatch):
     assert all("FAILED: can't reach" in x for x in lines)
     h = sync.health()
     assert h["ok"] is False and set(h["problems"]) == {"study readings", "recordings", "server backup"}
+
+
+def test_sync_health_counts_the_old_backup_name_as_the_new(tmp_path, monkeypatch):
+    import json as _j
+    from datetime import datetime, timezone
+
+    from amocr import sync
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    log = [{"at": now, "book": "members backup", "failed": "x"}, {"at": now, "book": "server backup", "pushed": "f.age"}]
+    (tmp_path / "sync.log").write_text("\n".join(_j.dumps(r) for r in log) + "\n", encoding="utf-8")
+    h = sync.health()
+    assert h["ok"] is True and list(h["parts"]) == ["server backup"]
