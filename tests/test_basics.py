@@ -1806,3 +1806,68 @@ def test_read_aloud_queue_and_service(tmp_path, monkeypatch):
     st = audio.queue_status("ET-0009")
     assert not st["in_queue"] and st["service_on"] and not audio.queue_add("ET-0009", "Vijay")["added"]
     assert _j.loads((audio.audio_dir() / "queue.json").read_text())["works"] == {}
+def test_push_sends_only_what_changed(tmp_path, monkeypatch):
+    """A book's second push uploads only the changed files, laid out as in the full folder."""
+    from amocr import book
+
+    work_dir = tmp_path / "w"
+    export_dir = work_dir / "export" / "Book.amocr"
+
+    class W:
+        workdir = work_dir
+
+    sent = []
+
+    class PD:
+        def mkdir_p(self, p): pass
+        def upload(self, local, parent):
+            sent.append(sorted(f.relative_to(local).as_posix() for f in local.rglob("*") if f.is_file()))
+
+    def export(work):
+        return export_dir
+
+    export_dir.mkdir(parents=True)
+    (export_dir / "book.json").write_text("1")
+    (export_dir / "groundtruth").mkdir()
+    (export_dir / "groundtruth" / "p0001.txt").write_text("a")
+    (export_dir / "groundtruth" / "p0002.txt").write_text("b")
+    monkeypatch.setattr(book, "_proton", lambda: (PD(), None))
+    monkeypatch.setattr(book.cfgmod, "load", lambda: type("C", (), {"operator": "test"})())
+    monkeypatch.setattr(book, "remote_results", lambda w: "/m/Book.amocr")
+    monkeypatch.setattr(book, "export", export)
+    assert "3 of 3" in book.push(W())
+    (export_dir / "groundtruth" / "p0002.txt").write_text("b, proofread")
+    assert "1 of 3" in book.push(W()) and sent[-1] == ["groundtruth/p0002.txt"]
+    assert "nothing changed" in book.push(W()) and len(sent) == 2
+    assert "3 of 3" in book.push(W(), full=True)
+
+
+def test_sync_health_warns_when_proton_backup_fails(tmp_path, monkeypatch):
+    import json as _j
+    from datetime import datetime, timedelta, timezone
+
+    from amocr import sync
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    assert sync.health()["ok"] is None                        # never synced here: nothing to say
+    now = datetime.now(timezone.utc)
+    t = lambda h: (now - timedelta(hours=h)).isoformat(timespec="seconds")
+    log = [{"at": t(5), "book": "B-x", "pushed": "/m"}, {"at": t(0.2), "book": "B-x", "failed": "can't open the Proton sign-in"},
+           {"at": t(0.2), "book": "recordings", "pushed": "unchanged"}]
+    (tmp_path / "sync.log").write_text("2026-12-04 03:15  sync\n" + "\n".join(_j.dumps(r) for r in log) + "\n", encoding="utf-8")
+    h = sync.health()
+    assert h["ok"] is False and h["problems"] == ["B-x"] and "sign-in" in h["parts"]["B-x"]["failing"]
+    assert h["parts"]["recordings"]["failing"] is None
+
+
+def test_sync_says_failed_when_proton_cannot_be_reached(tmp_path, monkeypatch):
+    """Not 'nothing on Proton yet': an unreachable material folder fails every part, saying why."""
+    from amocr import sync
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    monkeypatch.setattr(sync, "_unreachable", lambda: "can't reach the material folder on Proton")
+    lines = []
+    assert sync.sync(log=lines.append) == 3
+    assert all("FAILED: can't reach" in x for x in lines)
+    h = sync.health()
+    assert h["ok"] is False and set(h["problems"]) == {"study readings", "recordings", "server backup"}

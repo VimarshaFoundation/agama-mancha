@@ -160,6 +160,7 @@ def _proton() -> tuple[Proton, cfgmod.Config]:
     if not cfg.proton_root:
         raise SystemExit("team folder not set; run `amocr init --proton-root \"/shared-with-me/<team folder>\"`")
     _need_material(cfg)
+    cfgmod.apply_proton_store(cfg)
     try:
         return Proton(cfg.proton_bin, write_root=results_root(cfg.proton_root, cfg.material)), cfg
     except ProtonError as e:
@@ -216,16 +217,50 @@ def pull(work: Work) -> dict:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def push(work: Work) -> str:
+def _manifest_path(work: Work) -> Path:
+    return work.workdir / "pushed.json"
+
+
+def _digests(folder: Path) -> dict[str, str]:
+    import hashlib
+
+    return {f.relative_to(folder).as_posix(): hashlib.sha256(f.read_bytes()).hexdigest()
+            for f in sorted(folder.rglob("*")) if f.is_file()}
+
+
+def push(work: Work, full: bool = False) -> str:
+    """Upload this book's folder to the material folder. Only files that changed since this machine's
+    last push go up (into the same folder, merged; nothing is deleted on Proton): a first push sends
+    ~1,900 files of a 460-page book, one by one, which takes the Proton tool tens of minutes, while a
+    day's proofreading changes a few dozen. `full` sends everything again."""
     pd, _ = _proton()
     if not cfgmod.load().operator:
         raise SystemExit("set your name first so pages are credited: `amocr init --operator \"Your Name\"`")
     remote = remote_results(work)
     local = export(work)
     parent = posixpath.dirname(remote)
+    now = _digests(local)
     try:
+        before = {} if full else json.loads(_manifest_path(work).read_text(encoding="utf-8")).get("files", {})
+    except (OSError, ValueError):
+        before = {}
+    changed = [rel for rel, h in now.items() if before.get(rel) != h]
+    if not changed:
+        return f"{remote} (nothing changed)"
+    tmp = Path(tempfile.mkdtemp(dir=work.workdir))
+    try:
+        if before:                                  # only the changed files, laid out as in the full folder
+            up = tmp / local.name
+            for rel in changed:
+                (up / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(local / rel, up / rel)
+        else:
+            up = local
         pd.mkdir_p(parent)
-        pd.upload(local, parent)
+        pd.upload(up, parent)
     except ProtonError as e:
         raise SystemExit(str(e)) from None
-    return remote
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    _manifest_path(work).write_text(json.dumps({"remote": remote, "files": now}, indent=0), encoding="utf-8")
+    return f"{remote} ({len(changed)} of {len(now)} files)"

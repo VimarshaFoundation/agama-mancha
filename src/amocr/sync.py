@@ -98,10 +98,29 @@ def sync_book(work: Work, push_unchanged: bool = False) -> dict:
     if fp == st.get("pushed") and not push_unchanged:
         out["pushed"] = "unchanged"
     else:
-        out["pushed"] = book.push(work)
+        out["pushed"] = book.push(work, full=push_unchanged)
         st.update(pushed=fingerprint(work), pushed_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
         _state_path(work).write_text(json.dumps(st, indent=1), encoding="utf-8")
     return out
+
+
+def _unreachable() -> str | None:
+    """Can this machine reach the material folder at all? The Proton tool answers "no" both when a
+    folder is missing and when it can't open its sign-in (a locked keychain, a launchd job outside the
+    desktop session), and the pull would then read "nothing on Proton yet". The material folder always
+    exists, so not seeing it means Proton isn't reachable: say so, with what to do."""
+    from . import book
+    from .proton import results_root
+
+    try:
+        pd, cfg = book._proton()
+    except SystemExit as e:
+        return str(e)
+    if pd.exists(results_root(cfg.proton_root, cfg.material)):
+        return None
+    return ("can't reach the material folder on Proton: the Proton sign-in can't be opened here (a locked "
+            "keychain, or a background job: amocr init --proton-store pass, docs/deploy-mac.md) or the folder "
+            "isn't shared with this Proton account")
 
 
 def sync(ids: list[str] | None = None, push_unchanged: bool = False, log=print) -> int:
@@ -111,6 +130,14 @@ def sync(ids: list[str] | None = None, push_unchanged: bool = False, log=print) 
     chosen = [works[i] for i in ids] if ids else [w for w in works.values() if w.remote]
     failed = 0
     with _Lock(data_dir() / "sync.lock"):
+        why = _unreachable()
+        if why:                       # every part fails, saying why: never "nothing on Proton yet"
+            names = [w.id for w in chosen] + ([] if ids else ["study readings", "recordings", "server backup"])
+            for name in names:
+                r = {"book": name, "failed": why}
+                _record(r)
+                log(_line(r))
+            return len(names)
         for w in chosen:
             try:
                 r = sync_book(w, push_unchanged)
@@ -123,7 +150,7 @@ def sync(ids: list[str] | None = None, push_unchanged: bool = False, log=print) 
             from .backup import backup
 
             for name, fn in (("study readings", sync_words), ("recordings", sync_audio),
-                             ("members backup", lambda _unused: backup())):
+                             ("server backup", lambda _unused: backup())):
                 try:
                     r = fn(push_unchanged)
                 except (SystemExit, Exception) as e:  # noqa: BLE001
@@ -252,8 +279,8 @@ def _line(r: dict) -> str:
         return f"{r['book']}: FAILED: {r['failed']}"
     if "skipped" in r:
         return f"{r['book']}: skipped, {r['skipped']}"
-    if r["book"] == "members backup":
-        return f"members backup: {r['pushed']}"
+    if r["book"] == "server backup":
+        return f"server backup: {r['pushed']}"
     if r["book"] == "recordings":
         return (f"recordings: {r['pulled']} pulled; "
                 + ("nothing new to push" if r["pushed"] == "unchanged" else f"pushed {r['pushed']}"))
@@ -278,3 +305,40 @@ def _record(r: dict) -> None:
             f.write(json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="seconds")} | r, ensure_ascii=False) + "\n")
     except OSError:
         pass
+
+
+def health(stale_hours: float = 2) -> dict:
+    """How the backup to Proton stands, from data/sync.log: each part's latest result, and whether any
+    is failing or hasn't succeeded for stale_hours (the job runs every 30 minutes). The Library shows a
+    warning from this, so a sync that silently fails (a locked keychain, folders not set) is seen."""
+    p = data_dir() / "sync.log"
+    if not p.exists():
+        return {"parts": {}, "ok": None}
+    last: dict[str, dict] = {}
+    good: dict[str, str] = {}
+    lines = p.read_text(encoding="utf-8", errors="replace").splitlines()[-2000:]
+    for line in lines:
+        if not line.startswith("{"):
+            continue
+        try:
+            r = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        name = str(r.get("book", ""))
+        last[name] = r
+        if "failed" not in r:
+            good[name] = r.get("at", "")
+    now = datetime.now(timezone.utc)
+    parts, problems = {}, []
+    for name, r in last.items():
+        ok_at = good.get(name)
+        try:
+            age = (now - datetime.fromisoformat(ok_at)).total_seconds() / 3600 if ok_at else None
+        except ValueError:
+            age = None
+        failing = "failed" in r
+        stale = age is None or age > stale_hours
+        parts[name] = {"last_ok": ok_at, "failing": r.get("failed") if failing else None, "hours_since_ok": age}
+        if failing or stale:
+            problems.append(name)
+    return {"parts": parts, "ok": not problems, "problems": problems}

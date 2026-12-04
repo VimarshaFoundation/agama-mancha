@@ -70,13 +70,12 @@ scp -r data <account>@<mac>.local:agama-mancha/
 machine directly, never through GitHub, and to Proton only encrypted (Backups, below). Starting fresh instead: `uv run amocr member add
 "Your name" --role admin` prints an invite link.
 
-**Proton Drive, for `amocr sync`:** `uv run amocr setup-proton`, then sign in with the Proton tool's
-`auth login` in a browser (the person who owns the Proton account does this; the password is never
-shared), then:
+**Proton Drive, for `amocr sync`** (Proton for the server, below):
 
 ```sh
+uv run amocr setup-proton
 uv run amocr init --operator "Agama Mancha server" --proton-root "/shared-with-me/<team folder>" --material "/shared-with-me/[OCR Mirror]/Agama Mancha"
-uv run amocr doctor          # the Proton lines should say ok
+scripts/macos/proton-pass-setup.sh        # the sign-in, kept where the background jobs can read it
 ```
 
 **The tunnel.** The site is `https://agamamancha.org`; the domain's DNS must be managed by
@@ -191,7 +190,7 @@ isn't restored automatically: run the workflow with the last good commit.
 | revoke GitHub's access | delete the service token in Cloudflare, or the key's line in `~/.ssh/authorized_keys` |
 | restart | `scripts/macos/deploy.sh --force` (or `sudo launchctl kickstart -k system/org.agamamancha.server`) |
 | members | `uv run amocr member add "Name" --role proofreader` (prints an invite link) |
-| backups | `data/hosted/` (members): daily and encrypted, by sync (Backups, below); the books are on Proton through sync |
+| backups | what only the server has (members, projects, chats, questions, rules): four a day, encrypted, by sync (Backups, below); the books, study readings and recordings through sync itself; the Library warns if it fails |
 
 ## OCR on the server's Mac
 
@@ -233,8 +232,11 @@ runs offline (`HF_HUB_OFFLINE=1`). Then an administrator runs `install.sh` again
 
 ## Backups
 
-`data/hosted/` (members, password and token hashes, sessions, the OCR queue) is backed up once a day
-by the sync job, to `<material folder>/backups/hosted/` on Proton, **encrypted** with
+What only the server has is backed up four times a day by the sync job: `data/hosted/` (members,
+password and token hashes, sessions, projects, the OCR queue), each book's proofreading chat, questions
+to people, learned fix rules and decisions, brief and glossary, and the study chat and evaluation
+questions. (The books' pages and readings, study readings and recordings go to Proton through the sync
+itself.) It goes to `<material folder>/backups/hosted/` on Proton, **encrypted** with
 [age](https://age-encryption.org): the material folder is shared with the team, and only the admin's
 private key opens a backup. The server holds only the public key, so it can make backups but can't
 open them. The last 7 also stay in `data/backups/` on the Mac. Once:
@@ -248,8 +250,8 @@ open them. The last 7 also stay in `data/backups/` on the Mac. Once:
    Keep a copy of `backup-key.txt` in a password manager: without it, no backup can be opened.
 2. **The server:** an administrator installs `age` (`brew install age`); as the account, add the
    public key to `~/.config/agama-mancha/server.env` as `AMOCR_BACKUP_RECIPIENT=age1…`, then
-   `uv run amocr backup --now` (it prints the file it uploaded). From then on sync does it daily
-   (`members backup:` in `sync.log`).
+   `uv run amocr backup --now` (it prints the file it uploaded). From then on sync does it every
+   6 hours (`server backup:` in `sync.log`).
 
 **Restoring** (on the server, with the server stopped, using the key from the admin's machine):
 
@@ -261,6 +263,23 @@ Prefer a copy from `data/backups/` on the Mac, or one downloaded from Proton tha
 (`… | tar -tzvf -` lists it): anyone who knows the public key could put a file of their own in the
 shared folder.
 
-If `sync.log` says the Proton tool isn't signed in although `uv run amocr doctor` is fine when you're
-signed in to the account, the Proton sign-in isn't readable without a login session: sign in to the
-account once after each restart of the Mac (fast user switching keeps it signed in).
+## Proton for the server
+
+The Proton tool keeps its sign-in in the macOS keychain by default, and a launchd job can't open a
+keychain, even while the account is signed in at the screen. So the server keeps it with **`pass`**
+instead (the tool's `PROTON_DRIVE_CREDENTIALS_STORE`; `proton_store = "pass"` in `data/config.toml`):
+a file encrypted with a GPG key of the account, with no passphrase, because the job must use it
+unattended. Whoever controls the account can act as that Proton account, so it is **the server's own
+Proton account**, not a person's: share `[OCR Mirror]/Agama Mancha` with it as editor and the archive
+as viewer, nothing else. Once, as the account (an administrator first: `brew install gnupg pass`):
+
+```sh
+~/agama-mancha/scripts/macos/proton-pass-setup.sh     # makes the key and store, then the browser sign-in
+```
+
+`uv run amocr doctor` shows where the sign-in is kept and whether the folders are reachable. If Proton
+can't be reached, the sync fails every part saying so (never "nothing on Proton yet"), and the Library
+shows **Backup to Proton isn't working** until it succeeds again.
+
+Pushes send only the files that changed since the last push (`data/works/<id>/pushed.json`);
+`uv run amocr sync --push-all` sends everything again.
