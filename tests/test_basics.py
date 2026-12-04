@@ -1748,3 +1748,26 @@ def test_monier_williams_lookup(tmp_path, monkeypatch):
     assert "power" in s["html"] and "prās" in s["html"] and "&amp;" in s["html"] and "<srs" not in s["html"]
     assert s["senses"] and "effectiveness" in s["senses"][0] and "<script>" not in s["senses"][0]
     assert d.root("śakti") == [] and d.lookup("nothing") == []
+
+
+def test_projects(tmp_path, monkeypatch):
+    """A project: books by sha1 and whole folders; coordinators edit, it's only a view of the Library."""
+    import pytest
+
+    from amocr import projects
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    a, b = "a" * 40, "b" * 40
+    p = projects.save({"name": "Haṭha Yoga", "description": "the haṭha texts", "members": ["Jayant", " "], "folders": ["Texts/Yoga/"]}, "Vijay")
+    assert p["id"] == "hatha-yoga" and p["members"] == ["Jayant"] and p["folders"] == ["Texts/Yoga"]
+    p = projects.books("hatha-yoga", add=[a, b], remove=[b], who="Vijay")
+    assert p["books"] == [a]
+    assert projects.includes(p, {"sha1": a, "path": "Elsewhere/x.pdf"})
+    assert projects.includes(p, {"sha1": "c" * 40, "path": "Texts/Yoga/Gheranda Samhita.pdf"})
+    assert not projects.includes(p, {"sha1": "c" * 40, "path": "Texts/Yogavasistha/x.pdf"})
+    assert projects.save({"name": "Haṭha Yoga"}, "Vijay")["id"] == "hatha-yoga-2"          # a second, not a merge
+    with pytest.raises(ValueError):
+        projects.books("hatha-yoga", add=["not-a-sha1"])
+    with pytest.raises(ValueError):
+        projects.save({"name": ""}, "Vijay")
+    assert projects.delete("hatha-yoga-2") and set(projects.load()["projects"]) == {"hatha-yoga"}
