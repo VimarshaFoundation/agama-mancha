@@ -97,7 +97,10 @@ for this and are not reliable enough ([engines](engines.md)).
 
 ### Listen: verses read aloud
 
-Verses with a recording have **▶ Listen** beside **Words**. The voice is local: **AI4Bharat Indic
+Verses with a recording have **▶ Listen** beside **Words**. **▶ Listen to this chapter**, above the text,
+plays every recorded verse in order, highlighting the one being read (in green) and keeping it in view;
+**repeat each verse** (1×, 2×, 3×) is for absorbing the sound, with a short pause between readings.
+Pause, Resume and Stop stay at the top while you scroll, and a verse's own ▶ Listen jumps there. The voice is local: **AI4Bharat Indic
 Parler-TTS** (Apache-2.0; Sanskrit is one of its languages), voice **"Aryan, slow"**, chosen by
 listening. It runs on a member's computer (on the Mac Studio about 8 s a verse, 60 KB as AAC); nothing
 is sent anywhere. It is an AI voice, not a teacher's recitation, and the reader says so. In the Words
