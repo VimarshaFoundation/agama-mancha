@@ -49,12 +49,27 @@ def embed(texts: list[str]) -> list[list[float]]:
     return json.load(urllib.request.urlopen(req, timeout=900))["embeddings"]
 
 
+def restricted_books() -> set[str]:
+    """Book folders whose text must never reach Claude (`amocr add --restricted`, or restricted = true in
+    works.toml); their assembled passages are kept out of the library, so out of search, the reader, the
+    study chat and the MCP tools."""
+    from amocr.catalog import load_works
+
+    works = load_works(include_merged=True)
+    flagged = {w.sha256 for w in works.values() if w.restricted or (w.extra or {}).get("restricted")}
+    return {w.id for w in works.values() if w.restricted or (w.extra or {}).get("restricted") or (w.sha256 and w.sha256 in flagged)}
+
+
 def all_units() -> list[dict]:
-    """Every unit in the library: e-texts, plus assembled builds of OCR'd books (their latest build)."""
+    """Every unit in the library: e-texts, plus assembled builds of OCR'd books (their latest build),
+    except restricted books'."""
     from . import etext
 
     out = list(etext.units())
+    skip = restricted_books()
     for b in sorted((data_dir() / "works").glob("*/units")):
+        if b.parent.name in skip:
+            continue
         builds = sorted(b.glob("v[0-9][0-9][0-9]"))
         if builds:
             out += [json.loads(ln) for ln in (builds[-1] / "units.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]

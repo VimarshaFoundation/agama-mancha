@@ -536,6 +536,8 @@ def cmd_assemble(work: Work, args) -> None:
         if work.origin == "book":
             work.save()
     r = assemble.assemble(work, pages=pages, commentary_layer=args.commentary_layer, chapter_at=at)
+    if work.restricted:
+        print(f"{work.id} is restricted: this build stays out of the Librarian (search, reader, study chat, Claude).")
     if r.get("manuscript"):
         st = list(r["pages_used"].values())
         print(f"{r['work_id']}{' (provisional id)' if r['work_id_provisional'] else ''}: {r['units']} passages "

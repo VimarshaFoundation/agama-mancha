@@ -2110,3 +2110,20 @@ def test_manuscript_exports_text_and_tei(tmp_path, monkeypatch):
     assert root.find(".//t:milestone", ns).get("n") == "1v"
     assert root.find(".//t:gap[@quantity='3']", ns) is not None and root.find(".//t:unclear", ns).text == "शि"
     assert root.find(".//t:add[@place='margin']", ns).text == "श्री" and "अ<ब>" in "".join(root.itertext())
+
+
+def test_restricted_books_stay_out_of_the_librarian(tmp_path, monkeypatch):
+    """A restricted book's assembled passages never reach the library (so never search, the reader, or Claude)."""
+    from amocr import assemble
+    from amocr.catalog import load_works
+    from librarian import index, store
+
+    w = _manuscript(tmp_path, monkeypatch, [("[1v]\nॐ नमः शिवाय ॥ १ ॥\n", "draft")])
+    assemble.assemble(w)
+    assert any(u["work"] == w.id for u in index.all_units())
+    w.restricted = True
+    w.save()
+    assert w.id in index.restricted_books() and not any(u["work"] == w.id for u in index.all_units())
+    store.reload()
+    _, _, _, works = store._load()
+    assert w.id not in works and load_works()[w.id].restricted
