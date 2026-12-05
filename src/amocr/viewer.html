@@ -491,7 +491,7 @@ function positionLines() {
 
 // Same order as patterns.DRAFT_ORDER on the server, so Proofread, Suggestions and chat fixes
 // all start from the same text: Claude's reading, else Surya, else Tesseract.
-const DRAFT_ORDER = ["claude-code-review-", "claude-code-screen-", "claude-code-correct-", "claude-code-direct-", "surya-2.5-", "tesseract-"];
+const DRAFT_ORDER = ["claude-code-review-", "claude-code-screen-", "claude-code-correct-", "claude-code-direct-", "htr-", "surya-2.5-", "tesseract-"];
 // Readings in the Start from menu: in the same order as the default choice, with plain names.
 const readingRank = (l) => { const i = DRAFT_ORDER.findIndex((p) => l.startsWith(p)); return i < 0 ? 99 : i; };
 function readingName(l) {
@@ -499,6 +499,7 @@ function readingName(l) {
   const m = l.match(/^claude-code-(review|screen|correct|direct)-/);
   if (m) return `Claude (${m[1]})`;
   if (l.startsWith("surya")) return "Surya";
+  if (l.startsWith("htr-")) return `the scribe's-hand model (${l.slice(4)})`;
   if (l.startsWith("tesseract")) { const t = l.match(/^tesseract-([a-z+]+)/); return `Tesseract${t ? " (" + t[1] + ")" : ""}`; }
   return l;
 }

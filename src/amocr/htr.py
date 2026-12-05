@@ -1,0 +1,259 @@
+"""A recognition model for a scribe's hand, trained on what people transcribed (handwritten text recognition).
+
+No OCR engine reads an old manuscript hand, so its first pages are transcribed by people. This module
+turns those pages into training data, trains a model for that hand, and reads the remaining pages with
+it, as a machine reading that Proofreading shows like any engine's (`htr-vNNN`):
+
+1. **lines**: each page's text lines are found on the image (htr_worker.find_lines) and paired, in
+   order, with the saved transcription's lines: folio marks ([1v]) and marginal additions are not
+   lines of the main text, and a line with a gap ([…], [3]) teaches nothing reliable, so it is left out.
+   A page whose count of lines differs from the image's is reported and skipped, never guessed.
+2. **base** (once per machine): the Pracalit ground truth (O'Neill and Hill 2022, Nepalese manuscripts,
+   CC BY 4.0) converted to Devanagari, for a model that already knows the script family.
+3. **train**: fine-tune the base (or train from scratch) on the book's lines; whole pages are held out
+   for validation, and the character error rate on them is measured and kept with the model.
+4. **read**: the pages nobody has saved yet, read with the book's latest model.
+
+Kraken (Apache-2.0) runs in its own environment (`uv run --isolated --with kraken==…`), so its pinned
+dependencies never change the project's. Models and line images are derived from the texts: they stay
+in data/ (never in git), like everything else made from them.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import urllib.request
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import __version__
+from .assemble import FOLIO
+from .catalog import Work, data_dir
+from .engines.base import Engine, OcrResult
+from .patterns import gt_paths
+
+KRAKEN = "kraken==7.3"
+PYTHON = "3.12"
+WORKER = Path(__file__).with_name("htr_worker.py")
+PRACALIT = {"url": "https://zenodo.org/api/records/6967421/files/export_job_3435367.zip/content",
+            "md5": "76d464a6b656482b7c0594c0cb37fb18", "doi": "10.5281/zenodo.6967421",
+            "credit": "O'Neill, A. (2022). OCR model for Pracalit for Sanskrit and Newar MSS 16th to 19th C., "
+                      "Ground Truth. Zenodo. CC BY 4.0."}
+GAP = re.compile(r"\[\s*(?:…|\.\.\.|\d+)\s*\]")
+
+
+def htr_dir() -> Path:
+    return data_dir() / "htr"
+
+
+def book_dir(work: Work) -> Path:
+    return work.workdir / "htr"
+
+
+def worker(*args: str, timeout: int | None = None) -> dict:
+    """Run a worker command in Kraken's own environment; its last stdout line is the JSON result."""
+    cmd = ["uv", "run", "--quiet", "--isolated", "--no-project", "--python", PYTHON, "--with", KRAKEN,
+           "python", "-I", str(WORKER), *args]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                           env=os.environ | {"PYTHONWARNINGS": "ignore"})
+    finally:
+        for a in args:                                     # the job files made for this call
+            if a.endswith(".json") and Path(a).name.startswith("amocr-htr-"):
+                Path(a).unlink(missing_ok=True)
+    last = [ln for ln in p.stdout.splitlines() if ln.startswith("{")]
+    if p.returncode != 0 or not last:
+        tail = "\n".join((p.stderr or p.stdout).strip().splitlines()[-12:])
+        raise SystemExit(f"the recognition worker failed ({args[0]}):\n{tail}")
+    return json.loads(last[-1])
+
+
+def _jobs_file(obj) -> str:
+    fd, path = tempfile.mkstemp(prefix="amocr-htr-", suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh, ensure_ascii=False)
+    return path
+
+
+# --- 1. Training lines from transcribed pages -------------------------------------------------------
+
+def text_lines(saved: str) -> list[str] | None:
+    """The main text's lines of a saved page, in order, as they will be paired with line images: folio
+    marks and marginal additions left out, ⟨unclear⟩ letters kept without their brackets. None for a line
+    with a gap (the page can still be paired; that line is then not used)."""
+    out: list[str | None] = []
+    for raw in saved.splitlines():
+        t = raw.strip()
+        if not t or FOLIO.match(t) or t.startswith("[margin:"):
+            continue
+        out.append(None if GAP.search(t) else re.sub(r"\s+", " ", t.replace("⟨", "").replace("⟩", "")).strip())
+    return out
+
+
+def _saved_pages(work: Work) -> list[int]:
+    return sorted(int(p.stem[1:]) for p in work.gt_dir.glob("p[0-9][0-9][0-9][0-9].txt")) if work.gt_dir.exists() else []
+
+
+def make_lines(work: Work, image_of, log=print) -> dict:
+    """Line images and transcriptions for every saved page whose lines can be paired one to one."""
+    pages = _saved_pages(work)
+    out = book_dir(work) / "lines"
+    if out.exists():
+        shutil.rmtree(out)                                 # rebuilt from the current saved text, every time
+    out.mkdir(parents=True)
+    if not pages:
+        return {"pages": 0, "paired": [], "mismatched": {}, "lines": 0, "skipped_lines": 0}
+    images = {p: str(image_of(p)) for p in pages}
+    found = {r["image"]: r["lines"] for r in worker("segment", _jobs_file([{"image": i} for i in images.values()]))["pages"]}
+    jobs, paired, mismatched, skipped = [], [], {}, 0
+    for p in pages:
+        gt, meta = gt_paths(work, p)
+        if meta.exists() and json.loads(meta.read_text(encoding="utf-8")).get("status") in ("problem", "notext"):
+            continue
+        texts = text_lines(gt.read_text(encoding="utf-8"))
+        boxes = found[images[p]]
+        if not texts:
+            continue
+        if len(texts) != len(boxes):
+            mismatched[p] = {"transcribed": len(texts), "on_image": len(boxes)}
+            continue
+        lines = [{"bbox": b, "text": t, "name": f"p{p:04d}-{i + 1:02d}"} for i, (b, t) in enumerate(zip(boxes, texts)) if t]
+        skipped += sum(t is None for t in texts)
+        jobs.append({"image": images[p], "out_dir": str(out), "lines": lines})
+        paired.append(p)
+    n = worker("crop", _jobs_file(jobs))["lines"] if jobs else 0
+    rep = {"pages": len(pages), "paired": paired, "mismatched": mismatched, "lines": n, "skipped_lines": skipped}
+    (book_dir(work) / "lines.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    return rep
+
+
+# --- 2. The base model (once per machine) -----------------------------------------------------------
+
+def _download(url: str, dest: Path, md5: str, log=print) -> None:
+    if dest.exists() and hashlib.md5(dest.read_bytes()).hexdigest() == md5:
+        return
+    log(f"downloading {url} …")
+    tmp = dest.with_suffix(".part")
+    req = urllib.request.Request(url, headers={"User-Agent": f"agama-mancha/{__version__}"})
+    with urllib.request.urlopen(req, timeout=120) as r, tmp.open("wb") as fh:
+        shutil.copyfileobj(r, fh, 1 << 20)
+    if hashlib.md5(tmp.read_bytes()).hexdigest() != md5:
+        tmp.unlink()
+        raise SystemExit(f"{url}: the download doesn't match its checksum; try again")
+    tmp.replace(dest)
+
+
+def _model_file(d: Path) -> Path | None:
+    """The trained model in a model folder (model.safetensors, or model.mlmodel); model.json is its record."""
+    m = [f for f in sorted(d.glob("model.*")) if f.suffix in (".safetensors", ".mlmodel")] if d.exists() else []
+    return m[0] if m else None
+
+
+def base_model() -> Path | None:
+    return _model_file(htr_dir() / "base")
+
+
+def train_base(epochs: int | None = None, log=print) -> dict:
+    """The Pracalit ground truth → Devanagari lines → a base model (hours on a Mac; once per machine)."""
+    root = htr_dir() / "pracalit"
+    root.mkdir(parents=True, exist_ok=True)
+    z = root / "pracalit.zip"
+    _download(PRACALIT["url"], z, PRACALIT["md5"], log)
+    src = root / "pages"
+    if not src.exists():
+        with zipfile.ZipFile(z) as zf:
+            for m in zf.namelist():                        # only plain relative paths
+                if m.startswith("/") or ".." in Path(m).parts:
+                    raise SystemExit(f"unexpected path in the archive: {m}")
+            zf.extractall(src)
+    lines = root / "lines"
+    if not any(lines.glob("*.png")):
+        r = worker("pracalit", str(src), str(lines))
+        log(f"Pracalit: {r['lines']} lines from {r['pages']} pages, in Devanagari")
+    out = htr_dir() / "base"
+    res = worker("train", _jobs_file({"lines": [str(p) for p in sorted(lines.glob("*.png"))], "out": str(out),
+                                      "val_share": 0.1, **({"epochs": epochs} if epochs else {})}))
+    if not res.get("ok"):
+        raise SystemExit(res.get("error", "training failed") + "\n" + "\n".join(res.get("log", [])))
+    info = res | {"date": datetime.now(timezone.utc).isoformat(timespec="seconds"), "data": PRACALIT, "kraken": KRAKEN}
+    (out / "model.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+    return info
+
+
+# --- 3. The book's model --------------------------------------------------------------------------------
+
+def models_dir(work: Work) -> Path:
+    return book_dir(work) / "models"
+
+
+def latest_model(work: Work) -> tuple[str, Path] | None:
+    """('v003', path to the model file) for the book's newest trained model."""
+    vs = sorted(d for d in models_dir(work).glob("v[0-9][0-9][0-9]") if _model_file(d)) if models_dir(work).exists() else []
+    return (vs[-1].name, _model_file(vs[-1])) if vs else None
+
+
+def train(work: Work, image_of, base: bool = True, epochs: int | None = None, log=print) -> dict:
+    rep = make_lines(work, image_of, log)
+    if rep["lines"] < 20:
+        raise SystemExit(f"{work.id}: {rep['lines']} lines can be paired so far (from {len(rep['paired'])} pages); "
+                         "transcribe a few more pages first (about 100 lines is a useful start)"
+                         + (f"; pages whose line count differs from the image: {sorted(rep['mismatched'])}" if rep["mismatched"] else ""))
+    bm = base_model() if base else None
+    prev = latest_model(work)
+    out = models_dir(work) / f"v{int(prev[0][1:]) + 1 if prev else 1:03d}"
+    lines = sorted(str(p) for p in (book_dir(work) / "lines").glob("*.png"))
+    res = worker("train", _jobs_file({"lines": lines, "out": str(out), "val_share": 0.15,
+                                      **({"base": str(bm)} if bm else {}), **({"epochs": epochs} if epochs else {})}))
+    if not res.get("ok"):
+        raise SystemExit(res.get("error", "training failed") + "\n" + "\n".join(res.get("log", [])))
+    info = res | {"version": out.name, "book": work.id, "base": str(bm) if bm else None, "pages": rep["paired"],
+                  "mismatched": rep["mismatched"], "date": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                  "kraken": KRAKEN}
+    (out / "model.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+    return info
+
+
+# --- 4. Reading pages: an engine like the others --------------------------------------------------------
+
+class HTR(Engine):
+    """The book's own model, run on page images; lines found the same way as for training."""
+
+    name = "htr"
+
+    def __init__(self, work: Work):
+        got = latest_model(work)
+        if not got:
+            raise SystemExit(f"{work.id} has no trained model yet: `amocr htr {work.id} train`")
+        self.model_version, self.model = got
+        self.info = json.loads((self.model.parent / "model.json").read_text(encoding="utf-8"))
+
+    def version(self) -> str:
+        return self.model_version
+
+    def config(self) -> dict:
+        return {"model": self.model_version, "cer": self.info.get("cer"), "kraken": KRAKEN,
+                "base": "pracalit" if self.info.get("base") else None}
+
+    def run(self, image: Path) -> OcrResult:
+        return self.run_many([image])[0]
+
+    def run_many(self, images: list[Path]) -> list[OcrResult]:
+        import time
+
+        t0 = time.time()
+        res = worker("read", str(self.model), _jobs_file([{"image": str(i)} for i in images]))["pages"]
+        per = round((time.time() - t0) / max(1, len(images)), 1)
+        out = []
+        for pg in res:
+            lines = pg["lines"]
+            confs = [ln["conf"] for ln in lines if ln.get("conf") is not None]
+            out.append(OcrResult(text="\n".join(ln["text"] for ln in lines), confidence=round(sum(confs) / len(confs), 1) if confs else None,
+                                 engine=self.name, engine_version=self.model_version, config=self.config(), lines=lines, seconds=per))
+        return out

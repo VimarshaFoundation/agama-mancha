@@ -247,6 +247,29 @@ text proofread from another engine's reading, or ask Datalab
 (hi@datalab.to) how the clauses apply to a non-commercial digital library.
 Until then, Surya results stay internal to Vimarsha.
 
+## Manuscripts: a model for the scribe's hand (Kraken)
+
+No engine reads an old manuscript hand. Tesseract and Surya know printed Devanagari; the published
+Nepal Script model (Nakarmi et al., LREC 2026) was tried on the *Nityāhnikatilaka* (NGMPP A 41/11) and
+read nothing recognisable. So a manuscript gets **its own model**, trained on the pages people have
+transcribed, which then gives a first reading of the rest (`htr-vNNN` in Proofreading).
+
+- **Kraken** (Apache-2.0, the engine behind eScriptorium) trains and reads. It runs in its own
+  environment (`uv run --isolated --with kraken==7.3`, started by `amocr`), so its pinned dependencies
+  never change the project's; nothing to install by hand.
+- **Lines:** palm leaves are found line by line by their ink profile (`amocr/htr_worker.py`), the same
+  way for training and reading. Kraken's own line finder breaks long palm-leaf lines at the string holes.
+- **The base model** starts from Alexander O'Neill's *Pracalit for Sanskrit and Newar MSS, 16th to
+  19th C.* ground truth (SOAS, [Zenodo 10.5281/zenodo.6967421](https://doi.org/10.5281/zenodo.6967421),
+  **CC BY 4.0**: credit the author), 3,182 lines converted from Newa to Devanagari letter for letter by
+  their Unicode names. It already knows the script family; the book's model fine-tunes it.
+- **Measured, not assumed:** each model is checked on whole pages it never saw, and its character
+  error rate is kept with it (`model.json`) and printed when it reads.
+- Models, line images and the Pracalit data stay in `data/htr/` and `data/works/<book>/htr/`, never in
+  git. Everything runs on this machine: no page leaves it.
+
+The steps are in [coordinator-guide.md](coordinator-guide.md), "Manuscripts: a model for the scribe's hand".
+
 ## Cheaper Claude models: tested, not used
 
 Could Sonnet or Haiku, run as a subagent in the volunteer's own Claude Code session, check
