@@ -120,6 +120,30 @@ unchanged result makes no new build) in the material folder ([material-folder.md
 - A unit is *validated* or *proofread* only if all its pages are; otherwise *draft*.
 - `build.json` lists, per chapter, verse numbers missing or seen twice: places for a proofreader to look.
 
+### Manuscripts: passages and exports
+
+A manuscript is transcribed by hand (docs/proofreading-guide.md, "Manuscripts"), so it is assembled
+differently. Describe it once, which also marks it as a manuscript:
+
+```
+uv run amocr manuscript <book> --repository "National Archives" --settlement Kathmandu \
+  --shelfmark 3-384 --film "NGMPP A 41/11" --material "palm leaf" --script Newari
+```
+
+(`--size`, `--folios`, `--date` and `--note` too; run it again to change a field.) Then:
+
+- `uv run amocr assemble <book> [--push]` makes passages from the **saved** pages only (never from an
+  engine's reading): a passage ends at a numbered verse (॥ १२ ॥), or at a ॥ once prose reaches about
+  50 words; a chapter heading or a colophon (इति …) is its own passage and starts the next chapter. Each
+  passage keeps its **folios** (from the `[1v]` marks), pages, lines and status, and the text as typed.
+  The Librarian lists the work as *manuscript (transcribed)*, its passages marked with their folios, and
+  searches them once the index is rebuilt.
+- `uv run amocr export <book> [--format txt|tei|both] [--out DIR]` writes the transcription as plain
+  text and as **TEI XML** (`data/works/<book>/exports/`): diplomatic, from the saved pages as typed, with
+  the description in the TEI header, folio marks as milestones, `[…]`/`[3]` as gaps, `⟨ ⟩` as unclear,
+  `[margin: …]` as additions, and each page's status and who transcribed and checked it. Exports are
+  derived from the text: share them within the team, never put them in the repository.
+
 ## Quality: what to watch
 
 - **Validation is the gate:** a page is done only when a second person has checked every line.

@@ -536,6 +536,17 @@ def cmd_assemble(work: Work, args) -> None:
         if work.origin == "book":
             work.save()
     r = assemble.assemble(work, pages=pages, commentary_layer=args.commentary_layer, chapter_at=at)
+    if r.get("manuscript"):
+        st = list(r["pages_used"].values())
+        print(f"{r['work_id']}{' (provisional id)' if r['work_id_provisional'] else ''}: {r['units']} passages "
+              f"from {len(st)} transcribed pages ({', '.join(f'{st.count(s)} {s}' for s in ('validated', 'proofread', 'draft') if st.count(s))}); "
+              + (f"folios {r['folios'][0]}–{r['folios'][-1]}" if r["folios"] else "no folio marks yet"))
+        print(f"  {'new build' if r['new'] else 'unchanged, still'} {r['build']}: {r['path']}")
+        if r["pages_without_text"]:
+            print(f"  not transcribed yet: {len(r['pages_without_text'])} pages")
+        if args.push:
+            cmd_push(work, args)
+        return
     used = ", ".join(f"{n} {src}" for src, n in r["pages_used"].items())
     print(f"{r['work_id']}{' (provisional id)' if r['work_id_provisional'] else ''}: {r['units']} units "
           f"in {len(r['chapters'])} chapters from {used}")
@@ -555,6 +566,38 @@ def cmd_assemble(work: Work, args) -> None:
               "passages without a closing number (saved as 'unnumbered' / 'unmarked')")
     if args.push:
         cmd_push(work, args)
+
+
+def cmd_manuscript(work: Work, args) -> None:
+    """Mark a book as a manuscript (transcribed by hand, assembled into passages with its folios) and
+    record its description, which the TEI export carries."""
+    from .export import MS_FIELDS
+
+    ms = work.extra.setdefault("manuscript", {})
+    for k in MS_FIELDS:
+        v = getattr(args, k, None)
+        if v is not None:
+            ms[k] = v
+    work.extra["kind"] = "manuscript"
+    if work.origin == "book":
+        work.save()
+    else:
+        raise SystemExit(f"{work.id} is a catalogued work (works.toml); describe it there")
+    print(f"{work.id}: a manuscript" + "".join(f"\n  {k}: {ms[k]}" for k in MS_FIELDS if ms.get(k)))
+
+
+def cmd_export(work: Work, args) -> None:
+    """The saved transcription as plain text or TEI XML (diplomatic: as typed, with folio marks)."""
+    from . import export
+
+    out = Path(args.out) if args.out else work.workdir / "exports"
+    out.mkdir(parents=True, exist_ok=True)
+    made = []
+    for fmt in (["txt", "tei"] if args.format == "both" else [args.format]):
+        f = out / f"{work.stem}.{'tei.xml' if fmt == 'tei' else 'txt'}"
+        f.write_text(export.tei(work) if fmt == "tei" else export.text(work), encoding="utf-8")
+        made.append(str(f))
+    print("\n".join(made))
 
 
 def cmd_reference(work: Work, args) -> None:
@@ -1319,6 +1362,16 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--add-rules", action="store_true", help="add confident look-alike fixes as rules, suggested on their pages in Proofread")
     p = book_cmd("brief", cmd_brief, pages=True, help="the book's brief and glossary (or --sources to write them)")
     p.add_argument("--sources", action="store_true", help="collect structure, frequent words and the given pages' text")
+    p = book_cmd("manuscript", cmd_manuscript,
+                 help="mark a book as a manuscript and describe it (repository, shelfmark, microfilm …)")
+    for k, h in (("repository", "e.g. National Archives"), ("settlement", "e.g. Kathmandu"), ("shelfmark", "e.g. 3-384"),
+                 ("film", "microfilm, e.g. NGMPP A 41/11"), ("material", "e.g. palm leaf"), ("script", "e.g. Newari"),
+                 ("size", "e.g. 32 x 5 cm"), ("folios", "number of folios"), ("date", "date of copying, if known"),
+                 ("note", "anything else (condition, colophon …)")):
+        p.add_argument(f"--{k}", help=h)
+    p = book_cmd("export", cmd_export, help="the saved transcription as plain text and/or TEI XML, with folio marks")
+    p.add_argument("--format", choices=["txt", "tei", "both"], default="both")
+    p.add_argument("--out", help="folder to write into (default data/works/<book>/exports/)")
     p = book_cmd("assemble", cmd_assemble, pages=True,
                  help="page texts -> units (work/chapter/verse/layer) as a numbered build (Phase D)")
     p.add_argument("--commentary-layer", help="name of the commentary layer, e.g. hindi-mishra (remembered)")

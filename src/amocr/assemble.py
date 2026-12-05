@@ -386,7 +386,7 @@ def assemble(work: Work, pages: list[int] | None = None, commentary_layer: str |
         n = len([ln for ln in (work.workdir / "inventory.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]) \
             if (work.workdir / "inventory.jsonl").exists() else 0
         pages = list(range(1, n + 1))
-    units, report = build_units(work, pages, layers, chapter_at)
+    units, report = build_manuscript_units(work, pages) if is_manuscript(work) else build_units(work, pages, layers, chapter_at)
     body = "".join(json.dumps(u, ensure_ascii=False) + "\n" for u in units)
     prev = latest_build(work)
     if prev and (prev / "units.jsonl").read_text(encoding="utf-8") == body:
@@ -489,3 +489,101 @@ def page_structure(work: Work, page: int, text: str) -> dict:
                 warnings.append({"line": k + 1, "text": "verse lines end here without a number (॥ N ॥)"})
     return {"lines": out, "chapter": chapter, "printed_page": printed, "verses": verses, "commentary": comments,
             "warnings": warnings, "build": ctx.get("build"), "reference": (ref or {}).get("name")}
+
+
+# --- Manuscripts: a transcription into passages, with its folios --------------------------------
+# A manuscript book (work.extra["kind"] == "manuscript", set by `amocr manuscript`) is transcribed by
+# hand: no layout to classify, no commentary layer, mostly prose punctuated by daṇḍas with some
+# numbered verses, and folio marks ([1v], [2r]) at the start of each leaf side. Its passages end at a
+# numbered verse (॥ १२ ॥), or at a ॥ once the prose reaches about 50 words (never more than 400);
+# chapters follow headings (प्रथमः पटलः …) and colophons (इति …). Each passage keeps the folios it
+# runs across, its pages and lines, and how far its pages are checked.
+
+FOLIO = re.compile(r"^\[\s*(\d+\s*[rvRV]?)\s*\]$")
+STOPS = re.compile(r"(॥\s*[०-९0-9]+(?:\s*[-–]\s*[०-९0-9]+)?\s*॥|॥)")
+PROSE_MIN, PROSE_MAX = 50, 400
+
+
+def is_manuscript(work: Work) -> bool:
+    return (work.extra or {}).get("kind") == "manuscript"
+
+
+def build_manuscript_units(work: Work, pages: list[int]) -> tuple[list[dict], dict]:
+    wid, provisional = work_id(work)
+    units: list[dict] = []
+    report = {"pages_used": {}, "pages_without_text": [], "folios": [], "chapters": {}}
+    chapter, folio = 1, None
+    buf: list[tuple[str, dict]] = []          # (text piece, where it came from)
+    prose_n: dict[int, int] = {}
+    ids: set[str] = set()
+
+    def close(verse: str | None = None, layer: str = "mula"):
+        nonlocal buf
+        if not "".join(t for t, _ in buf).strip():
+            buf = []
+            return
+        text = re.sub(r"\s+", " ", " ".join(t.strip() for t, _ in buf)).strip()
+        if verse is None:
+            prose_n[chapter] = prose_n.get(chapter, 0) + 1
+            verse = f"p{prose_n[chapter]}"
+        refs = [r for _, r in buf]
+        u = {"id": f"{wid}/{chapter}/{verse}/{layer}", "work": wid, "chapter": str(chapter), "verse": verse, "layer": layer,
+             "lang": "san", "text": text, "iast": iast(text), "kind": "manuscript",
+             "folios": list(dict.fromkeys(r["folio"] for r in refs if r["folio"])),
+             "pages": sorted({r["page"] for r in refs}),
+             "lines": list({(r["page"], r["n"]): {"page": r["page"], "n": r["n"]} for r in refs}.values()),
+             "status": _unit_status([r["verified"] for r in refs]), "source": ["groundtruth"]}
+        base, k = u["id"], 2
+        while u["id"] in ids:                                          # the same number twice (a scribe's slip)
+            u["id"], k = f"{base}~{k}", k + 1
+        ids.add(u["id"])
+        units.append(u)
+        buf = []
+
+    def words() -> int:
+        return len(" ".join(t for t, _ in buf).split())
+
+    for page in pages:
+        got = page_text(work, page)
+        if not got or got[1] != "groundtruth":                        # only what a person transcribed
+            report["pages_without_text"].append(page)
+            continue
+        lines, source, verified = got
+        report["pages_used"][page] = verified
+        for ln in lines:
+            t = ln["text"].strip()
+            fm = FOLIO.match(t)
+            if fm:
+                folio = fm.group(1).replace(" ", "").lower()
+                report["folios"].append(folio)
+                continue
+            ref = {"page": page, "n": ln["n"], "folio": folio, "verified": verified}
+            ch = chapter_of(t)
+            if ch:                                                     # a chapter heading: its own passage
+                close()
+                chapter = ch
+                buf = [(t, ref)]
+                close("h", "heading")
+                continue
+            if t.startswith("इति") and len(t.split()) <= 25:            # a colophon closes the chapter
+                close()
+                buf = [(t, ref)]
+                close("colophon", "colophon")
+                report["chapters"][str(chapter)] = report["chapters"].get(str(chapter), 0) + 1
+                chapter += 1
+                continue
+            for piece in STOPS.split(t):
+                if not piece:
+                    continue
+                buf.append((piece, ref))
+                m = re.fullmatch(r"॥\s*([०-९0-9]+(?:\s*[-–]\s*[०-९0-9]+)?)\s*॥", piece.strip())
+                if m:                                                  # a numbered verse ends here
+                    close(m.group(1).translate(DEVA_DIGITS).replace(" ", "").replace("–", "-"))
+                elif piece.strip() == "॥" and words() >= PROSE_MIN:
+                    close()
+                elif words() >= PROSE_MAX:
+                    close()
+    close()
+    report["numbering"] = numbering(units, "mula")
+    report |= {"work_id": wid, "work_id_provisional": provisional, "manuscript": True}
+    return units, report
