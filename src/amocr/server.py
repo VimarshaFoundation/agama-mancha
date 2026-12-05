@@ -770,6 +770,16 @@ class Handler(BaseHTTPRequestHandler):
             if not self.hosted:
                 return self._err("signing in is only for a hosted server", HTTPStatus.NOT_FOUND)
             return self._auth_post(parts)
+        if parts == ["api", "librarian", "index", "rebuild"]:
+            try:
+                _librarian()
+                from librarian import index
+
+                if self._role() not in ("coordinator", "admin"):
+                    return self._err("only a coordinator or admin rebuilds the search index", HTTPStatus.FORBIDDEN)
+                return self._json(index.rebuild_async(members.who()))
+            except (ValueError, RuntimeError) as e:
+                return self._err(str(e))
         if parts == ["api", "librarian", "import"]:
             try:
                 _librarian()
@@ -992,6 +1002,10 @@ def _librarian_get(parts: list[str], q: dict) -> object:
         from librarian import importer
 
         return importer.status()
+    if parts == ["index"]:                             # the search index in use, and any rebuild under way
+        from librarian import index
+
+        return index.status()
     if parts == ["study"]:
         from librarian import study
 

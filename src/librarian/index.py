@@ -143,3 +143,46 @@ def search(query: str, k: int = 10, work: str | None = None, layer: str | None =
             s["score"] += 1 / (RRF_K + rank)
             s[name] = rank
     return sorted(scores.values(), key=lambda x: -x["score"])[:k]
+
+
+# ---- rebuilding from the app (Librarian -> Works: "Rebuild search index", coordinators and admins) ----
+# A build takes ~10 minutes for 15,000 passages and swaps in only when complete, so search keeps
+# working on the old index meanwhile. One at a time, in a thread of the server.
+
+_JOB: dict = {"running": False}
+
+
+def current() -> dict:
+    """The index in use: its build.json (date, model, passages, works, works added since)."""
+    cur = index_dir() / "current"
+    if not cur.exists():
+        return {}
+    try:
+        return json.loads((index_dir() / cur.read_text().strip() / "build.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def status() -> dict:
+    return {"current": current(), "job": dict(_JOB)}
+
+
+def rebuild_async(who: str | None) -> dict:
+    import threading
+
+    if _JOB.get("running"):
+        raise ValueError("the search index is already being rebuilt")
+    _JOB.clear()
+    _JOB.update(running=True, by=who, started=datetime.now(timezone.utc).isoformat(timespec="seconds"), progress="starting")
+
+    def run():
+        try:
+            info = build(log=lambda m: _JOB.update(progress=m.strip()))
+            _JOB.update(result={"units": info["units"], "seconds": info["seconds"], "build": info["build"]})
+        except Exception as e:  # noqa: BLE001 - shown on the page (Ollama not running, say)
+            _JOB.update(error=str(e)[:300])
+        finally:
+            _JOB.update(running=False, finished=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+
+    threading.Thread(target=run, name="index rebuild", daemon=True).start()
+    return status()

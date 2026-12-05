@@ -1909,3 +1909,44 @@ def test_dictionary_lookup_when_the_first_match_is_a_continuation(tmp_path, monk
     d.build("<L>1<pc>1,1<k1>arTa<k2>arTa<e>2A\n¦ purpose\n<LEND>\n<L>2<pc>1,1<k1>arTa<k2>arTa<e>1\n<s>artha</s> ¦ aim\n<LEND>\n")
     (e,) = d.lookup("artha")
     assert "aim" in e["html"]
+
+
+def test_rebuild_search_index_in_the_background(monkeypatch):
+    """One rebuild at a time, in a thread; its progress, result or error are what the page shows."""
+    import threading
+
+    import pytest
+
+    from librarian import index
+
+    go = threading.Event()
+
+    def slow_build(log=print):
+        log("  embedded 64/100 (3 s)")
+        go.wait(5)
+        return {"units": 100, "seconds": 3, "build": "build-x"}
+
+    monkeypatch.setattr(index, "build", slow_build)
+    monkeypatch.setattr(index, "_JOB", {"running": False})
+    s = index.rebuild_async("Vijay")
+    assert s["job"]["running"] and s["job"]["by"] == "Vijay"
+    with pytest.raises(ValueError, match="already"):
+        index.rebuild_async("someone else")
+    go.set()
+    for _ in range(50):
+        if not index.status()["job"]["running"]:
+            break
+        threading.Event().wait(0.05)
+    j = index.status()["job"]
+    assert not j["running"] and j["result"]["units"] == 100 and "embedded" in j["progress"]
+
+    def broken(log=print):
+        raise RuntimeError("Ollama isn't answering")
+
+    monkeypatch.setattr(index, "build", broken)
+    index.rebuild_async("Vijay")
+    for _ in range(50):
+        if not index.status()["job"]["running"]:
+            break
+        threading.Event().wait(0.05)
+    assert "Ollama" in index.status()["job"]["error"]
