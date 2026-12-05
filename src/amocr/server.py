@@ -79,15 +79,15 @@ CODE_VERSION = _code_version()
 
 
 def _pages(work: Work) -> list[dict]:
+    """Every page of the book, with the readings it has: a page no engine could read (a manuscript in
+    an old script, a damaged page) is still there, to be transcribed by hand."""
     inv = work.workdir / "inventory.jsonl"
     n = len(read_jsonl(inv)) if inv.exists() else 0
     rows = []
     for p in range(1, n + 1):
         d = work.page_dir(p)
         engines = sorted(f.stem for f in (d / "ocr").glob("*.json")) if d.exists() else []
-        gt = _gt_path(work, p).exists()
-        if engines or gt:
-            rows.append({"page": p, "engines": engines, "groundtruth": gt})
+        rows.append({"page": p, "engines": engines, "groundtruth": _gt_path(work, p).exists()})
     return rows
 
 

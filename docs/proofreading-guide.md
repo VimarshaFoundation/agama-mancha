@@ -97,7 +97,9 @@ relearned from one book to the next. From top to bottom:
 
 1. **Where the text came from**: the saved text, or, before the first save, a **Start from** menu
    with the reading it starts from (see "How to proofread a page"), and, in red, **who else
-   is on this page** and whether someone saved it after you opened it.
+   is on this page** and whether someone saved it after you opened it. A page no engine could read
+   (a manuscript in an old script, a damaged page) shows its scan and **Start transcribing** instead:
+   it opens the same view on an empty page (see "Manuscripts").
 2. **The button row** of hard characters and the **romanised typing** box.
 3. **The page bar:** chapter, printed page number, the verses on the page, the
    commentary that closes on it.
@@ -127,6 +129,30 @@ For proofreaders, validators and readers on the hosted server, the page bar
 leaves out two notes meant for experts (which e-text the verses were checked
 against, and that the tags are guessed), and book and page names are plain.
 Everything else is the same for everyone.
+
+Above the scan, beside **zoom** (up to 500%, for palm leaves photographed two to an exposure), the
+**Image** menu shows the scan with more contrast, brighter, with strong contrast, or inverted, for faded
+or dark pages. It changes only what you see, never the scan, and stays as you set it.
+
+### Manuscripts
+
+A manuscript (a palm leaf or paper manuscript photographed from a microfilm, such as the NGMPP's) is
+added as a book like any scan, but no OCR engine reads its script, so each page is **transcribed**:
+**Start transcribing** opens an empty page beside the image, and you type what is written, in
+Devanagari (the romanised box converts IAST or Harvard-Kyoto as you type). Saving, history, the
+statuses, the second person's check and Ask someone work as for any page. Conventions, in addition to
+those for printed books (type what is written, never what it should be):
+
+- **Folio marks:** an exposure usually shows two leaf sides. Start each side's text with its folio on a
+  line of its own: `[1v]`, `[2r]` (the scribe's folio number, r for the front, v for the back).
+- **The scribe's numerals and marks** as written: verse numbers, daṇḍas, the opening siddhi or ॐ sign.
+- **Damaged or illegible letters:** `[…]` for each lost passage (`[3]` for about three lost akṣaras when
+  you can count them); **unclear letters** in `⟨ ⟩`: `⟨शिवा⟩य`.
+- **The scribe's corrections:** type the text as corrected, and note the correction in the page's note
+  (`l.4: ya added above the line`); marginal additions on a line of their own: `[margin: …]`.
+- **The string hole** and blank spaces are not marked; a line runs on across them.
+- **Spelling as written:** a doubled consonant after r, ś for s, b for v and the like stay as the scribe
+  wrote them; mention what may be a slip in the note, never "correct" it.
 
 ### The status ladder: two pairs of eyes
 

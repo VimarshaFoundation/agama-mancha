@@ -2027,3 +2027,22 @@ def test_muktabodha_plain_import_meta_and_credit(tmp_path, monkeypatch):
     assert m.ingest(f)["id"] == w["id"]                                              # importing again replaces it
     with pytest.raises(ValueError):
         m.download("../../etc/passwd")
+
+
+def test_pages_without_any_reading_are_listed_to_transcribe(tmp_path, monkeypatch):
+    """A manuscript no engine can read: every page is listed (with no engines), so it can be transcribed."""
+    import pymupdf
+
+    from amocr import server
+    from amocr.book import add
+    from amocr.catalog import load_works
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path / "data"))
+    doc = pymupdf.open()
+    for _ in range(3):
+        doc.new_page(width=400, height=150)
+    pdf = tmp_path / "leaves.pdf"
+    doc.save(pdf)
+    w = add(pdf, title="A manuscript")
+    rows = server._pages(load_works()[w.id])
+    assert [r["page"] for r in rows] == [1, 2, 3] and all(r["engines"] == [] and not r["groundtruth"] for r in rows)
