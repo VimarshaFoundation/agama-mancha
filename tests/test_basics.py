@@ -1885,3 +1885,17 @@ def test_sync_health_counts_the_old_backup_name_as_the_new(tmp_path, monkeypatch
     (tmp_path / "sync.log").write_text("\n".join(_j.dumps(r) for r in log) + "\n", encoding="utf-8")
     h = sync.health()
     assert h["ok"] is True and list(h["parts"]) == ["server backup"]
+
+
+def test_claim_finds_a_book_filed_twice():
+    """Two copies of the same PDF are one book: the lookup takes the first by path, not an error."""
+    import pytest
+
+    from amocr import board
+
+    same = "8511d044b4dc3aef72c6c57b92762cfe2cc4f8ed"
+    cat = {"entries": [{"sha1": same, "path": "Authors/A/Book (2).pdf"}, {"sha1": same, "path": "Authors/A/Book (1).pdf"},
+                       {"sha1": "b" * 40, "path": "Authors/A/Other.pdf"}]}
+    assert board.find(cat, same, {})["path"] == "Authors/A/Book (1).pdf"
+    with pytest.raises(SystemExit, match="2 books"):          # different books with a shared name part still ask
+        board.find({"entries": cat["entries"][1:]}, "Authors/A/", {})

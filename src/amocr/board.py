@@ -299,6 +299,10 @@ def find(cat: dict, what: str, works: dict[str, Work]) -> dict:
     if not hit:
         q = what.lower()
         hit = [e for e in entries if q in "/".join(library.split_path(e["path"])).lower()]
+    if len(hit) > 1 and len({e.get("sha1") for e in hit}) == 1 and hit[0].get("sha1"):
+        # The same file filed twice ("… (1).pdf", "… (2).pdf"): one book. A claim is by its SHA-1, so
+        # either copy will do; take the first by path, so it is always the same one.
+        return sorted(hit, key=lambda e: e["path"])[0]
     if len(hit) != 1:
         raise SystemExit(f"{len(hit)} books in the catalog match {what!r}" + (
             ":\n  " + "\n  ".join(e["path"] for e in hit[:10]) if hit else "; run `amocr catalog refresh`?"))
