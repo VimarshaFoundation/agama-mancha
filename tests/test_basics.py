@@ -1899,3 +1899,13 @@ def test_claim_finds_a_book_filed_twice():
     assert board.find(cat, same, {})["path"] == "Authors/A/Book (1).pdf"
     with pytest.raises(SystemExit, match="2 books"):          # different books with a shared name part still ask
         board.find({"entries": cat["entries"][1:]}, "Authors/A/", {})
+
+
+def test_dictionary_lookup_when_the_first_match_is_a_continuation(tmp_path, monkeypatch):
+    """A headword whose first record is a further sense (level 2A) must not crash the lookup."""
+    from librarian import dictionary as d
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    d.build("<L>1<pc>1,1<k1>arTa<k2>arTa<e>2A\n¦ purpose\n<LEND>\n<L>2<pc>1,1<k1>arTa<k2>arTa<e>1\n<s>artha</s> ¦ aim\n<LEND>\n")
+    (e,) = d.lookup("artha")
+    assert "aim" in e["html"]

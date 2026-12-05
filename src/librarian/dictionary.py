@@ -139,6 +139,7 @@ def lookup(word: str, roots_only: bool = False, limit: int = 4, senses: int = 12
         k1 = to_slp1(word)
         rows = db.execute("select seq, lnum, hom, level, page, root, body from e where k1 = ? order by seq", (k1,)).fetchall()
         out: list[dict] = []
+        cur = None                                    # the main entry the following senses belong to
         for seq, lnum, hom, level, page, root, body in rows:
             main = level.isdigit()
             if main:

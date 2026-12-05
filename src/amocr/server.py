@@ -1063,7 +1063,10 @@ def _dictionary_for(rec: dict | None) -> dict:
         for x in [w, *w.get("parts", [])]:
             lemma = str(x.get("lemma") or x.get("word") or "").split(" ")[0].strip("()")
             if lemma and lemma not in out:
-                es = dictionary.lookup(lemma, limit=1, senses=4)
+                try:
+                    es = dictionary.lookup(lemma, limit=1, senses=4)
+                except Exception:  # noqa: BLE001 - a dictionary problem never breaks the reading itself
+                    es = []
                 if es:
                     out[lemma] = es[0]
     return {"entries": out, "credit": dictionary.CREDIT, "licence": dictionary.LICENCE_URL} if out else {}
