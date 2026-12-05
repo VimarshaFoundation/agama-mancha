@@ -330,3 +330,34 @@ def test_recordings_meet_through_proton(tmp_path, monkeypatch, drive):
     monkeypatch.setenv("AMOCR_DATA", str(tmp_path / "Mac"))         # the Mac's unlistened copy takes the mark
     main(["sync"])
     assert audio.meta(unit["id"])["status"] == "checked"
+
+
+def test_server_sync_backs_up_books_added_from_files(tmp_path, monkeypatch, drive, capsys):
+    """A book added from a file (a manuscript from a microfilm) is pushed under "Added from files",
+    with its PDF beside it, uploaded once."""
+    root, fake = drive
+    from amocr.catalog import load_works
+
+    volunteer(tmp_path, monkeypatch, "Server", fake)
+    doc = pymupdf.open()
+    for _ in range(2):
+        doc.new_page(width=400, height=150)
+    pdf = tmp_path / "Leaves A41-11.pdf"
+    doc.save(pdf)
+    main(["add", str(pdf), "--title", "A manuscript"])
+    (wid,) = [w for w in load_works() if w.startswith("B-")]
+    w = load_works()[wid]
+    w.gt_dir.mkdir(parents=True, exist_ok=True)
+    (w.gt_dir / "p0001.txt").write_text("[1v]\nॐ नमः शिवाय ॥\n", encoding="utf-8")
+    capsys.readouterr()
+    main(["sync"])
+    out = capsys.readouterr().out
+    folder = root / "shared-with-me/Team/OCR Mirror/Added from files"
+    book = folder / "Leaves A41-11.amocr"
+    assert (book / "groundtruth/p0001.txt").read_text(encoding="utf-8").startswith("[1v]")
+    assert (folder / "Leaves A41-11.pdf").exists() and "its PDF backed up" in out
+    stamp = (folder / "Leaves A41-11.pdf").stat().st_mtime_ns
+    main(["sync"])                                           # nothing new: neither the pages nor the PDF go up again
+    out = capsys.readouterr().out
+    assert "nothing new to push" in out and "its PDF backed up" not in out
+    assert (folder / "Leaves A41-11.pdf").stat().st_mtime_ns == stamp

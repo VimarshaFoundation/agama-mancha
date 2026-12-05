@@ -92,7 +92,9 @@ The server works on its own copy of each book (`data\works\`); Proton stays the 
 
 - **Books:** pulls new readings and saved pages that others pushed, never overwriting the server's
   files (a different copy on Proton is reported); pushes the server's readings, saved text, history and
-  status when something changed since the last push.
+  status when something changed since the last push. A book added from a file rather than the library
+  (a manuscript from a microfilm, say) is backed up the same way, under `<material folder>/Added from
+  files/`, with its PDF uploaded there once, since the library on Proton has no copy of it.
 - **Study readings** (`<material folder>/library/words/`): merged verse by verse; a checked reading is
   never replaced by an unchecked one, and each must still spell its verse.
 - **Recordings** (`<material folder>/library/audio/`): one a person listened to is never replaced by an

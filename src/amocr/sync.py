@@ -90,11 +90,13 @@ def sync_book(work: Work, push_unchanged: bool = False) -> dict:
     from . import book
 
     out = {"book": work.id}
-    if not work.remote:
-        return out | {"skipped": "no Proton path (added from a local file)"}
     out["pulled"] = book.pull(work)
     fp = fingerprint(work)
     st = _state(work)
+    if not work.remote and st.get("source_sha256") != work.sha256:    # added from a file: its PDF, once
+        out["source"] = book.push_source(work)
+        st.update(source_sha256=work.sha256)
+        _state_path(work).write_text(json.dumps(st, indent=1), encoding="utf-8")
     if fp == st.get("pushed") and not push_unchanged:
         out["pushed"] = "unchanged"
     else:
@@ -127,7 +129,8 @@ def sync(ids: list[str] | None = None, push_unchanged: bool = False, log=print) 
     """Sync the named books, or every book with a Proton path. One book failing doesn't stop the
     others. Returns the number of books that failed."""
     works = load_works()
-    chosen = [works[i] for i in ids] if ids else [w for w in works.values() if w.remote]
+    # Books from the library on Proton, and books added from a file (their PDF is here); not other works.
+    chosen = [works[i] for i in ids] if ids else [w for w in works.values() if w.remote or w.source.exists()]
     failed = 0
     with _Lock(data_dir() / "sync.lock"):
         why = _unreachable()
@@ -295,7 +298,8 @@ def _line(r: dict) -> str:
         f"{p.get('results', 0)} readings, {p.get('groundtruth', 0)} saved pages pulled"
         + (f"; {p['kept_local']} files differ on Proton, the server's kept" if p.get("kept_local") else ""))
     pushed = "nothing new to push" if r["pushed"] == "unchanged" else f"pushed to {r['pushed']}"
-    return f"{r['book']}: {pulled}; {pushed}"
+    source = f"; its PDF backed up to {r['source']}" if r.get("source") else ""
+    return f"{r['book']}: {pulled}; {pushed}{source}"
 
 
 def _record(r: dict) -> None:

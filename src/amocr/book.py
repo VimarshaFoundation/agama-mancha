@@ -13,6 +13,7 @@ Shared-drive layout in the material folder, next to the originals' tree:
 from __future__ import annotations
 
 import json
+import os
 import posixpath
 import shutil
 import tempfile
@@ -167,10 +168,42 @@ def _proton() -> tuple[Proton, cfgmod.Config]:
         raise SystemExit(str(e)) from None
 
 
+LOCAL_FOLDER = "Added from files"
+
+
 def remote_results(work: Work) -> str:
+    """The book's folder in the material folder: beside its PDF's place in the library tree, or, for a
+    book added from a file (a manuscript from a microfilm, say), under "Added from files", so its
+    transcriptions are backed up like any other book's."""
     if not work.remote:
-        raise SystemExit(f"{work.id} has no Proton path; it was added from a local file. Use `amocr fetch` instead.")
+        cfg = cfgmod.load()
+        _need_material(cfg)
+        # Named like the book's export folder (export() → <stem>.amocr), which is what an upload creates.
+        return posixpath.join(results_root(cfg.proton_root, cfg.material), LOCAL_FOLDER, f"{work.stem}.amocr")
     return _mirror(work.remote, cfgmod.load())
+
+
+def push_source(work: Work) -> str | None:
+    """A book added from a file has no copy of its PDF on Proton: upload it once, beside the book's
+    folder, under its original name. Returns where, or None when there was nothing to do."""
+    if work.remote or not work.source.exists():
+        return None
+    pd, _ = _proton()
+    parent = posixpath.dirname(remote_results(work))
+    tmp = Path(tempfile.mkdtemp(dir=work.workdir))
+    try:
+        pdf = tmp / (Path(work.source_name).name if work.source_name else f"{work.id}.pdf")
+        try:
+            os.link(work.source, pdf)                    # no copy of a large PDF when a hard link will do
+        except OSError:
+            shutil.copy2(work.source, pdf)
+        pd.mkdir_p(parent)
+        pd.upload(pdf, parent)
+    except ProtonError as e:
+        raise SystemExit(str(e)) from None
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return posixpath.join(parent, pdf.name)
 
 
 def _need_material(cfg: cfgmod.Config) -> None:
