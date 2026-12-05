@@ -1906,6 +1906,6 @@ def test_dictionary_lookup_when_the_first_match_is_a_continuation(tmp_path, monk
     from librarian import dictionary as d
 
     monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
-    d.build("<L>1<pc>1,1<k1>artha<k2>artha<e>2A\n¦ purpose\n<LEND>\n<L>2<pc>1,1<k1>artha<k2>artha<e>1\n<s>artha</s> ¦ aim\n<LEND>\n")
+    d.build("<L>1<pc>1,1<k1>arTa<k2>arTa<e>2A\n¦ purpose\n<LEND>\n<L>2<pc>1,1<k1>arTa<k2>arTa<e>1\n<s>artha</s> ¦ aim\n<LEND>\n")
     (e,) = d.lookup("artha")
     assert "aim" in e["html"]
