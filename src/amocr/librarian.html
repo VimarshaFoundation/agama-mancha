@@ -257,10 +257,37 @@ function renderWorks() {
   $("w-imp").onclick = () => { WK.view = "import"; store.set("wview", "import"); renderWorks(); };
   WK.view === "import" ? renderImport() : renderLibraryWorks();
 }
+// The search index: when it was built, and (coordinators, admins) rebuilding it. Search keeps working on
+// the old index during a rebuild (~10 minutes); the new one is used once complete.
+let IDX_T = null;
+async function idxWire() {
+  clearTimeout(IDX_T);
+  const box = $("idx"); if (!box) return;
+  let s; try { s = await api("/api/librarian/index"); } catch { box.innerHTML = ""; return; }
+  try { ME = ME || await api("/api/me"); } catch { ME = {}; }
+  const can = !ME.hosted || ["coordinator", "admin"].includes(ME.role);
+  const c = s.current || {}, j = s.job || {};
+  const when = (x) => x ? new Date(x.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, "$1-$2-$3T$4:$5:$6Z")).toLocaleString() : "";
+  let msg = c.units ? `Search index: <b>${c.units.toLocaleString()}</b> passages of ${(c.works || []).length} works, built ${esc(when(c.date))} (${esc(c.model || "")})`
+    + ((c.added || []).length ? ` · since then added: ${c.added.map((a) => esc(a.work)).join(", ")}` : "") : "No search index yet.";
+  if (j.running) msg += ` · <b>rebuilding</b>${j.by ? " (asked by " + esc(j.by) + ")" : ""}: ${esc(j.progress || "")}`;
+  else if (j.error) msg += ` · <span class="err">the last rebuild failed: ${esc(j.error)}</span>`;
+  else if (j.result) msg += ` · rebuilt in ${Math.round(j.result.seconds / 60)} min`;
+  box.innerHTML = msg + (can && !j.running ? ` <button id="idxgo" title="Index every passage again for search (by meaning and by words): about 10 minutes; search keeps working meanwhile">Rebuild search index</button>` : "");
+  const go = $("idxgo");
+  if (go) go.onclick = async () => {
+    go.disabled = true;
+    try { await api("/api/librarian/index/rebuild", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); }
+    catch (e) { go.disabled = false; go.title = e.message; return; }
+    idxWire();
+  };
+  if (j.running) IDX_T = setTimeout(idxWire, 5000);
+}
 function renderLibraryWorks() {
   const kind = (w) => (w.kind === "etext" ? (w.origin === "upload" ? "e-text (uploaded)" : "e-text (GRETIL)") : w.kind === "ocr" ? "printed copy (OCR)" : w.kind || "");
-  $("wbody").innerHTML = `<input id="wq" type="search" placeholder="Filter by title, author or id" style="width:100%;max-width:420px;margin-bottom:10px" value="${esc(WK.q)}">
+  $("wbody").innerHTML = `<div class="aloud" id="idx"></div><input id="wq" type="search" placeholder="Filter by title, author or id" style="width:100%;max-width:420px;margin-bottom:10px" value="${esc(WK.q)}">
     <div id="wlist"></div>`;
+  idxWire();
   const draw = () => {
     const q = WK.q.toLowerCase();
     const ws = WORKS.filter((w) => !q || (w.title + " " + w.author + " " + w.id).toLowerCase().includes(q));

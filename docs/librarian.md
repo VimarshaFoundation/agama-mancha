@@ -134,7 +134,7 @@ unchecked copy; of two unchecked readings the newer wins.
 uv sync --extra librarian                  # LanceDB and the MCP library
 ollama pull bge-m3                         # the meaning-search model (local)
 uv run librarian ingest data/etexts/gretil/*.xml
-uv run librarian build                     # the index (about 10 minutes for 15,000 units)
+uv run librarian build                     # the index (about 10 minutes for 15,000 units); or in the app below
 uv run librarian search "spanda"           # or Devanagari, or English
 uv run librarian get ET-0003/1/1/mula      # a sūtra with the vārttika on it
 uv run --extra librarian amocr serve       # the app, with the Librarian page
@@ -149,6 +149,12 @@ indexed in a second into `data/library/dictionaries/mw.sqlite`):
 uv run librarian dictionary fetch
 uv run librarian dictionary show śakti     # or: dictionary root gam
 ```
+
+**Rebuilding the search index from the app:** Librarian → **Works** shows when the index was built, how
+many passages and works it holds, and any works added since. Coordinators and admins press **Rebuild search
+index**; the line shows the progress, and search keeps working on the old index until the new one is
+complete (about 10 minutes). An imported e-text is added to the index by itself; a rebuild is for after
+proofread text is assembled, or a change of model.
 
 `librarian gretil search|import` imports from the command line. In Claude Code in this folder, the
 `agama-librarian` MCP tool (`.mcp.json`) gives Claude `search`, `get_unit` and `list_works`; approve it
