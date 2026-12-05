@@ -288,7 +288,7 @@ async function idxWire() {
   if (j.running) IDX_T = setTimeout(idxWire, 5000);
 }
 function renderLibraryWorks() {
-  const kind = (w) => (w.kind === "etext" ? (w.origin === "upload" ? "e-text (uploaded)" : w.origin === "Muktabodha" ? `e-text (Muktabodha${w.catalog_number ? " " + w.catalog_number : ""})` : "e-text (GRETIL)") : w.kind === "ocr" ? "printed copy (OCR)" : w.kind || "");
+  const kind = (w) => (w.kind === "etext" ? (w.origin === "upload" ? "e-text (uploaded)" : w.origin === "Muktabodha" ? `e-text (Muktabodha${w.catalog_number ? " " + w.catalog_number : ""})` : "e-text (GRETIL)") : w.kind === "ocr" ? "printed copy (OCR)" : w.kind === "manuscript" ? "manuscript (transcribed)" : w.kind || "");
   $("wbody").innerHTML = `<div class="aloud" id="idx"></div><input id="wq" type="search" placeholder="Filter by title, author or id" style="width:100%;max-width:420px;margin-bottom:10px" value="${esc(WK.q)}">
     <div id="wlist"></div>`;
   idxWire();
@@ -434,10 +434,11 @@ async function renderReader(id, chapter) {
     <div class="aloud" id="aloud"></div>
     <div class="aloud" id="cont"></div>
     <div class="src">${w.kind === "etext" ? `${w.origin === "upload" ? "Uploaded e-text" : w.origin === "Muktabodha" ? "Muktabodha e-text" : "GRETIL e-text"}${w.added ? `, fetched ${esc(w.added.slice(0, 10))}` : ""} (a pinned copy, never edited${w.split === "plain" ? "; imported as plain passages, without separating root text and commentary" : ""}): ${esc(w.source || "")}${w.licence ? " · " + esc(w.licence) : ""}${c.source_url ? ` · <a href="${esc(c.source_url)}" target="_blank" rel="noopener">source file on ${w.origin === "Muktabodha" ? "Muktabodha" : "GRETIL"}</a>` : ""}`
+      : w.kind === "manuscript" ? `The team's transcription of a manuscript${w.source ? " (" + esc(w.source) + ")" : ""}, typed as written; <i>draft</i> passages are not yet checked. Each passage names its folios.`
       : `The team's printed copy (OCR; <i>draft</i> units are unproofread).${c.book ? ` Each passage links to its page; the scan opens with the lines outlined.` : ""}`}
       · chapter ${esc(c.chapter)} · ${c.units.length} passages</div>
     ${c.units.map((u) => `<div class="unit ${COMMENTARY(u.layer) ? "l-com" : u.layer.startsWith("footnote") ? "l-note" : ""}${u.id === c.target ? " target" : ""}" id="u-${esc(u.id)}">
-      <div class="ref"><span>${esc(u.verse)}</span><span class="lay">${esc(u.layer)}</span>${u.status === "draft" ? `<span class="lay">draft</span>` : ""}</div>
+      <div class="ref"><span>${esc(u.verse)}</span><span class="lay">${esc(u.layer)}</span>${u.folios && u.folios.length ? `<span class="lay">fol. ${esc(u.folios.join(", "))}</span>` : ""}${u.status === "draft" ? `<span class="lay">draft</span>` : ""}</div>
       <div><div class="deva" lang="${esc(u.lang || "sa")}">${esc(u.text)}</div>
         ${u.iast && u.lang === "san" ? `<div class="iast">${esc(u.iast)}</div>` : ""}
         <div class="acts muted"><code>${esc(u.id)}</code> ${scanLink(c.book, u)}${u.lang === "san" && u.layer === "mula" && u.iast ? `<button class="wbtn" data-words="${esc(u.id)}" title="The verse word by word: scansion, words, roots, forms, a literal reading">Words<span class="wst"></span></button><button class="lbtn" data-listen="${esc(u.id)}" hidden title="Hear the verse read aloud by an AI voice (Aryan, AI4Bharat Indic Parler-TTS): not a teacher's recitation">▶ Listen</button>` : ""}</div></div></div>`).join("")}</div>`;

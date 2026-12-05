@@ -2046,3 +2046,67 @@ def test_pages_without_any_reading_are_listed_to_transcribe(tmp_path, monkeypatc
     w = add(pdf, title="A manuscript")
     rows = server._pages(load_works()[w.id])
     assert [r["page"] for r in rows] == [1, 2, 3] and all(r["engines"] == [] and not r["groundtruth"] for r in rows)
+
+
+def _manuscript(tmp_path, monkeypatch, pages):
+    import json
+    import pymupdf
+
+    from amocr.book import add
+    from amocr.catalog import load_works
+    from amocr.cli import main
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path / "data"))
+    main(["init", "--operator", "Test"])
+    doc = pymupdf.open()
+    for _ in pages:
+        doc.new_page(width=400, height=150)
+    pdf = tmp_path / "Leaves.pdf"
+    doc.save(pdf)
+    w = add(pdf, title="A manuscript")
+    main(["manuscript", w.id, "--repository", "National Archives", "--shelfmark", "3-384", "--film", "NGMPP A 41/11",
+          "--material", "palm leaf", "--script", "Newari"])
+    w = load_works()[w.id]
+    w.gt_dir.mkdir(parents=True, exist_ok=True)
+    for i, (text, status) in enumerate(pages, 1):
+        (w.gt_dir / f"p{i:04d}.txt").write_text(text, encoding="utf-8")
+        (w.gt_dir / f"p{i:04d}.meta.json").write_text(json.dumps({"status": status, "saved_by": "Test"}), encoding="utf-8")
+    return w
+
+
+def test_manuscript_assembles_into_passages_with_folios(tmp_path, monkeypatch):
+    import json
+    from pathlib import Path
+
+    from amocr import assemble
+
+    w = _manuscript(tmp_path, monkeypatch, [
+        ("[1v]\nॐ नमः शिवाय ॥ अथ नित्याह्निकं वक्ष्ये\nशृणु देवि समाहिता ॥ १ ॥\n[2r]\nप्रातरुत्थाय ⟨वि⟩धिवत् [3] स्नानं ॥ २ ॥\n", "proofread"),
+        ("[2v]\nइति नित्याह्निकतिलके प्रथमः पटलः ॥\nततः परं प्रवक्ष्यामि ॥ १ ॥\n", "draft"),
+    ])
+    r = assemble.assemble(w)
+    units = [json.loads(ln) for ln in (Path(r["path"]) / "units.jsonl").read_text(encoding="utf-8").splitlines()]
+    by = {u["id"].split("/", 1)[1]: u for u in units}
+    assert by["1/1/mula"]["folios"] == ["1v"] and by["1/1/mula"]["text"].endswith("समाहिता ॥ १ ॥")
+    assert by["1/2/mula"]["folios"] == ["2r"] and "⟨वि⟩" in by["1/2/mula"]["text"]       # as typed
+    assert by["1/colophon/colophon"]["folios"] == ["2v"] and by["2/1/mula"]["status"] == "draft"
+    assert by["1/1/mula"]["status"] == "proofread" and r["folios"] == ["1v", "2r", "2v"]
+    assert "[1v]" not in "".join(u["text"] for u in units)                                # folio marks are structure
+
+
+def test_manuscript_exports_text_and_tei(tmp_path, monkeypatch):
+    import xml.etree.ElementTree as ET
+
+    from amocr import export
+
+    w = _manuscript(tmp_path, monkeypatch, [("[1v]\nॐ नमः [3] ⟨शि⟩वाय [margin: श्री] ॥ १ ॥\n[…] अ<ब>\n", "draft")])
+    t = export.text(w)
+    assert "shelfmark: 3-384" in t and "[1v]\nॐ नमः [3] ⟨शि⟩वाय" in t
+    x = export.tei(w)
+    root = ET.fromstring(x.encode("utf-8"))                                                # well-formed, with < escaped
+    ns = {"t": "http://www.tei-c.org/ns/1.0"}
+    assert root.find(".//t:msIdentifier/t:idno", ns).text == "3-384"
+    assert root.find(".//t:altIdentifier/t:idno", ns).text == "NGMPP A 41/11"
+    assert root.find(".//t:milestone", ns).get("n") == "1v"
+    assert root.find(".//t:gap[@quantity='3']", ns) is not None and root.find(".//t:unclear", ns).text == "शि"
+    assert root.find(".//t:add[@place='margin']", ns).text == "श्री" and "अ<ब>" in "".join(root.itertext())

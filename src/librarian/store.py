@@ -24,6 +24,10 @@ def _load() -> tuple[dict, dict, dict, dict]:
     for w in load_works(include_merged=True).values():          # OCR'd books cited by their SL- id
         if w.origin == "repo":
             works.setdefault(w.id, {"id": w.id, "title": w.title, "kind": "ocr", "source": w.extra.get("commentary", "")})
+        elif (w.extra or {}).get("kind") == "manuscript" and (w.workdir / "units").exists():   # assembled transcription
+            ms = w.extra.get("manuscript", {})
+            works.setdefault(w.id, {"id": w.id, "title": w.title, "kind": "manuscript",
+                                    "source": ", ".join(ms[k] for k in ("repository", "shelfmark", "film") if ms.get(k))})
     return by_id, order, explained, works
 
 

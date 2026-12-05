@@ -154,6 +154,10 @@ those for printed books (type what is written, never what it should be):
 - **Spelling as written:** a doubled consonant after r, ś for s, b for v and the like stay as the scribe
   wrote them; mention what may be a slip in the note, never "correct" it.
 
+These marks matter beyond the page: the coordinator assembles saved pages into passages that carry their
+folios, and exports a TEI edition in which `[…]`, `⟨ ⟩` and `[margin: …]` become gaps, unclear letters
+and additions (docs/coordinator-guide.md, "Manuscripts: passages and exports").
+
 ### The status ladder: two pairs of eyes
 
 Every page has one status, shown as a coloured chip above the text:
