@@ -215,7 +215,8 @@ i.wn { position: absolute; top: -6px; right: -6px; min-width: 15px; height: 15px
   <button id="prev" title="Previous page (←)">◀</button>
   <select id="page" aria-label="Page"></select>
   <button id="next" title="Next page (→)">▶</button>
-  <span class="muted">zoom</span><input id="zoom" type="range" min="40" max="250" value="100" aria-label="Image zoom">
+  <span class="muted">zoom</span><input id="zoom" type="range" min="40" max="500" value="100" aria-label="Image zoom">
+  <select id="imgfx" aria-label="Image" title="How the scan is shown (for faded or dark pages and leaves)"><option value="">Image: normal</option><option value="contrast(1.8)">More contrast</option><option value="brightness(1.35) contrast(1.4)">Brighter</option><option value="grayscale(1) contrast(2.2)">Strong contrast</option><option value="invert(1) contrast(1.3)">Invert</option></select>
   <span class="grow"></span>
   <button id="chatbtn" title="Ask Claude, or have the local AI make a change you describe">Chat</button>
   <button id="theme" title="Toggle theme">◐</button>
@@ -268,6 +269,9 @@ $("theme").onclick = () => { const cur = document.documentElement.dataset.theme 
 $("zoom").value = store.get("zoom") || 100;
 const applyZoom = () => { $("imgwrap").style.width = $("zoom").value + "%"; store.set("zoom", $("zoom").value); };
 $("zoom").oninput = applyZoom; applyZoom();
+$("imgfx").value = store.get("imgfx") || "";
+const applyFx = () => { $("img").style.filter = $("imgfx").value; store.set("imgfx", $("imgfx").value); };
+$("imgfx").onchange = applyFx; applyFx();
 
 async function init() {
   const works = await api("/api/works");
@@ -301,7 +305,7 @@ window.addEventListener("hashchange", async () => {
 async function loadWork(page) {
   S.work = $("work").value;
   S.pages = await api(`/api/${S.work}/pages`);
-  if (!S.pages.length) { $("textpane").innerHTML = `<p class="muted">No OCR results yet. Run <code>uv run amocr ocr ${esc(S.work)} --pages 51</code>.</p>`; return; }
+  if (!S.pages.length) { $("textpane").innerHTML = `<p class="muted">This book has no pages yet (its PDF has not been read: <code>uv run amocr inventory ${esc(S.work)}</code>).</p>`; return; }
   pageOptions();
   // The simple view starts where there's work: the next page nobody has finished proofreading.
   if (page == null && S.simple) {
@@ -491,6 +495,7 @@ const DRAFT_ORDER = ["claude-code-review-", "claude-code-screen-", "claude-code-
 // Readings in the Start from menu: in the same order as the default choice, with plain names.
 const readingRank = (l) => { const i = DRAFT_ORDER.findIndex((p) => l.startsWith(p)); return i < 0 ? 99 : i; };
 function readingName(l) {
+  if (l === "blank") return "an empty page (transcribe)";
   const m = l.match(/^claude-code-(review|screen|correct|direct)-/);
   if (m) return `Claude (${m[1]})`;
   if (l.startsWith("surya")) return "Surya";
@@ -540,7 +545,7 @@ function renderEdit() {
   const restored = draft && draft.text !== res[src].text;
   $("textpane").innerHTML = `
     <div class="meta"><span class="stchip st-${esc(L.status)}">${esc(STATUS_LABEL[L.status] || L.status)}</span><span>${res.groundtruth ? "Editing the saved text" : `No saved text yet; <label>start from <select id="startfrom" title="The reading to start correcting from (until the first save)">${Object.keys(res).filter((l) => l !== "groundtruth").sort((a, b) => readingRank(a) - readingRank(b) || a.localeCompare(b)).map((l) => `<option value="${esc(l)}"${l === src ? " selected" : ""}>${esc(readingName(l))}${l === best ? " (best)" : ""}</option>`).join("")}</select></label>`}</span>${L.proofread_by ? `<span class="muted">proofread by ${esc(L.proofread_by)}</span>` : ""}${L.validated_by ? `<span class="muted">validated by ${esc(L.validated_by)}</span>` : ""}<span id="others" class="others" role="status"></span></div>
-    <p class="muted" style="font-size:13px;margin-top:0">Type what is printed, one printed line per line, blank line between paragraphs. Keep headers, footnote markers and signature marks.</p>
+    <p class="muted" style="font-size:13px;margin-top:0">Type what is on the page, as it is printed or written: one line per line, blank line between paragraphs. Keep headers, footnote markers and signature marks.</p>
     ${restored ? `<div class="draftnote">Restored your unsaved edits from ${esc(new Date(draft.at).toLocaleString())}. <button id="discard">Discard them</button></div>` : ""}
     <div class="pal" id="pal">${PALETTE.map((c) => `<button class="deva" data-c="${c}" title="insert ${c}">${c}</button>`).join("")}</div>
     <div class="rom"><input id="rom" placeholder="romanised (IAST kṛṣṇa or Harvard-Kyoto kRSNa), Enter inserts" autocomplete="off" spellcheck="false"><span id="romout" class="deva"></span></div>
@@ -1220,16 +1225,36 @@ async function renderGrid() {
   }
 }
 
+// A page no engine could read (a manuscript, a damaged page): its scan, and a way to start typing it.
+// The same for every book; nothing here knows which book it is.
+function renderTranscribeStart() {
+  const L = S.data.ladder || {};
+  $("textpane").innerHTML = `<div class="meta"><span class="stchip st-${esc(L.status || "none")}">${esc(STATUS_LABEL[L.status] || "not proofread")}</span></div>
+    <div class="draftnote" style="margin-top:10px">No machine reading for this page. Transcribe it: type what is written, line by line, with the
+    image beside you (zoom and the image control above help with faded leaves). The page is then saved, checked and validated like any other.</div>
+    <p><button id="transcribe">Start transcribing</button></p>
+    <p class="muted" style="font-size:13px">Conventions for manuscripts (folio marks, damaged or unclear letters, the scribe's corrections): the proofreading guide, "Manuscripts".</p>`;
+  $("transcribe").onclick = () => {
+    S.data.results.blank = { text: "", lines: [] };
+    store.set(`start:${S.work}/${S.page}`, "blank");
+    renderEdit();
+  };
+}
 function render() {
   if (!S.data) return;
   S.edit = null;
+  if (!Object.keys(S.data.results).length) {
+    if (S.mode === "grid") return renderGrid();
+    if (store.get(`start:${S.work}/${S.page}`) !== "blank") return renderTranscribeStart();
+    S.data.results.blank = { text: "", lines: [] };        // started before: back to the editor (unsaved typing is restored)
+  }
   const diff = S.mode === "diff";
   $("vs").style.display = $("engB").style.display = diff ? "" : "none";
   $("engA").style.display = S.mode === "edit" || S.mode === "sugg" || S.mode === "grid" ? "none" : "";
   if (S.mode === "sugg") return renderSugg().catch((e) => { $("textpane").innerHTML = `<p>Could not load suggestions: ${esc(e.message)}</p>`; });
   if (S.mode === "grid") return renderGrid().catch((e) => { $("textpane").innerHTML = `<p>Could not load the pages: ${esc(e.message)}</p>`; });
   const nGt = S.pages.filter((p) => p.groundtruth).length;
-  $("status").textContent = `${S.pages.length} pages with output · ${nGt} with ground truth`;
+  $("status").textContent = `${S.pages.filter((p) => p.engines.length).length} pages with output · ${nGt} with ground truth`;
   if (S.mode === "view") renderView($("engA").value);
   else if (diff) renderDiff($("engA").value, $("engB").value);
   else renderEdit();
