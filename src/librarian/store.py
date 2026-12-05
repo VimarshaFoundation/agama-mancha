@@ -90,6 +90,11 @@ def source_link(w: dict) -> str | None:
     """Where an e-text came from, on the web."""
     if w.get("kind") == "etext" and w.get("file") and w.get("origin", "GRETIL") == "GRETIL":
         return "https://gretil.sub.uni-goettingen.de/gretil/corpustei/" + w["file"]
+    if w.get("kind") == "etext" and w.get("file") and w.get("origin") == "Muktabodha":
+        import urllib.parse
+
+        from .muktabodha import BASE
+        return BASE + urllib.parse.quote(w["file"])
     return None
 
 

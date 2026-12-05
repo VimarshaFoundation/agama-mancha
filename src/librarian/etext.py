@@ -161,8 +161,21 @@ def ingest(xml_path: Path, title: str | None = None, author: str | None = None, 
     title = (known[0] if known else None) or title or head["gretil_title"] or stem
     author = (known[1] if known else None) or author or ""
     layer = known[2] if known else "mula"
-    wid = et_id(stem)
     rows = parse(xml, layer)
+    meta = {"title": title, "author": author, "file": xml_path.name, "origin": origin} | head
+    if licence:
+        meta["licence"] = licence
+    if source:
+        meta["source"] = source
+    return write_work(stem, rows, meta, xml_path.read_bytes(), origin)
+
+
+def write_work(stem: str, rows: list[dict], meta: dict, raw: bytes, origin: str) -> dict:
+    """Rows [{chapter, verse, layer, iast, explains?, page?}] → a library work (units.jsonl, work.json).
+    The same stem gives the same ET id, so importing a text again replaces it in place."""
+    import hashlib
+
+    wid = et_id(stem)
     d = texts_dir() / wid
     d.mkdir(parents=True, exist_ok=True)
     seen: dict[str, int] = {}
@@ -175,21 +188,17 @@ def ingest(xml_path: Path, title: str | None = None, author: str | None = None, 
              "text": deva(r["iast"].replace(" / ", " । ")), "iast": r["iast"], "status": "edition", "source": origin}
         if r.get("explains"):
             u["explains"] = [f"{wid}/{r['chapter']}/{r['explains']}/mula"]
+        if r.get("page"):
+            u["page"] = r["page"]
         units.append(u)
-    (d / "units.jsonl").write_text("".join(json.dumps(u, ensure_ascii=False) + "\n" for u in units), encoding="utf-8")
     if not units:
-        raise ValueError(f"{xml_path.name}: no verses or passages found; is it a TEI e-text?")
-    import hashlib
-
+        raise ValueError(f"{meta.get('file') or stem}: no verses or passages found")
+    (d / "units.jsonl").write_text("".join(json.dumps(u, ensure_ascii=False) + "\n" for u in units), encoding="utf-8")
     # A pinned snapshot of an external text: never edited; the checksum and date say exactly which
     # version the citations point at (an update is a new import, not a change to this one).
-    meta = {"id": wid, "title": title, "author": author, "lang": "san", "kind": "etext", "file": xml_path.name,
-            "origin": origin, "sha256": hashlib.sha256(xml_path.read_bytes()).hexdigest(), "units": len(units), "layers": sorted({u["layer"] for u in units}),
-            "added": datetime.now(timezone.utc).isoformat(timespec="seconds")} | head
-    if licence:
-        meta["licence"] = licence
-    if source:
-        meta["source"] = source
+    meta = {"id": wid, "lang": "san", "kind": "etext", "origin": origin, "sha256": hashlib.sha256(raw).hexdigest(),
+            "units": len(units), "layers": sorted({u["layer"] for u in units}),
+            "added": datetime.now(timezone.utc).isoformat(timespec="seconds")} | {k: v for k, v in meta.items() if v is not None}
     (d / "work.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     return meta
 

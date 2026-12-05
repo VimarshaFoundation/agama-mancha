@@ -791,6 +791,8 @@ class Handler(BaseHTTPRequestHandler):
                 b = json.loads(self.rfile.read(n) or b"{}")
                 if b.get("gretil"):
                     return self._json(importer.from_gretil(str(b["gretil"]), str(b.get("title") or "") or None))
+                if b.get("muktabodha"):
+                    return self._json(importer.from_muktabodha(str(b["muktabodha"]), bool(b.get("plain"))))
                 up = b.get("upload") or {}
                 if up.get("text"):
                     return self._json(importer.from_upload(str(up.get("name") or "upload.xml"), str(up["text"]),
@@ -991,6 +993,16 @@ def _librarian_get(parts: list[str], q: dict) -> object:
         return out
     if parts == ["unit"]:
         return store.get(one("id"), context=2) or {"error": "no such unit"}
+    if parts == ["muktabodha"]:                        # the Muktabodha digital library's e-texts, searchable
+        from librarian import etext, muktabodha
+
+        have = {w.get("file"): w["id"] for w in etext.works() if w.get("origin") == "Muktabodha"}
+        items = muktabodha.search(one("q"), limit=60)
+        return {"total": len(muktabodha.catalogue()), "items": [x | {"imported": have.get(x["file"])} for x in items]}
+    if parts == ["muktabodha", "preview"]:             # what an import would give: the split, counts, samples
+        from librarian import muktabodha
+
+        return muktabodha.preview(one("file"), plain=one("plain") in ("1", "true", "yes"))
     if parts == ["gretil"]:
         from librarian import etext, gretil
 

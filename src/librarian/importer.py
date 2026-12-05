@@ -76,5 +76,24 @@ def from_upload(name: str, text: str, title: str = "", author: str = "", licence
     return _run(go, f"Importing {name}")
 
 
+def from_muktabodha(file: str, plain: bool = False) -> dict:
+    """Download a Muktabodha e-text, split it (root text and commentary, or plain passages), add it."""
+    from . import index, muktabodha, store
+
+    def go(log):
+        log(f"downloading {file} from the Muktabodha digital library…")
+        path = muktabodha.download(file)
+        log("reading its structure…" + (" (as plain passages)" if plain else ""))
+        m = muktabodha.ingest(path, plain=plain)
+        log(f"{m['id']} {m['title']}: {m['units']} passages ({', '.join(m['layers'])})")
+        store.reload()
+        log("embedding and indexing (a few seconds per hundred passages)…")
+        index.add_work(m["id"], log=log)
+        store.reload()
+        log("done: it's in the library and searchable")
+        return m
+    return _run(go, f"Importing {file}")
+
+
 def status() -> dict:
     return {k: JOB.get(k) for k in ("state", "log", "result", "error")}

@@ -1950,3 +1950,80 @@ def test_rebuild_search_index_in_the_background(monkeypatch):
             break
         threading.Event().wait(0.05)
     assert "Ollama" in index.status()["job"]["error"]
+
+
+MB_HEAD = """####################################################
+MUKTABODHA INDOLOGICAL RESEARCH INSTITUTE
+Use of this material (e-texts) is covered by Creative Commons license BY-NC 4.0
+Catalog number: M09999
+Uniform title: parīkṣātantra
+Author : kaścit
+{comm}Publication country : India
+####################################################
+"""
+
+
+def test_muktabodha_chapter_verse_numbering_with_commentary():
+    """Netratantra-like: root verses numbered 1-1 (tab-indented), the commentator's prose and his own
+    numbered stanza after them; the opening stanza of the commentator is not root text."""
+    from librarian import muktabodha as m
+
+    text = MB_HEAD.format(comm="Commentator : ṭīkākāraḥ\n") + (
+        "prathamo'dhikāraḥ\nmaṅgalaṃ padyam idam asti |\nṭīkākārasya stutiḥ iyam || 1 ||\n"
+        "\tāha devo vākyam idaṃ prathamam |\n\tdvitīyaṃ pādam atra paṭhyate || 1-1 ||\n"
+        "vyākhyā prathamasya ślokasya iha bhavati | yathā\n\t\"uddhṛtaṃ vacanam idam |\" (2-3)\n"
+        "\tatha dvitīyaḥ śloko'yam |\n\tsamāptaḥ ca iha dṛśyate || 1-2 ||\n"
+        "dvitīyo'dhikāraḥ\n\tanyaḥ adhikāraḥ ārabhyate |\n\tśloko'yam aparaḥ || 2-1 ||\n"
+        "###########   END OF FILE  #######\n")
+    head, rows = m.parse(text)
+    roots = [r for r in rows if r["layer"] == "mula"]
+    assert [(r["chapter"], r["verse"]) for r in roots] == [("1", "1"), ("1", "2"), ("2", "1")]
+    assert roots[0]["iast"] == "āha devo vākyam idaṃ prathamam / dvitīyaṃ pādam atra paṭhyate"
+    comm = [r for r in rows if r["layer"] == "comm"]
+    assert comm and comm[0]["explains"] == "1" and "vyākhyā prathamasya" in comm[0]["iast"]
+    assert not any("maṅgalaṃ" in r["iast"] for r in roots)                     # front matter, not root
+    assert m.reliability(rows)["warning"] is None
+
+
+def test_muktabodha_sections_headings_and_pages():
+    """Haṭhayogapradīpikā-like: "|| mūla ||" / "|| ṭīkā ||" sections, half-verses ending in ||, headings
+    joined by sandhi (prathamopadeśaḥ), page markers kept beside the text."""
+    from librarian import muktabodha as m
+
+    text = MB_HEAD.format(comm="Commentator : brahmānandaḥ\n") + (
+        "sampādakasya nivedanam\nprathamopadeśaḥ |\n|| mūla ||\nprathamaḥ pādo'tra ||\ndvitīyo'tra pādaḥ || 1 ||\n"
+        "|| ṭīkā ||\np. 2) vyākhyānam asya ślokasya bhavati ||\n|| mūla ||\naparaḥ śloka ihāsti |\nsamāptiḥ || 2 ||\n"
+        "dvitīyopadeśaḥ\n|| mūla ||\nnavaḥ ślokaḥ |\nantaḥ || 1 ||\n")
+    head, rows = m.parse(text)
+    roots = [r for r in rows if r["layer"] == "mula"]
+    assert [(r["chapter"], r["verse"]) for r in roots] == [("1", "1"), ("1", "2"), ("2", "1")]
+    assert roots[0]["iast"].startswith("prathamaḥ pādo'tra")                       # the first half kept
+    tika = next(r for r in rows if r["layer"] == "tika")
+    assert tika["explains"] == "1" and tika["page"] == "2" and "p. 2)" not in tika["iast"]
+    assert m.HEADING.match("prathamo niḥṣyandaḥ |") and m.HEADING.match("dvitīyaḥ paṭalaḥ") and not m.HEADING.match("haṭhavidyopadeśo mahat")
+
+
+def test_muktabodha_plain_import_meta_and_credit(tmp_path, monkeypatch):
+    """A text without a commentary keeps whole stanzas; plain mode puts everything in one 'text' layer;
+    the record carries MIRI's credit (and the IFP's for I-numbers), the licence and the download date."""
+    import json
+
+    import pytest
+
+    from librarian import muktabodha as m
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    text = MB_HEAD.format(comm="") + "eka pādaḥ\ndvitīyaḥ pādaḥ || 1 ||\n\ntṛtīyaḥ |\ncaturthaḥ || 2 ||\nkiṃcid gadyam\n"
+    head, rows = m.parse(text)
+    assert [r["iast"] for r in rows if r["layer"] == "mula"][:2] == ["eka pādaḥ / dvitīyaḥ pādaḥ", "tṛtīyaḥ / caturthaḥ"]
+    f = tmp_path / "parIkSAtantra-M09999-IAST.txt"
+    f.write_text(text, encoding="utf-8")
+    w = m.ingest(f, plain=True)
+    units = [json.loads(x) for x in (tmp_path / "library/texts" / w["id"] / "units.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert {u["layer"] for u in units} == {"text"} and w["split"] == "plain" and w["origin"] == "Muktabodha"
+    assert w["catalog_number"] == "M09999" and "BY-NC 4.0" in w["licence"] and "downloaded 20" in w["licence"]
+    assert "Muktabodha Indological Research Institute" in w["licence"] and "Pondichéry" not in w["licence"]
+    assert "Pondichéry" in m.meta_for({"catalog_number": "I00012"}, "x-I00012-IAST.txt", "2026-12-05")["licence"]
+    assert m.ingest(f)["id"] == w["id"]                                              # importing again replaces it
+    with pytest.raises(ValueError):
+        m.download("../../etc/passwd")
