@@ -32,6 +32,26 @@ The e-texts so far, from GRETIL (licensed CC BY-NC-SA: non-commercial; internal 
 E-texts and everything derived from them live in `data/` (and the team's shared drive), never in the
 repository. Citations name the e-text's edition, which is not the team's printed copy.
 
+### E-texts from the Muktabodha digital library
+
+The Muktabodha Indological Research Institute (MIRI) publishes ~500 e-texts (Netratantra, Kubjikātantra,
+Svacchandapaddhati, the Vijñānabhairava with the Kaumudī, the Haṭhayogapradīpikā with the Jyotsnā, the
+Śivasaṃhitā …), many with their commentaries. **Licence:** Creative Commons BY-NC 4.0, non-commercial,
+credit to MIRI (and to the Institut Français de Pondichéry for catalogue numbers I000##), and the version
+used stated; the non-commercial condition covers AI use too ([their terms](https://muktabodha-digital-library.org/about)).
+Each imported work records all of this, with the download date.
+
+**Librarian → Works → Import e-texts → From the Muktabodha digital library:** search the catalogue,
+**Preview** a text (how it splits: chapters, root verses and commentary passages, samples, and a check of
+how far the root verses follow on from each other), then import it **with root text and commentary** or
+**as plain passages**. The files are plain text whose structure differs from text to text, so the split
+follows the text's own marks: `|| mūla ||` / `|| ṭīkā ||` sections, labelled paragraphs (`vṛti:`),
+chapter-verse numbers (`|| 1-12 ||`), or the root text's running numbering, with chapter headings
+(*prathamo'dhikāraḥ*, *dvitīyopadeśaḥ* …); page and folio marks are kept beside the passages. When the
+check warns that the split looks unreliable (the Spandakārikā with three commentaries, the Vijñānabhairava
+with the Kaumudī), import as plain passages: every stanza and paragraph in order, searchable and citable.
+From a terminal: `uv run librarian muktabodha search netra`, `… preview M00038`, `… import M00038 [--plain]`.
+
 ## In the app
 
 The **Librarian** page (in the title band, next to Library and Proofreading) has three tabs.

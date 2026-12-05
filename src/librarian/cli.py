@@ -33,6 +33,10 @@ def main(argv=None) -> None:
     p = sub.add_parser("gretil", help="GRETIL's catalogue: search it, or import a text into the library")
     p.add_argument("action", choices=["search", "import"])
     p.add_argument("what", help="search: words of the title; import: the TEI path (gretil/corpustei/sa_….xml)")
+    p = sub.add_parser("muktabodha", help="the Muktabodha digital library: search it, preview a text's split, import it")
+    p.add_argument("action", choices=["search", "preview", "import"])
+    p.add_argument("what", help="search: words of the title or a catalogue number; preview/import: a catalogue number (M00038) or file name")
+    p.add_argument("--plain", action="store_true", help="no root/commentary split: every stanza and paragraph in order")
     p = sub.add_parser("study", help="the reader's study chat, from Claude's side: wait, reply, show")
     p.add_argument("action", choices=["wait", "reply", "show"])
     p.add_argument("msg", nargs="?", help="reply: the message id that `study wait` printed")
@@ -134,6 +138,36 @@ def main(argv=None) -> None:
             print("\n".join(importer.JOB["log"]))
             if importer.JOB["error"]:
                 raise SystemExit(importer.JOB["error"])
+    elif a.cmd == "muktabodha":
+        import time
+
+        from . import importer, muktabodha
+
+        if a.action == "search":
+            for x in muktabodha.search(a.what):
+                print(f"{x['code']:8} {x['title']}")
+            return
+        hits = [x for x in muktabodha.catalogue() if a.what in (x["code"], x["file"])]
+        if len(hits) != 1:
+            raise SystemExit(f"{len(hits)} Muktabodha e-texts match {a.what!r}: give a catalogue number from `librarian muktabodha search`")
+        file = hits[0]["file"]
+        if a.action == "preview":
+            p = muktabodha.preview(file, plain=a.plain)
+            print(f"{p['header'].get('main_title') or p['header'].get('uniform_title')} ({p['header'].get('catalog_number')}): "
+                  f"{p['passages']} passages {p['layers']}, {len(p['chapters'])} chapters")
+            if p["check"].get("warning"):
+                print(f"WARNING: {p['check']['warning']}; consider --plain")
+            elif p["check"].get("in_sequence") is not None:
+                print(f"{round(100 * p['check']['in_sequence'])}% of the root verses follow on from the one before")
+            for r in p["samples"]:
+                print(f"  [{r['layer']} {r['chapter']}.{r['verse']}] {r['iast'][:120]}")
+            return
+        importer.from_muktabodha(file, plain=a.plain)
+        while importer.JOB["state"] == "running":
+            time.sleep(1)
+        print("\n".join(importer.JOB["log"]))
+        if importer.JOB["error"]:
+            raise SystemExit(importer.JOB["error"])
     elif a.cmd == "study":
         from amocr import config as cfgmod
 

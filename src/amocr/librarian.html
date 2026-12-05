@@ -251,7 +251,7 @@ function qrow(q, E) {
 }
 
 // Works: browse what's in the library, and import more (GRETIL's catalogue, or an uploaded TEI file).
-const WK = { view: store.get("wview") || "library", q: "", gq: store.get("gq") || "", poll: null };
+const WK = { view: store.get("wview") || "library", q: "", gq: store.get("gq") || "", mq: store.get("mq") || "", poll: null };
 function renderWorks() {
   $("hint").textContent = "Browse the works in the library, or import more e-texts.";
   $("main").innerHTML = `<div class="tabs" style="margin-bottom:12px">
@@ -288,7 +288,7 @@ async function idxWire() {
   if (j.running) IDX_T = setTimeout(idxWire, 5000);
 }
 function renderLibraryWorks() {
-  const kind = (w) => (w.kind === "etext" ? (w.origin === "upload" ? "e-text (uploaded)" : "e-text (GRETIL)") : w.kind === "ocr" ? "printed copy (OCR)" : w.kind || "");
+  const kind = (w) => (w.kind === "etext" ? (w.origin === "upload" ? "e-text (uploaded)" : w.origin === "Muktabodha" ? `e-text (Muktabodha${w.catalog_number ? " " + w.catalog_number : ""})` : "e-text (GRETIL)") : w.kind === "ocr" ? "printed copy (OCR)" : w.kind || "");
   $("wbody").innerHTML = `<div class="aloud" id="idx"></div><input id="wq" type="search" placeholder="Filter by title, author or id" style="width:100%;max-width:420px;margin-bottom:10px" value="${esc(WK.q)}">
     <div id="wlist"></div>`;
   idxWire();
@@ -308,11 +308,15 @@ function renderLibraryWorks() {
 }
 function renderImport() {
   $("wbody").innerHTML = `
-    <div class="note">Imported e-texts become works with <code>ET-</code> ids: searchable, readable in context and open to study with Claude. Each keeps its source and licence; GRETIL's are mostly CC BY-NC-SA (fine for Vimarsha's internal use). Nothing leaves this machine except the download from GRETIL.</div>
+    <div class="note">Imported e-texts become works with <code>ET-</code> ids: searchable, readable in context and open to study with Claude. Each keeps its source and licence: GRETIL's are mostly CC BY-NC-SA, Muktabodha's CC BY-NC 4.0 with credit to the Muktabodha Indological Research Institute (both fine for Vimarsha's non-commercial, internal use). Nothing leaves this machine except the downloads.</div>
     <div id="job"></div>
     <h3 style="font-family:Raleway,sans-serif;font-size:15px;margin:14px 0 6px">From GRETIL's catalogue</h3>
     <form id="gf" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><input id="gq" type="search" placeholder="Search titles, e.g. netra, spanda, kubjika, abhinavagupta" style="flex:1 1 320px" value="${esc(WK.gq)}"><button>Search</button></form>
     <div id="glist" class="muted">Loading the catalogue…</div>
+    <h3 style="font-family:Raleway,sans-serif;font-size:15px;margin:18px 0 6px">From the Muktabodha digital library</h3>
+    <form id="mf" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><input id="mq" type="search" placeholder="Search titles or catalogue numbers, e.g. netra, haṭha, kubjikā, M00038" style="flex:1 1 320px" value="${esc(WK.mq || "")}"><button>Search</button></form>
+    <div id="mprev"></div>
+    <div id="mlist" class="muted">Search to list the library's ~500 e-texts.</div>
     <h3 style="font-family:Raleway,sans-serif;font-size:15px;margin:18px 0 6px">From a file</h3>
     <form id="uf" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;max-width:900px">
       <label>TEI XML file <input id="ufile" type="file" accept=".xml,application/xml,text/xml" required style="width:100%"></label>
@@ -334,6 +338,41 @@ function renderImport() {
     } catch (e) { $("glist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   };
   $("gf").onsubmit = (e) => { e.preventDefault(); search(); };
+  const msearch = async () => {
+    WK.mq = $("mq").value.trim(); store.set("mq", WK.mq);
+    $("mlist").innerHTML = `<span class="muted">Searching…</span>`;
+    try {
+      const g = await api(`/api/librarian/muktabodha?q=${encodeURIComponent(WK.mq)}`);
+      $("mlist").innerHTML = `<div class="muted" style="font-size:12px;margin-bottom:6px">${g.items.length}${g.items.length >= 60 ? "+" : ""} of ${g.total} Muktabodha e-texts${WK.mq ? " match" : " (search to narrow)"}</div>
+        <table><tbody>${g.items.map((x) => `<tr><td>${esc(x.title)}<div class="muted" style="font-size:11px">${esc(x.code)}</div></td>
+          <td style="white-space:nowrap;text-align:right">${x.imported ? `<span class="chip edition">imported · ${esc(x.imported)}</span> ` : ""}<button data-mprev="${esc(x.file)}">Preview${x.imported ? " again" : ""}</button></td></tr>`).join("")}</tbody></table>`;
+      $("mlist").querySelectorAll("[data-mprev]").forEach((b) => (b.onclick = () => mpreview(b.dataset.mprev, false)));
+    } catch (e) { $("mlist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  // The preview: how the text would be split, before anything goes into the library. No rule fits every
+  // text, so a person looks at the chapters, the counts and the samples, then imports, or imports plain.
+  const mpreview = async (file, plain) => {
+    $("mprev").innerHTML = `<div class="note">Downloading and reading ${esc(file)}…</div>`;
+    let p; try { p = await api(`/api/librarian/muktabodha/preview?file=${encodeURIComponent(file)}&plain=${plain ? 1 : 0}`); }
+    catch (e) { $("mprev").innerHTML = `<div class="note err">${esc(e.message)}</div>`; return; }
+    const h = p.header || {}, ck = p.check || {};
+    const chs = Object.entries(p.chapters);
+    $("mprev").innerHTML = `<div class="note" style="max-width:1000px">
+      <b>${esc(h.main_title || h.uniform_title || file)}</b> <span class="muted">${esc(h.catalog_number || "")}</span>
+      <div class="muted">${[h.author && "by " + h.author, h.commentator && "commentary: " + h.commentator, h.editor && "ed. " + h.editor, h.manuscript && "manuscript " + h.manuscript, h.publisher].filter(Boolean).map(esc).join(" · ")}</div>
+      <div style="margin:6px 0">${p.passages} passages · ${Object.entries(p.layers).map(([k, n]) => `${n} ${k === "mula" ? "root text" : k === "text" ? "plain" : esc(k)}`).join(" · ")} · ${chs.length} chapter${chs.length === 1 ? "" : "s"}${plain ? " · <b>as plain passages</b>" : ""}</div>
+      ${ck.warning ? `<div class="err" style="margin:6px 0">⚠ ${esc(ck.warning)}. Check the samples; importing as plain passages keeps everything, in order, without the split.</div>` : !plain ? `<div style="margin:6px 0;color:#2f8a43">✓ ${Math.round(100 * ck.in_sequence)}% of the root verses follow on from the one before</div>` : ""}
+      <details><summary>Chapters (${chs.length})</summary><table><tr><th>chapter</th><th>root verses</th><th>numbered</th><th>commentary passages</th></tr>${chs.map(([c, v]) => `<tr><td>${esc(c)}</td><td>${v.mula}</td><td>${esc(v.first || "")}–${esc(v.last || "")}</td><td>${v.commentary}</td></tr>`).join("")}</table></details>
+      <details open><summary>Samples</summary>${p.samples.map((r) => `<div style="margin:6px 0"><span class="chip">${esc(r.layer === "mula" ? "root" : r.layer)} · ${esc(r.chapter)}.${esc(r.verse)}${r.explains ? " on " + esc(r.explains) : ""}</span> <span lang="sa-Latn">${esc(r.iast.slice(0, 260))}${r.iast.length > 260 ? "…" : ""}</span></div>`).join("")}</details>
+      <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button data-mgo="0">Import ${plain ? "" : "with root text and commentary"}</button>
+        ${plain ? `<button data-mpv="0">Preview the split again</button>` : `<button data-mpv="1">Preview as plain passages</button><button data-mgo="1">Import as plain passages</button>`}
+        <span class="muted">Credit: Muktabodha Indological Research Institute · CC BY-NC 4.0 · the download date is recorded</span></div></div>`;
+    $("mprev").querySelectorAll("[data-mgo]").forEach((b) => (b.onclick = () => { $("mprev").innerHTML = ""; startImport({ muktabodha: file, plain: b.dataset.mgo === "1" || plain }); }));
+    $("mprev").querySelectorAll("[data-mpv]").forEach((b) => (b.onclick = () => mpreview(file, b.dataset.mpv === "1")));
+  };
+  $("mf").onsubmit = (e) => { e.preventDefault(); msearch(); };
+  if (WK.mq) msearch();
   $("uf").onsubmit = async (e) => {
     e.preventDefault();
     const f = $("ufile").files[0]; if (!f) return;
@@ -368,7 +407,7 @@ async function pollJob() {
 
 // Read in context: the whole chapter around a citation, commentary where the edition puts it,
 // and the way to the source (the scan of the printed page, or the e-text on the web).
-const COMMENTARY = (layer) => layer !== "mula" && !layer.startsWith("footnote");
+const COMMENTARY = (layer) => layer !== "mula" && layer !== "text" && !layer.startsWith("footnote");   // "text": a plain import
 function scanLink(book, u) {
   if (!book || !u.lines || !u.lines.length) return "";
   const pages = [...new Set(u.lines.map((l) => l.page))];
@@ -394,7 +433,7 @@ async function renderReader(id, chapter) {
       <button id="studybtn" title="Ask Claude about what you're reading; answers cite the library">Study with Claude</button></div>
     <div class="aloud" id="aloud"></div>
     <div class="aloud" id="cont"></div>
-    <div class="src">${w.kind === "etext" ? `${w.origin === "upload" ? "Uploaded e-text" : "GRETIL e-text"}${w.added ? `, fetched ${esc(w.added.slice(0, 10))}` : ""} (a pinned copy, never edited): ${esc(w.source || "")}${w.licence ? " · " + esc(w.licence) : ""}${c.source_url ? ` · <a href="${esc(c.source_url)}" target="_blank" rel="noopener">source file on GRETIL</a>` : ""}`
+    <div class="src">${w.kind === "etext" ? `${w.origin === "upload" ? "Uploaded e-text" : w.origin === "Muktabodha" ? "Muktabodha e-text" : "GRETIL e-text"}${w.added ? `, fetched ${esc(w.added.slice(0, 10))}` : ""} (a pinned copy, never edited${w.split === "plain" ? "; imported as plain passages, without separating root text and commentary" : ""}): ${esc(w.source || "")}${w.licence ? " · " + esc(w.licence) : ""}${c.source_url ? ` · <a href="${esc(c.source_url)}" target="_blank" rel="noopener">source file on ${w.origin === "Muktabodha" ? "Muktabodha" : "GRETIL"}</a>` : ""}`
       : `The team's printed copy (OCR; <i>draft</i> units are unproofread).${c.book ? ` Each passage links to its page; the scan opens with the lines outlined.` : ""}`}
       · chapter ${esc(c.chapter)} · ${c.units.length} passages</div>
     ${c.units.map((u) => `<div class="unit ${COMMENTARY(u.layer) ? "l-com" : u.layer.startsWith("footnote") ? "l-note" : ""}${u.id === c.target ? " target" : ""}" id="u-${esc(u.id)}">
