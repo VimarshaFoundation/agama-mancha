@@ -1224,6 +1224,22 @@ def test_fix_with_local_ai(tmp_path, monkeypatch):
     assert chat.pending(w, fixes=True) == []
     chat.apply(w, a["id"], 0)
     assert chat.line_context(w, 1, 1)["text"] == "षण्मासमभ्यसेद्योगी२"
+
+    import pytest
+
+    # "delete this line": the edit says delete, the proposal shows it, Apply removes the line itself
+    q2 = chat.post(w, "user", "delete this line", page=1, n=2, kind="fix")
+    monkeypatch.setattr(fixer, "edit", lambda task, model, ollama=None: {"edits": [{"line": 2, "to": "", "delete": True}], "note": ""})
+    a2 = fixer.submit(works, {"work": w.id, "id": q2["id"], **fixer.edit({}, "m")})
+    assert [(x["n"], x["from"], x.get("delete")) for x in a2["actions"]] == [(2, "द्वितीया", True)]
+    chat.apply(w, a2["id"], 0)
+    from amocr import patterns as pat
+
+    assert pat.draft(w, 1)["text"].strip() == "षण्मासमभ्यसेद्योगी२"
+    with pytest.raises(ValueError, match="whole new line"):
+        chat.check_action(w, {"type": "line", "page": 1, "n": 1, "to": ""})            # empty without delete: refused
+
+
 def test_version_is_public_and_names_the_commit():
     """Redeploy checks which code the server runs: /api/version is open even on a hosted server."""
     from amocr import server

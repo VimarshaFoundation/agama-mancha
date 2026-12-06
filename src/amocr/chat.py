@@ -190,13 +190,14 @@ def _unquote(t: str) -> str:
 
 def check_action(work: Work, a: dict) -> dict:
     if a.get("type") == "line":
-        page, n, to = int(a["page"]), int(a["n"]), _unquote(str(a["to"]).strip())
-        if not to:
+        page, n, to = int(a["page"]), int(a["n"]), _unquote(str(a.get("to", "")).strip())
+        delete = a.get("delete") is True                 # remove the line itself (a duplicate, a stray mark)
+        if not to and not delete:
             raise ValueError("a line fix needs the whole new line")
         ctx = line_context(work, page, n)
         if ctx["verified"]:
             raise ValueError(f"p{page} is verified; ask the person to change it in Proofread")
-        return {"type": "line", "page": page, "n": n, "from": ctx["text"], "to": to}
+        return {"type": "line", "page": page, "n": n, "from": ctx["text"], "to": "" if delete else to, **({"delete": True} if delete else {})}
     if a.get("type") == "rule":
         if not any(r["id"] == a.get("id") for r in pat.load(work)["rules"]):
             raise ValueError(f"no rule {a.get('id')!r}; add it with `amocr rule add` first")
@@ -227,9 +228,12 @@ def apply(work: Work, msg_id: str, index: int, who: str | None = None) -> dict:
     i = pat.line_index(d["text"], a["n"])
     if i is None or lines[i] != a["from"]:
         raise ValueError(f"p{a['page']} line {a['n']} has changed since Claude suggested this")
-    lines[i] = a["to"]
+    if a.get("delete"):
+        del lines[i]
+    else:
+        lines[i] = a["to"]
     pat.write_draft(work, a["page"], d, lines, "chat_fixes_applied")
     note = {"id": f"{int(time.time() * 1000):x}{secrets.token_hex(2)}", "at": _now(), "role": "system",
-            "text": f"applied to p{a['page']} line {a['n']}", "applies": msg_id, "action": index}
+            "text": f"{'deleted' if a.get('delete') else 'applied to'} p{a['page']} line {a['n']}", "applies": msg_id, "action": index}
     _append(work, note)
     return {"page": a["page"], "n": a["n"]}

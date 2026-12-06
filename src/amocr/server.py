@@ -700,7 +700,8 @@ class Handler(BaseHTTPRequestHandler):
             q = next((m for m in chat.load(work) if m["id"] == str(body.get("msg")) and m["role"] == "user"), None)
             if not q or (Handler.hosted and q.get("by") != members.who()):
                 raise ValueError("no such question of yours")
-            actions = [chat.check_action(work, {"type": "line", "page": f.get("page"), "n": f.get("n"), "to": f.get("to")})
+            actions = [chat.check_action(work, {"type": "line", "page": f.get("page"), "n": f.get("n"), "to": f.get("to") or "",
+                                                **({"delete": True} if f.get("delete") is True else {})})
                        for f in body.get("fixes") or []]
             actions += [chat.check_action(work, {"type": "rule", "id": r}) for r in body.get("rules") or []]
             return self._json(chat.post(work, "claude", str(body.get("text", "")), reply_to=q["id"], actions=actions or None))

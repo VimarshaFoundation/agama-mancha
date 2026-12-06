@@ -1193,6 +1193,8 @@ async function chatLoad() {
     const acts = (m.actions || []).map((a, i) => {
       if (a.type === "line") {
         const done = applied.has(`${m.id}:${i}`);
+        if (a.delete) return `<div class="act"><span class="where">p${a.page} · line ${a.n} · delete the line</span><div class="deva"><del>${deva(a.from)}</del></div>
+          <button data-apply="${esc(m.id)}:${i}" ${done ? "disabled" : ""}>${done ? "Deleted" : "Delete from the draft"}</button></div>`;
         return `<div class="act"><span class="where">p${a.page} · line ${a.n}</span><div class="deva"><del>${deva(a.from)}</del><br><ins>${deva(a.to)}</ins></div>
           <button data-apply="${esc(m.id)}:${i}" ${done ? "disabled" : ""}>${done ? "Applied" : "Apply to the draft"}</button></div>`;
       }
@@ -1231,6 +1233,9 @@ async function chatApply(items) {
   try {
     if (S.mode === "edit" && S.edit && pages.has(S.page) && S.edit.dirty()) await S.edit.saveQuiet();
   } catch (e) { $("chatnote").textContent = "Couldn't save your edits first, so nothing was applied: " + e.message; return; }
+  // Bottom of the page first: deleting a line renumbers the lines below it, never those above.
+  const act = ([id, i]) => (msgs.find((m) => m.id === id) || { actions: [] }).actions[i] || {};
+  items = [...items].sort((x, y) => (act(x).page - act(y).page) || (act(y).n - act(x).n));
   for (const [msg, index] of items) {
     try {
       const r = await api(`/api/${S.work}/chat/apply`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ msg, index }) });

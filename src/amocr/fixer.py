@@ -35,11 +35,13 @@ RULES = """You edit lines of a Sanskrit/Hindi book transcription exactly as a pr
 - Never correct anything the instruction doesn't mention, even if it looks wrong to you: the text is
   transcribed as printed, misprints included.
 - Return only the lines you changed, each as the whole new line, with its line number.
+- To remove a line entirely (the instruction says to delete it), return its line number with
+  "delete": true and "to": "".
 - If the instruction is unclear or doesn't fit the lines, change nothing and say why in `note`."""
 
 SCHEMA = {"type": "object", "required": ["edits", "note"], "properties": {
     "edits": {"type": "array", "items": {"type": "object", "required": ["line", "to"], "properties": {
-        "line": {"type": "integer"}, "to": {"type": "string"}}}},
+        "line": {"type": "integer"}, "to": {"type": "string"}, "delete": {"type": "boolean"}}}},
     "note": {"type": "string"}}}
 
 
@@ -96,11 +98,12 @@ def submit(works: dict, b: dict) -> dict:
             skipped += 1
             continue
         try:
-            a = chat.check_action(work, {"type": "line", "page": q["page"], "n": n, "to": str(e.get("to", ""))})
+            a = chat.check_action(work, {"type": "line", "page": q["page"], "n": n, "to": str(e.get("to", "")),
+                                         **({"delete": True} if e.get("delete") is True else {})})
         except ValueError as err:                 # a checked page, an empty line: say so instead of failing
             _CLAIMS.pop(q["id"], None)
             return chat.post(work, "ai", f"Nothing was changed: {err}.", reply_to=q["id"], model=str(b.get("model") or "")[:80])
-        if a["to"] != a["from"]:
+        if a.get("delete") or a["to"] != a["from"]:
             actions.append(a)
     note = str(b.get("note") or "").strip()
     text = note or ("Here is the change, for you to check and apply." if actions else "No change was needed.")
