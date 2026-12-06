@@ -42,6 +42,9 @@ suggested fixes, is shown on that page in Proofread.
   A page still waiting for OCR has a hollow dot in its corner, a filled one while
   a machine is reading it, and a red one if it was set aside; the Library page
   shows how far the book's OCR has got and roughly how long is left.
+  On a manuscript, coordinators also see **Manuscript models** above the pages:
+  train the book's line model from the confirmed lines, and read the pages
+  nobody has saved (docs/coordinator-guide.md, "Manuscripts: a model for the scribe's hand").
 
 - **View** shows one reading of the page. Choose which one in the menu:
   - `claude-code-…`: Claude's reading, with verses, commentary and footnotes

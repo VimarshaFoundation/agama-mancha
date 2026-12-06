@@ -109,6 +109,10 @@ sup.fn { color: var(--accent); font-weight: 700; font-size: .72em; line-height: 
 .ladder input:disabled + b { opacity: .45; }
 .ladder label b { padding: 0 6px; border-radius: 4px; background: var(--st-bg); color: var(--st-fg); font-weight: 600; }
 .stchip { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--st-bg); color: var(--st-fg); }
+.htrpanel { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 8px 0 12px; font-size: 13px; }
+.htrpanel .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 4px 0; }
+.htrpanel pre { margin: 6px 0 0; max-height: 9em; overflow: auto; font-size: 11px; white-space: pre-wrap; background: var(--bg2, transparent); border-top: 1px solid var(--line); padding-top: 4px; }
+.htrpanel .bad { color: #b91c1c; }
 .gridhead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; margin-bottom: 8px; }
 .gbar { width: 160px; height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .gbar > div { height: 100%; background: #3f9a52; }
@@ -1410,6 +1414,7 @@ async function renderGrid() {
       for (const p of Object.keys(g.ocr || {})) for (const [, st] of oq(p)) c[st]++;
       return c.queued + c.leased + c.failed ? `<div class="muted" style="font-size:13px;margin:4px 0">OCR queue: ${c.leased} page(s) being read, ${c.queued} waiting${c.failed ? `, ${c.failed} set aside` : ""} (a dot on the page: hollow waiting, filled being read, red set aside). Progress and time left: on the Library page.</div>` : "";
     })()}
+    ${g.manuscript && (!(S.me && S.me.hosted) || ["coordinator", "admin"].includes((S.me || {}).role)) ? `<div id="htrpanel" class="htrpanel muted">Manuscript models…</div>` : ""}
     <div class="legend">${order.map((s) => `<span class="stchip st-${s}">${STATUS_LABEL[s]} ${g.counts[s] || 0}</span>`).join("")}
       <span class="muted" id="g-wstate">counting warnings…</span></div>`;
   for (const grp of g.groups) {
@@ -1418,6 +1423,7 @@ async function renderGrid() {
     h += `<div class="ggroup"><div class="gname">${esc(grp.name)} <span class="muted">pp. ${grp.from}–${grp.to} · ${done}/${rows.length} done</span></div><div class="cells">${rows.map(cell).join("")}</div></div>`;
   }
   pane.innerHTML = h;
+  if ($("htrpanel")) htrPanel();
   pane.querySelectorAll(".cell").forEach((b) => (b.onclick = async () => { await loadPage(+b.dataset.p); setMode("edit"); }));
   // Skip pages someone else has open, so two people don't proofread the same page.
   const free = (r) => !(g.busy || {})[r.page];
@@ -1435,6 +1441,46 @@ async function renderGrid() {
     const tot = Object.values(GRID.warn).reduce((a, v) => a + v.structure + v.reference, 0);
     const el = $("g-wstate"); if (el) el.innerHTML = `<i class="wn">n</i> warnings on the page (${tot} in the book): open it in Proofread to see them`;
   }
+}
+
+// Pages → Manuscript models (coordinators; the same for every manuscript book): train the book's line
+// model from the confirmed lines, read the pages nobody has saved; one job at a time on the server.
+let HTR_TIMER = null;
+async function htrPanel() {
+  clearTimeout(HTR_TIMER);
+  const el = $("htrpanel"); if (!el) return;
+  const work = S.work;
+  let st;
+  try { st = await api(`/api/${work}/htr`); } catch (e) { el.textContent = "Manuscript models: " + e.message; return; }
+  if (S.work !== work || !$("htrpanel")) return;
+  const j = st.job, running = j && j.status === "running";
+  const ACT = { segtrain: "training the line model", read: "reading pages" };
+  const mins = (a, b) => Math.max(0, Math.round(((b ? new Date(b) : new Date()) - new Date(a)) / 60000));
+  const lm = st.line_model, m = st.model;
+  const jobLine = !j ? "" : running
+    ? `<b>Running:</b> ${ACT[j.action]}${j.this_book ? "" : ` on ${esc(j.book)}`}, started by ${esc(j.by || "?")}, ${mins(j.started)} min so far`
+    : `<span class="${j.status === "done" ? "" : "bad"}">Last job: ${ACT[j.action]}${j.this_book ? "" : ` on ${esc(j.book)}`} ${j.status === "done" ? "finished" : j.status === "failed" ? "failed" : "was interrupted (the server stopped it)"}</span>, started by ${esc(j.by || "?")}, took ${mins(j.started, j.ended)} min`;
+  el.classList.remove("muted");
+  el.innerHTML = `<b>Manuscript models</b>
+    <div class="row">Lines confirmed on <b>${st.confirmed}</b> page(s)${st.proposed ? `; ${st.proposed} page(s) have lines proposed by Claude, waiting to be checked in Lines` : ""}.</div>
+    <div class="row">Line model: ${lm ? `<b>${esc(lm.version)}</b>, trained on ${lm.pages} page(s)${lm.val_lines ? `; found ${lm.found} of ${lm.val_lines} lines on pages it never saw (${Math.round(100 * lm.recall)}%)` : ""}` : "not trained yet (lines come from the ink profile)"}
+      <button id="htr-seg" ${running || st.confirmed < st.min_confirmed ? "disabled" : ""} title="${st.confirmed < st.min_confirmed ? `Confirm lines on at least ${st.min_confirmed} pages first (10 to 20 is better)` : "Train the book's own line model on the confirmed pages (a few minutes); from then on it finds the lines on pages nobody has confirmed"}">Train line model</button></div>
+    <div class="row">Read the pages nobody has saved with
+      <select id="htr-model">${m ? `<option value="latest">the book's model ${esc(m.version)}${m.cer != null ? ` (${(100 * m.cer).toFixed(1)}% errors)` : ""}</option>` : ""}${st.base ? `<option value="base">the base model for Nepalese hands</option>` : ""}</select>
+      <label title="Also read again the pages this model has already read (after a new line model, say)"><input type="checkbox" id="htr-force"> again where already read</label>
+      <button id="htr-read" ${running || (!m && !st.base) ? "disabled" : ""} title="Saved pages are never touched; the reading appears as a machine reading in Proofread">Read pages</button></div>
+    ${jobLine ? `<div class="row">${jobLine}</div>` : ""}
+    ${j && j.tail && j.tail.length && (running || j.this_book) ? `<pre>${esc(j.tail.join("\n"))}</pre>` : ""}`;
+  const go = async (body, what) => {
+    if (!confirm(`${what} on the server now? It runs in the background (one job at a time); this panel shows how it goes.`)) return;
+    try { await api(`/api/${work}/htr`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+    catch (e) { alert(e.message); }
+    htrPanel();
+  };
+  $("htr-seg").onclick = () => go({ action: "segtrain" }, `Train the line model on ${st.confirmed} confirmed page(s)`);
+  $("htr-read").onclick = () => go({ action: "read", model: $("htr-model").value, force: $("htr-force").checked },
+    "Read the pages nobody has saved");
+  if (running) HTR_TIMER = setTimeout(() => { if (S.mode === "grid" && S.work === work) htrPanel(); }, 10000);
 }
 
 // A page no engine could read (a manuscript, a damaged page): its scan, and a way to start typing it.
