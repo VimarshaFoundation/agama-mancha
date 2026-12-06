@@ -2,7 +2,9 @@
 
 Each version: {"v", "at", "by", "status", "note", "how", "text"}, where "how" says what saved it
 (save = Proofread, suggestions = accepted rule fixes, chat = a fix applied from the chat, before
-history = the text a page already had when history began). Nothing is ever removed; the file travels
+history = the text a page already had when history began), and "detail" when known: the rule
+({"rule", "note"}) or who proposed a chat fix ({"proposed_by", "message"}). The correction log
+(amocr.corrections) is worked out from these. Nothing is ever removed; the file travels
 with the book on push, like the rest of groundtruth/.
 """
 
@@ -33,7 +35,7 @@ def _append(work: Work, page: int, rec: dict) -> None:
         fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
 
-def record(work: Work, page: int, text: str, meta: dict, how: str) -> int:
+def record(work: Work, page: int, text: str, meta: dict, how: str, detail: dict | None = None) -> int:
     """Call before writing a new version of the page. Keeps the page's current text first, if it has
     text that history never saw, then the new version. Returns the new version's number."""
     versions = load(work, page)
@@ -47,7 +49,8 @@ def record(work: Work, page: int, text: str, meta: dict, how: str) -> int:
         versions = [old]
     n = (versions[-1]["v"] + 1) if versions else 1
     _append(work, page, {"v": n, "at": meta.get("saved"), "by": meta.get("reviewer"), "status": ladder.of(meta),
-                         "note": meta.get("note") or "", "how": how, "text": text.rstrip("\n") + "\n"})
+                         "note": meta.get("note") or "", "how": how, **({"detail": detail} if detail else {}),
+                         "text": text.rstrip("\n") + "\n"})
     return n
 
 

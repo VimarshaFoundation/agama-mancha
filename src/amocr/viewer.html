@@ -109,6 +109,9 @@ sup.fn { color: var(--accent); font-weight: 700; font-size: .72em; line-height: 
 .ladder input:disabled + b { opacity: .45; }
 .ladder label b { padding: 0 6px; border-radius: 4px; background: var(--st-bg); color: var(--st-fg); font-weight: 600; }
 .stchip { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--st-bg); color: var(--st-fg); }
+table.corr { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.corr td { border-top: 1px solid var(--line); padding: 5px 8px 5px 0; vertical-align: top; }
+table.corr del { background: var(--del); color: var(--del-text); } table.corr ins { background: var(--ins); color: var(--ins-text); text-decoration: none; }
 .htrpanel { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 8px 0 12px; font-size: 13px; }
 .htrpanel .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 4px 0; }
 .htrpanel pre { margin: 6px 0 0; max-height: 9em; overflow: auto; font-size: 11px; white-space: pre-wrap; background: var(--bg2, transparent); border-top: 1px solid var(--line); padding-top: 4px; }
@@ -242,6 +245,7 @@ i.wn { position: absolute; top: -6px; right: -6px; min-width: 15px; height: 15px
 <header>
   <button id="m-edit" class="on">Proofread</button>
   <button id="m-grid" title="Every page of the book, coloured by status">Pages</button>
+  <button id="m-corr" title="Every change made to the book's text, line by line: who made it, when and how">Corrections</button>
   <button id="m-view" title="One reading of the page: Claude's, Surya's, Tesseract's or the saved text">View</button>
   <button id="m-diff" title="Two readings side by side, with the differences marked">Compare</button>
   <select id="engA" aria-label="Output"></select>
@@ -378,11 +382,12 @@ function pageOptions() {
     : `p${p.page} · ${p.engines.length} output${p.engines.length === 1 ? "" : "s"}${p.groundtruth ? " · GT" : ""}`}</option>`).join("");
   if (S.page) $("page").value = S.page;
 }
-function setMode(m) { S.mode = m; for (const k of ["view", "diff", "edit", "grid"]) $("m-" + k).classList.toggle("on", k === m); render(); }
+function setMode(m) { S.mode = m; for (const k of ["view", "diff", "edit", "grid", "corr"]) $("m-" + k).classList.toggle("on", k === m); render(); }
 $("m-view").onclick = () => setMode("view");
 $("m-diff").onclick = () => setMode("diff");
 $("m-edit").onclick = () => setMode("edit");
 $("m-grid").onclick = () => setMode("grid");
+$("m-corr").onclick = () => { CORR.offset = 0; setMode("corr"); };
 $("engA").onchange = () => { store.set("engA", $("engA").value); render(); };
 $("engB").onchange = render;
 $("work").onchange = () => loadWork(null);
@@ -1443,6 +1448,55 @@ async function renderGrid() {
   }
 }
 
+// Corrections: every change to the book's text, worked out from each page's history (amocr.corrections):
+// the line before and after, who changed it, when, and how (typed in Proofread, a rule's fix, a fix
+// proposed in the chat), newest first. The same for every book; members see it and can download it.
+const CORR = { how: "", by: "", kind: "", here: false, offset: 0 };
+const CORR_HOW = { save: "typed in Proofread", suggestions: "rule fix accepted", chat: "chat fix applied", "before history": "from before history began", status: "status changed" };
+async function renderCorrections() {
+  const pane = $("textpane"), work = S.work;
+  const q = new URLSearchParams({ offset: CORR.offset, limit: 200 });
+  for (const k of ["how", "by", "kind"]) if (CORR[k]) q.set(k, CORR[k]);
+  if (CORR.here) q.set("page", S.page);
+  const d = await api(`/api/${work}/corrections?${q}`);
+  if (S.work !== work || S.mode !== "corr") return;
+  const c = d.counts, opt = (obj, cur, label) => Object.entries(obj).sort((a, b) => b[1] - a[1])
+    .map(([k, n]) => `<option value="${esc(k)}"${k === cur ? " selected" : ""}>${esc(label ? label(k) : k)} (${n})</option>`).join("");
+  const KIND = { changed: "changed", spacing: "spacing only", added: "line added", removed: "line removed", status: "status" };
+  const seg = (e) => e.segments ? e.segments.map(([t, x]) => t === "=" ? esc(x) : t === "-" ? `<del>${esc(x)}</del>` : `<ins>${esc(x)}</ins>`).join("")
+    : e.kind === "added" ? `<ins>${esc(e.after)}</ins>` : e.kind === "removed" ? `<del>${esc(e.before)}</del>`
+    : `<span class="muted">${esc(e.before || "none")} → <b>${esc(e.after)}</b></span>`;
+  const how = (e) => esc(CORR_HOW[e.how] || e.how || "") + (e.rule ? ` · rule <code>${esc(e.rule)}</code>` : "") + (e.proposed_by ? ` · proposed by ${esc(e.proposed_by)}` : "");
+  const dl = (ext) => `/api/${work}/corrections.${ext}${CORR.here ? `?page=${S.page}` : ""}`;
+  let h = `<div class="gridhead"><span><b>${c.total}</b> change(s) on ${c.pages} page(s)${c.total ? ": " + Object.entries(c.how).map(([k, n]) => `${n} ${esc(CORR_HOW[k] || k)}`).join(", ") : ""}</span>
+      <span class="grow"></span><span>Download: <a href="${dl("csv")}">CSV</a> · <a href="${dl("json")}">JSON</a></span></div>
+    <div class="gridhead">
+      <select id="c-how"><option value="">every kind of change</option>${opt(c.how, CORR.how, (k) => CORR_HOW[k] || k)}</select>
+      <select id="c-by"><option value="">everyone</option>${opt(c.by, CORR.by)}</select>
+      <select id="c-kind"><option value="">all lines</option>${opt(c.kind, CORR.kind, (k) => KIND[k] || k)}</select>
+      <label><input type="checkbox" id="c-here"${CORR.here ? " checked" : ""}> this page only (p${S.page})</label>
+      <span class="muted">${d.matching} matching</span></div>
+    <p class="muted" style="font-size:12px;margin:4px 0 8px">Worked out from every saved version of every page: the first version is compared with the machine reading it started from. Click a line to open it on the scan.</p>
+    <table class="corr"><tbody>`;
+  for (const e of d.entries) {
+    const where = e.n ? `p${e.page} · line ${e.n}` : `p${e.page}`;
+    h += `<tr><td class="muted" style="white-space:nowrap">${e.at ? esc(new Date(e.at).toLocaleString()) : "?"}</td>
+      <td style="white-space:nowrap"><a href="#" data-p="${e.page}" title="Against ${esc(e.against || "")}">${where}</a></td>
+      <td class="deva diff" style="font-size:16px">${seg(e)}</td>
+      <td style="font-size:12px">${esc(e.by || "?")}<br><span class="muted">${how(e)}${e.kind !== "changed" ? ` · ${esc(KIND[e.kind] || e.kind)}` : ""}${e.status && e.kind !== "status" ? ` · page ${esc(e.status)}` : ""}</span></td></tr>`;
+  }
+  h += `</tbody></table>`;
+  if (!d.entries.length) h += `<p class="muted">No changes${CORR.how || CORR.by || CORR.kind || CORR.here ? " match these filters" : " yet: once a page is saved, every change to it appears here"}.</p>`;
+  if (CORR.offset + d.entries.length < d.matching) h += `<p><button id="c-more">Older changes ▼</button></p>`;
+  if (CORR.offset) h = `<p><button id="c-newer">▲ Newer changes</button></p>` + h;
+  pane.innerHTML = h;
+  for (const k of ["how", "by", "kind"]) $("c-" + k).onchange = (ev) => { CORR[k] = ev.target.value; CORR.offset = 0; renderCorrections(); };
+  $("c-here").onchange = (ev) => { CORR.here = ev.target.checked; CORR.offset = 0; renderCorrections(); };
+  if ($("c-more")) $("c-more").onclick = () => { CORR.offset += 200; renderCorrections(); };
+  if ($("c-newer")) $("c-newer").onclick = () => { CORR.offset = Math.max(0, CORR.offset - 200); renderCorrections(); };
+  pane.querySelectorAll("a[data-p]").forEach((a) => (a.onclick = async (ev) => { ev.preventDefault(); await loadPage(+a.dataset.p); setMode("edit"); }));
+}
+
 // Pages → Manuscript models (coordinators; the same for every manuscript book): train the book's line
 // model from the confirmed lines, read the pages nobody has saved; one job at a time on the server.
 let HTR_TIMER = null;
@@ -1503,14 +1557,16 @@ function render() {
   S.edit = null;
   if (!Object.keys(S.data.results).length) {
     if (S.mode === "grid") return renderGrid();
+    if (S.mode === "corr") return renderCorrections();
     if (store.get(`start:${S.work}/${S.page}`) !== "blank") return renderTranscribeStart();
     S.data.results.blank = { text: "", lines: [] };        // started before: back to the editor (unsaved typing is restored)
   }
   const diff = S.mode === "diff";
   $("vs").style.display = $("engB").style.display = diff ? "" : "none";
-  $("engA").style.display = S.mode === "edit" || S.mode === "sugg" || S.mode === "grid" ? "none" : "";
+  $("engA").style.display = S.mode === "edit" || S.mode === "sugg" || S.mode === "grid" || S.mode === "corr" ? "none" : "";
   if (S.mode === "sugg") return renderSugg().catch((e) => { $("textpane").innerHTML = `<p>Could not load suggestions: ${esc(e.message)}</p>`; });
   if (S.mode === "grid") return renderGrid().catch((e) => { $("textpane").innerHTML = `<p>Could not load the pages: ${esc(e.message)}</p>`; });
+  if (S.mode === "corr") return renderCorrections().catch((e) => { $("textpane").innerHTML = `<p>Could not load the corrections: ${esc(e.message)}</p>`; });
   const nGt = S.pages.filter((p) => p.groundtruth).length;
   $("status").textContent = `${S.pages.filter((p) => p.engines.length).length} pages with output · ${nGt} with ground truth`;
   if (S.mode === "view") renderView($("engA").value);

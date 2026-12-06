@@ -305,8 +305,9 @@ def counts(work: Work) -> dict[str, int]:
     return dict(c)
 
 
-def write_draft(work: Work, page: int, d: dict, lines: list[str], counter: str) -> None:
-    """Save a page's draft text (never verified) and count what changed it."""
+def write_draft(work: Work, page: int, d: dict, lines: list[str], counter: str, detail: dict | None = None) -> None:
+    """Save a page's draft text (never verified) and count what changed it (detail: the rule, or who
+    proposed a chat fix, kept in the page's history for the correction log)."""
     from . import history
 
     t, m = gt_paths(work, page)
@@ -315,7 +316,7 @@ def write_draft(work: Work, page: int, d: dict, lines: list[str], counter: str) 
                         "saved": _now(), "saved_by": members.who(), "base": d["meta"].get("base") or (d["source"] if d["source"] != "groundtruth" else None),
                         counter: d["meta"].get(counter, 0) + 1}
     text = "\n".join(lines).rstrip("\n") + "\n"
-    history.record(work, page, text, meta, "chat" if counter.startswith("chat") else "suggestions")
+    history.record(work, page, text, meta, "chat" if counter.startswith("chat") else "suggestions", detail)
     t.write_text(text, encoding="utf-8")
     m.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
 
@@ -344,7 +345,9 @@ def decide(work: Work, occ: dict, accept: bool) -> dict:
         if line != occ["line"] or line[start:start + len(occ["from"])] != occ["from"]:
             raise ValueError(f"p{page} line {line_no + 1} changed since this suggestion was made; reload")
         lines[line_no] = line[:start] + occ["to"] + line[start + len(occ["from"]):]
-        write_draft(work, page, d, lines, "suggestions_applied")
+        rule = next((r for r in data.get("rules", []) if r.get("id") == occ.get("rule")), None)
+        write_draft(work, page, d, lines, "suggestions_applied",
+                    {"rule": str(occ.get("rule") or ""), "note": (rule or {}).get("note") or occ.get("note") or ""} if occ.get("rule") else None)
     data["decisions"][occ["id"]] = {"accept": accept, "from": occ["from"], "to": occ["to"], "at": _now()}
     save(work, data)
     return {"page": page, "accepted": accept}
