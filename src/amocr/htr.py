@@ -47,7 +47,7 @@ PRACALIT = {"url": "https://zenodo.org/api/records/6967421/files/export_job_3435
             "credit": "O'Neill, A. (2022). OCR model for Pracalit for Sanskrit and Newar MSS 16th to 19th C., "
                       "Ground Truth. Zenodo. CC BY 4.0."}
 GAP = re.compile(r"\[\s*(?:…|\.\.\.|\d+)\s*\]")
-NUMERAL_ONLY = re.compile(r"^[\s०-९0-9.।॥]+$")
+NUMERAL_ONLY = re.compile(r"^\s*[०-९0-9][०-९0-9.\s]*$")       # a folio number in the margin, not "॥"
 
 
 def htr_dir() -> Path:

@@ -476,8 +476,16 @@ function tessLines() {
 // "Unsure" (yellow) still comes from Tesseract's confidence, matched to each line by overlap.
 function positionLines() {
   const T = tessLines();
-  const surya = Object.entries(S.data.results).filter(([l, r]) => l.startsWith("surya") && r.lines && r.lines.length && r.lines.every((x) => x.bbox)).map(([, r]) => r.lines).pop();
-  if (!surya) return T;
+  const boxed = (r) => r.lines && r.lines.length && r.lines.every((x) => x.bbox);
+  const surya = Object.entries(S.data.results).filter(([l, r]) => l.startsWith("surya") && boxed(r)).map(([, r]) => r.lines).pop();
+  if (!surya) {
+    if (T.length) return T;
+    // Neither Surya nor Tesseract (a manuscript): any other reading with a box for every line, in the
+    // order Start from prefers (a manuscript's own model before its base model).
+    const other = Object.entries(S.data.results).filter(([l, r]) => l !== "groundtruth" && boxed(r))
+      .sort(([a], [b]) => readingRank(a) - readingRank(b) || b.localeCompare(a)).map(([, r]) => r.lines)[0];
+    return (other || []).map((ln) => ({ text: ln.text, bbox: ln.bbox, conf: ln.conf != null ? ln.conf : 100 }));
+  }
   const overlap = (a, b) => {
     const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
     return w > 0 && h > 0 ? (w * h) / ((a[2] - a[0]) * (a[3] - a[1])) : 0;
@@ -580,10 +588,14 @@ function renderEdit() {
   const chosen = () => (document.querySelector("#ladder input:checked") || {}).value || "draft";
   $("note").value = restored ? draft.note || "" : rv.note || "";
 
-  const rows = () => { let k = -1; return ta.value.split("\n").map((t) => ({ t, k: t.trim() ? ++k : null })); };
+  // k: the line's number in the text (as the server counts, for suspects and fixes); p: its place among
+  // the lines written on the image, for the box: a folio mark ([1v]), a [margin: …] addition or a folio
+  // number on its own isn't a line of the main text (the proofreading guide, "Manuscripts").
+  const notOnImage = (t) => /^\s*(\[\s*\d+\s*[rvRV]?\s*\]|\[margin:.*\]|[०-९0-9][०-९0-9.\s]*)\s*$/.test(t);
+  const rows = () => { let k = -1, p = -1; return ta.value.split("\n").map((t) => ({ t, k: t.trim() ? ++k : null, p: t.trim() && !notOnImage(t) ? ++p : null })); };
   const curRow = () => ta.value.slice(0, ta.selectionStart).split("\n").length - 1;
   const curN = () => { const rs = rows(), c = curRow(); return rs[c] && rs[c].k != null ? rs[c].k + 1 : null; };
-  const tl = (r) => (r && r.k != null ? TL[r.k] : null);
+  const tl = (r) => (r && r.p != null ? TL[r.p] : null);
   const isLow = (r) => { const x = tl(r); return !!x && x.conf < LOW; };
   const sync = () => { hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; gut.scrollTop = ta.scrollTop; };
   // What the assembler will make of this page: a tag per line, the page's place in the book, warnings.
