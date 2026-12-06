@@ -85,7 +85,8 @@ def search(q: str, limit: int = 60) -> list[dict]:
 
 def download(file: str) -> Path:
     """The file, saved under data/etexts/muktabodha/ (only names from the catalogue's pattern)."""
-    if not re.fullmatch(r"[^/\\]{1,200}-[A-Za-z]\d{3,6}-IAST\.txt", file):
+    # M00002a: one volume of a work; saundaryalaharI--IAST.txt: a text the catalogue gives no number
+    if not re.fullmatch(r"[^/\\]{1,200}-(?:[A-Za-z]\d{3,6}[a-z]?)?-IAST\.txt", file):
         raise ValueError(f"not a Muktabodha e-text file name: {file!r}")
     out = _dir() / file
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -276,7 +277,65 @@ def parse(text: str, plain: bool = False) -> tuple[dict, list[dict]]:
             flush_prose(commentary_layer())
     buf += [x for x, _ in stanza]                                         # lines after the last verse
     flush_prose(commentary_layer())
+    if plain and coverage(lines, rows) < MIN_COVERAGE:
+        rows = _stanzas(lines)                     # verses not numbered: every stanza and paragraph, in order
     return head, rows
+
+
+MIN_COVERAGE = 0.5
+FOLIO = re.compile(r"^\s*\(?(\d+[abrv]?)\)\s*$")          # a manuscript's folio on a line of its own: "1b)"
+STANZA_END = re.compile(r"(\|\||॥)\s*$")
+
+
+def _letters(t: str) -> int:
+    return sum(1 for c in t if c.isalpha())
+
+
+def coverage(lines: list[str] | str, rows: list[dict]) -> float:
+    """How much of the text's body (its letters) the rows hold: a split that keeps little of a text
+    (its verses aren't numbered, so most of it looked like front matter) is not to be trusted."""
+    body = _body(lines) if isinstance(lines, str) else "\n".join(lines)
+    total = _letters(body)
+    return min(1.0, sum(_letters(r["iast"]) for r in rows) / total) if total else 0.0
+
+
+def _stanzas(lines: list[str]) -> list[dict]:
+    """A text whose verses aren't numbered (they end in a bare ||): each stanza (up to its ||) and each
+    paragraph (up to a blank line, or 400 words) is a passage, numbered q1, q2 … within its chapter;
+    chapter headings start a new chapter, folio and page marks go with the passages after them."""
+    rows: list[dict] = []
+    chapter, n, page, buf = "1", 0, None, []
+
+    def flush():
+        nonlocal buf, n
+        words = " / ".join(x for x in (b.strip(" |॥।") for b in buf) if x).split()   # as numbered verses: | between halves
+        buf = []
+        for k in range(0, len(words), PROSE_WORDS):
+            n += 1
+            r = {"chapter": chapter, "verse": f"q{n}", "layer": "mula", "iast": " ".join(words[k:k + PROSE_WORDS])}
+            if page:
+                r["page"] = page
+            rows.append(r)
+
+    for raw in lines + [""]:
+        pm = PAGE.match(raw) or FOLIO.match(raw)
+        if pm:
+            flush()
+            page = pm.group(1)
+            raw = raw[pm.end():]
+        line = raw.strip()
+        if not line:
+            flush()
+            continue
+        hm = HEADING.match(line)
+        if hm:
+            flush()
+            chapter, n = str(STEMS.index(hm.group(1)) + 1), 0
+            continue
+        buf.append(line)
+        if STANZA_END.search(line) or len(" ".join(buf).split()) >= PROSE_WORDS:
+            flush()
+    return rows
 
 
 def summary(rows: list[dict]) -> dict:
@@ -329,7 +388,7 @@ def _title(s: str) -> str:
 def meta_for(head: dict, file: str, downloaded: str) -> dict:
     """The work record: titles and people from the file's header, the credit and licence MIRI asks for,
     and the version used (the download date)."""
-    code = head.get("catalog_number") or (re.search(r"-([A-Za-z]\d{3,6})-IAST", file) or [None, ""])[1]
+    code = head.get("catalog_number") or (re.search(r"-([A-Za-z]\d{3,6}[a-z]?)-IAST", file) or [None, ""])[1]
     title = _title(head.get("main_title") or head.get("uniform_title") or file)
     people = [p for p in (head.get("author"), (head.get("commentator") or "") and f"{head['commentator']} (commentary)",
                           (head.get("editor") or "") and f"ed. {head['editor']}") if p]
@@ -366,8 +425,14 @@ def preview(file: str, plain: bool = False) -> dict:
     path = _dir() / file
     if not path.exists():
         path = download(file)
-    head, rows = parse(path.read_text(encoding="utf-8"), plain=plain)
+    text = path.read_text(encoding="utf-8")
+    head, rows = parse(text, plain=plain)
     s = summary(rows)
     if plain:
         s["check"] = {"in_sequence": None, "roots": None, "warning": None}
+    cov = coverage(text, rows)
+    s["check"]["coverage"] = round(cov, 3)
+    if not plain and cov < MIN_COVERAGE:
+        s["check"]["warning"] = (f"the split keeps only {round(100 * cov)}% of the text (its verses may not be numbered): "
+                                 "import it as plain passages")
     return {"file": file, "header": head, "plain": plain} | s
