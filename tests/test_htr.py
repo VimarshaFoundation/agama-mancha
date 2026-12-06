@@ -151,10 +151,12 @@ def test_check_measures_the_base_model_and_read_can_use_it(book, monkeypatch, tm
     monkeypatch.setattr(htr, "worker", fake_worker)
     main(["htr", book.id, "check", "--model", "base"])
     out = capsys.readouterr().out
-    assert seen["model"].endswith("base/model.safetensors") and len(seen["lines"]) == 2
+    from pathlib import Path
+
+    assert Path(seen["model"]).parts[-2:] == ("base", "model.safetensors") and len(seen["lines"]) == 2
     assert "model base: character error rate 31.0% on 2 transcribed lines" in out and "too many errors to start from" in out
     main(["htr", book.id, "read", "--model", "base"])
-    assert seen["read"].endswith("base/model.safetensors")
+    assert Path(seen["read"]).parts[-2:] == ("base", "model.safetensors")
     assert (book.page_dir(3) / "ocr" / "htr-base.json").exists()
     with pytest.raises(SystemExit, match="no trained model yet"):
         main(["htr", book.id, "read"])                        # no book model: says how to use the base one
