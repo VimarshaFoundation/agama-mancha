@@ -13,7 +13,8 @@ traced to its source.
 | **Index** | keyword search on IAST folded to plain letters, plus meaning search (bge-m3, through a local Ollama), merged by rank; ids and search text only: passages are always read from the library |
 | **The librarian tool** | an MCP tool for Claude (`search`, `get_unit` with the commentary on a unit, `list_works`), whose instructions are the librarian's rules |
 
-The e-texts so far, from GRETIL (licensed CC BY-NC-SA: non-commercial; internal use is fine):
+The e-texts on the team's server (December 2026); GRETIL's are licensed CC BY-NC-SA, Muktabodha's
+CC BY-NC 4.0 (both non-commercial; internal use is fine). **Librarian → Works** always has the current list:
 
 | Id | Work | Units |
 |---|---|---|
@@ -28,6 +29,9 @@ The e-texts so far, from GRETIL (licensed CC BY-NC-SA: non-commercial; internal 
 | ET-0009 | Paramārthasāra | 105 |
 | ET-0010 | Svacchandatantra | 3,680 |
 | ET-0011 | Bodhapañcadaśikā | 17 |
+| ET-0012 | Netratantra with Kṣemarāja's commentary (Muktabodha) | 2,441 |
+| ET-0013 | Haṭhayogapradīpikā with the Jyotsnā (Muktabodha) | 1,215 |
+| ET-0014 | Śivasaṃhitā (Muktabodha) | 526 |
 
 E-texts and everything derived from them live in `data/` (and the team's shared drive), never in the
 repository. Citations name the e-text's edition, which is not the team's printed copy.

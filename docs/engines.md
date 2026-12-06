@@ -12,7 +12,8 @@ commentary edition) unless they say otherwise. Why each job is done by the tool 
 | **Surya 2.5** | members' computers (a GPU) | free (see its licence) | ~11 s a page | the reading proofreaders start from |
 | **Claude** (review) | a member's own Claude Code session | the member's Claude plan | minutes a page, in batches of ~10 | checks every line of Surya's reading against its image |
 | **Free checks** | the server | free | instant | suspect lines, learned fixes, another edition |
-| **Local AI** (`qwen3.8:27b`) | a member's computer (Ollama) | free | 2–8 s an edit | makes the edits a proofreader describes |
+| **Kraken** (HTR) | the server's Mac, or a member's computer | free | | a manuscript's own models: where its lines are, and a first reading |
+| **Local AI** (`qwen3.8:27b-mlx`) | a member's computer (Ollama) | free | 2–8 s an edit | makes the edits a proofreader describes |
 | **Claude** (words, study) | a member's own session | the member's plan | | word-by-word readings; study answers |
 | **Local voice** (Indic Parler-TTS) | a member's computer | free | ~8 s a verse | reads verses aloud |
 
@@ -300,7 +301,7 @@ are verified.
 ## Local AI: what it does, and what it doesn't
 
 **It makes edits a person describes.** In Proofread, a proofreader selects lines and says what to change
-("the marker after योगी is २", "remove the quotes"); `qwen3.8:27b` (through Ollama on a member's computer,
+("the marker after योगी is २", "remove the quotes"); `qwen3.8:27b-mlx` (through Ollama on a member's computer,
 shared by everyone through `amocr helpers`) returns the edited lines as proposals. On 7 instructions,
 Hindi ones included, it made every edit exactly and touched nothing else, in 2–8 s. It never looks at
 the scan or decides what's right; Claude never receives these requests.
