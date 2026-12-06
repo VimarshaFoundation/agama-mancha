@@ -113,7 +113,8 @@ engines and people read it. Deciding which works are restricted is the coordinat
 the book's pages into citable units, written as a numbered build (`units/v001/`, never changed; an
 unchanged result makes no new build) in the material folder ([material-folder.md](material-folder.md)).
 
-- Each page's best text: the saved text, else Claude's, else Surya's.
+- Each page's best text: the saved text, else Claude's reading, else a manuscript's model, else
+  Surya's, else Tesseract's.
 - Lines are classed from the text: running header, verse (ends in a daṇḍa, numbered ॥ ३४ ॥),
   commentary (Hindi words), footnote, colophon.
 - **Two streams:** a verse is complete at its number; a commentary passage at the number of the
@@ -178,7 +179,9 @@ uv run amocr manuscript <book> --repository "National Archives" --settlement Kat
   --shelfmark 3-384 --film "NGMPP A 41/11" --material "palm leaf" --script Newari
 ```
 
-(`--size`, `--folios`, `--date` and `--note` too; run it again to change a field.) Then:
+(`--size`, `--folios`, `--date` and `--note` too; run it again to change a field. On the team's server,
+restart it afterwards, since it reads the books when it starts: [deploy-mac.md](deploy-mac.md), "Day to
+day".) Then:
 
 - `uv run amocr assemble <book> [--push]` makes passages from the **saved** pages only (never from an
   engine's reading): a passage ends at a numbered verse (॥ १२ ॥), or at a ॥ once prose reaches about

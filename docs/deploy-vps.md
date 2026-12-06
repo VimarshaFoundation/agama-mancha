@@ -1,5 +1,8 @@
 # Deploying Agama Mancha to a VPS (GitHub Actions)
 
+*The team's server runs on a Mac through Cloudflare ([deploy-mac.md](deploy-mac.md)); this is the
+alternative, on a Linux VPS.*
+
 Agama Mancha runs on a Linux VPS behind the web server that's already there (Caddy or nginx), on a
 subdomain of its own. **Every merge to `main` updates it**: GitHub Actions runs the tests, then
 connects to the VPS over SSH and runs `scripts/linux/deploy.sh`, which pulls `main`, updates the

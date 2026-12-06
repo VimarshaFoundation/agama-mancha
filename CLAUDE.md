@@ -88,8 +88,8 @@ without `--hosted`: `uv run amocr chat <book> wait` (the ocr-view skill) and `uv
 ### Proofreading questions
 
 - **A question about a line:** read the line image the wait saved, give your reading and how sure you
-  are: `uv run amocr chat <book> reply <id> [--hosted] --text "..." [--fix PAGE:LINE:"whole new line"]`.
-  The person applies a proposed fix or not. For a line by itself: `uv run amocr line <book> <page>
+  are: `uv run amocr chat <book> reply <id> [--hosted] --text "..." [--fix PAGE:LINE:"whole new line"]`
+  (`--delete PAGE:LINE` proposes removing a line that isn't printed). The person applies a proposed fix or not. For a line by itself: `uv run amocr line <book> <page>
   <line>` (line = Nth line of text; `--context 2` for neighbours), then read the image it prints.
 - **CHECK REQUEST** (the *Check with Claude* button): compare each line with the image and reply in one
   message: which lines match, and a `--fix` for each line that differs (misprints stay as printed; say

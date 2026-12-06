@@ -1,7 +1,7 @@
 # Hosting Agama Mancha on a Mac, through Cloudflare
 
-Agama Mancha can run on a Mac in an account of its own, reached from anywhere at an
-HTTPS address through a **Cloudflare Tunnel**: `cloudflared` on the Mac connects *out* to Cloudflare,
+The team's server runs this way, at https://agamamancha.org: on a Mac in an account of its own,
+reached from anywhere at an HTTPS address through a **Cloudflare Tunnel**: `cloudflared` on the Mac connects *out* to Cloudflare,
 so no port is opened on the router and the app itself listens on 127.0.0.1 only.
 
 Three launchd jobs run as that account, as system daemons, so they keep running after a restart and

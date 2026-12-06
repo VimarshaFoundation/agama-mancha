@@ -32,13 +32,16 @@ Everything is for Vimarsha's internal use. The team library holds 976 PDFs (32.8
 | **Proofreading** | one standard view for every book; draft → proofread → validated by a second person; every save kept | [proofreading guide](proofreading-guide.md) |
 | **Free checks** | suspect-line scores, fixes learned from corrections, verses compared with another edition | [engines](engines.md) |
 | **Help** | *Check with Claude* and the chat (each member's own Claude), Local AI edits, *Ask someone* | [proofreading guide](proofreading-guide.md) |
-| **Assembly** | units work/chapter/verse/layer, commentary linked to its verses, versioned builds | [material folder](material-folder.md) |
+| **Manuscripts** | transcribed by people; line positions counted by Claude, placed by code, confirmed in Lines; a model for the scribe's hand (Kraken) reads the rest | [coordinator guide](coordinator-guide.md), [engines](engines.md) |
+| **Corrections** | every change to every line, with who made it, when and how, worked out from page history; CSV and JSON | [proofreading guide](proofreading-guide.md) |
+| **Assembly** | units work/chapter/verse/layer, commentary linked to its verses, versioned builds that never change | [material folder](material-folder.md) |
 
 ### The library: reading and study
 
 | Part | How | Guide |
 |---|---|---|
-| **Works** | the team's assembled books, and published e-texts (GRETIL), imported in seconds | [librarian](librarian.md) |
+| **Works** | the team's assembled books, and published e-texts (GRETIL, Muktabodha), imported in seconds | [librarian](librarian.md) |
+| **Provenance and citing** | every passage shows its status, pages and lines, who checked them, and its corrections; *Cite* pins the build, so the link opens exactly the cited text | [librarian](librarian.md) |
 | **Search and reading** | keyword and meaning search; read in context with commentary and the scan | [librarian](librarian.md) |
 | **Study with Claude** | answers only from the library, original quoted with a translation, every passage cited | [librarian](librarian.md) |
 | **Words** | each verse word by word (roots, forms, meaning, prose order), drafted by Claude, checked by people; root pages across texts; the scansion | [librarian](librarian.md) |

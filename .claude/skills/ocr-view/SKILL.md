@@ -35,6 +35,11 @@ It is never published or exposed on the network: the scans are copyrighted.
   line has been checked against the print.
 - **Suggested fixes**: rules learned from every save (and added by Claude) are offered on their pages in Proofread,
   with Apply, Reject and Never (see CLAUDE.md). There is no separate Suggestions tab.
+- **Pages**: every page as a square in its status colour; on a manuscript, coordinators also get
+  *Manuscript models* (train the line model, read pages).
+- **Corrections**: every change to the book's text, line by line, with who made it and how.
+- **Lines**: check and confirm where each written line is on the image (slanted boxes for askew
+  leaves); it opens with lines proposed by Claude where there are any. Only a person confirms.
 - **Chat**: a panel where the proofreader talks to this Claude session. See below.
 
 ## "Listen to the viewer chat"
@@ -48,7 +53,8 @@ The viewer can't call Claude; you answer from this session.
    printing the message, the line it is about (as it stands now) and that line's image.
 2. When it exits, read the line image if there is one, then answer with
    `uv run amocr chat <book> reply <id> --text "..."`. Add `--fix PAGE:LINE:"whole new line"`
-   to propose a change, or `--rule <id>` after adding a rule with `amocr rule add`.
+   to propose a change, `--delete PAGE:LINE` to propose removing a line that isn't printed, or
+   `--rule <id>` after adding a rule with `amocr rule add`.
    The person applies proposals in the viewer; never edit page text yourself.
    **CHECK REQUEST** messages come from the "Check with Claude" button: `wait` prints every
    line in the range and one image covering them. Compare each line with the image and reply

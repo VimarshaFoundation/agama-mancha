@@ -78,8 +78,8 @@ running in it.
 
 Tell them, in two or three lines:
 - to lend this computer to the team's server (OCR, the Local AI, recordings, their own Claude for
-  their questions): docs/volunteer-guide.md, section 3 (their token goes in
-  `~/.config/agama-mancha/hosted.env`, which they write themselves);
+  their questions): docs/volunteer-guide.md, section 3 (`AGAMA_SERVER=https://agamamancha.org` and their
+  token go in `~/.config/agama-mancha/hosted.env`, which they write themselves);
 - to OCR a book here: "Start OCR on <Proton path of the PDF>" (it claims the book; the ocr-book skill
   takes over);
 - to proofread here: "I want to proofread book <id>" (on the team's server they need only a browser);

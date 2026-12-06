@@ -29,7 +29,9 @@ revisited when the evidence changes. The measurements are in [engines.md](engine
 | Reading every page | **Surya**, on members' computers (Tesseract alongside) | Tesseract alone is much weaker on Sanskrit verses and conjuncts | Claude reading whole pages costs far more per page; Surya is close on the pages measured |
 | Checking every line against the scan | **Claude** (review mode), in members' sessions | local vision models make the text worse (below) | people still check every line afterwards; Claude finds what they'd otherwise have to |
 | Saying where to look | **plain code**: suspect scores, learned fixes, another edition | | Claude's screen mode reads only flagged lines, but misses valid-looking misreadings |
-| Edits a proofreader describes | **Local AI** (`qwen3.8:27b`) | | Claude would cost a member's plan for a mechanical edit the local model gets right |
+| Edits a proofreader describes | **Local AI** (`qwen3.8:27b-mlx`) | | Claude would cost a member's plan for a mechanical edit the local model gets right |
+| Reading a manuscript | **people** type its first pages; **Kraken**, trained on them, reads the rest | no engine reads an old hand; the published Nepal Script model read nothing recognisable | |
+| Where a manuscript's lines are | **Claude** counts them per leaf, **code** places them, **people** confirm; then the book's own line model | Kraken's ready-made line model missed palm-leaf lines | |
 | The final word on every line | **two people** | | |
 | Scansion and metre | **plain code** | | no AI: the syllables follow from the text exactly |
 | Word-by-word readings | **Claude**, checked by people | local models and vidyut teach wrong roots (below) | |
@@ -50,7 +52,7 @@ revisited when the evidence changes. The measurements are in [engines.md](engine
 - **A book's Tesseract languages are only those it has.** Adding English to a Devanagari book reads
   worse (character errors 0.145 against 0.125) and 50% slower; leaving it out of an English book reads
   nothing right. *Cost:* a coordinator checks each book's languages before queuing it.
-- **Members' computers do the OCR, not rented GPUs.** Free, and capacity grows with the team; pages are
+- **Members' computers (and the server's own Mac) do the OCR, not rented GPUs.** Free, and capacity grows with the team; pages are
   leased in batches so a stopped computer loses nothing. *Gave up:* speed depends on who is online.
   *Revisit* with a GPU rented by the hour, running the same worker, if the queue grows faster than members
   can read it.

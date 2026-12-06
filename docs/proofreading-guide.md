@@ -62,8 +62,10 @@ suggested fixes, is shown on that page in Proofread.
   - `claude-code-…`: Claude's reading, with verses, commentary and footnotes
     in labelled boxes, a list of what it changed from Tesseract, and the
     readings it was unsure of.
-  - `tesseract-…`: the machine reading. Yellow lines are ones it was unsure
-    of. Hover over a line to see where it is on the page.
+  - `surya-…` and `tesseract-…`: the machine readings. Yellow lines are ones
+    Tesseract was unsure of. Hover over a line to see where it is on the page.
+  - `htr-…`: a manuscript's model (`htr-base`, the base model for the script;
+    `htr-v001` …, the book's own).
   - `ground truth`: the proofread text, once someone has saved it.
 - **Compare** shows two readings with the differences marked: struck-through
   red text is in the first reading only, green text is in the second only.
@@ -81,8 +83,9 @@ first), or **an empty page** to type from the image when correcting would take l
 typing (a manuscript whose model is still learning the hand, say). If you have
 already typed on the page, it asks before replacing your edits. The choice is kept in your
 browser until you save; the save records which reading the page started from, and from
-then on everyone works on the saved text. The outline on the scan follows Surya's lines,
-so starting from Tesseract, which splits lines differently, can put it a line off.
+then on everyone works on the saved text. The outline on the scan follows the page's confirmed lines
+(**Lines**) where there are any, else Surya's, else Tesseract's, so starting from a reading that splits
+lines differently can put it a line off.
 
 1. Open the page and choose **Proofread**. The box starts from the best
    reading available (your saved text, else the reading in **Start from**).
@@ -229,9 +232,10 @@ Nothing in the history is ever deleted.
 ### Helpers in Proofread
 
 - **The scan follows your cursor.** The line you're on is outlined on the
-  scan, which scrolls to it. This uses Surya's line positions (Tesseract's if
-  the page has no Surya reading), matched line by line, so after you add or
-  remove lines it can be one line off.
+  scan, which scrolls to it. This uses the page's confirmed lines (**Lines**),
+  else Surya's line positions, else Tesseract's (or, on a manuscript, its
+  model's), matched line by line, so after you add or remove lines it can be
+  one line off.
 - **Unsure lines are yellow.** These are the lines Tesseract was least sure
   of, where most mistakes are. **F2** (or **Alt ↓**) jumps to the next yellow
   or orange line and selects it; **Shift F2** (or **Alt ↑**) goes back.
@@ -418,6 +422,7 @@ or ideal text. Editorial judgement belongs in notes and in later stages.
 ## What happens to your work
 
 Saved pages, with every earlier save, go to the book's `groundtruth/` folder on the team's shared drive.
-Validated pages become the text of record: they are assembled into the citable units the Librarian
-reads, and, once a whole book or chapter is validated, they will be released as the team's edition. They also measure
+The pages are assembled into the citable units the Librarian reads, each marked with how far its pages
+have come (draft, proofread, validated); validated pages are the text of record and, once a whole book
+or chapter is validated, will be released as the team's edition. They also measure
 how accurate each reading method is, which decides how the team digitises the remaining books.
