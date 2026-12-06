@@ -74,6 +74,9 @@ th { color: var(--muted); font-weight: 600; font-family: Raleway, sans-serif; }
 .unit .ref .pst { display: inline-block; margin-top: 3px; padding: 0 5px; border-radius: 999px; font-weight: 600; }
 .pst.st-draft { background: #fbe7c6; color: #7a4a00; } .pst.st-proofread { background: #dbe8fb; color: #1d4a8a; }
 .pst.st-validated { background: #d6efd8; color: #1d5e2a; } .pst.st-edition { background: #e9e6e3; color: #5a554f; }
+.pinned { margin: 6px 0 10px; padding: 6px 10px; border-radius: 6px; background: #fbe7c6; color: #5a3a00; font-size: 13px; }
+.citebox { margin: 6px 0; font-size: 12px; display: grid; gap: 6px; }
+.citebox pre { white-space: pre-wrap; margin: 0 0 3px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; user-select: all; }
 .prov { font-size: 11px; margin-top: 2px; } .prov .warn { color: #a15c00; }
 .unit.l-com { margin-left: 28px; background: color-mix(in srgb, var(--panel) 70%, var(--bg)); border-left: 3px solid var(--line); }
 .unit.l-com .deva { font-size: 15px; }
@@ -154,7 +157,7 @@ function card(u) {
     <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
       <button data-open="${esc(u.id)}">${u.n_commentary ? `Commentary (${u.n_commentary}) and context` : "Context"}</button>
       <button data-read="${esc(u.id)}" title="The whole chapter around this passage, with its commentary">Read in context</button>
-      <button data-cite="${esc(u.id)}" title="Copy a citation">Copy citation</button>
+      <button data-cite="${esc(u.id)}" title="How to cite this passage: pinned to its build, so the link opens exactly this text">Cite</button>
     </div>
     <div class="more" hidden></div></div>`;
 }
@@ -172,11 +175,7 @@ function wire(root) {
     box.querySelectorAll("[data-goto]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); $("q").value = ""; showUnit(a.dataset.goto); }));
   }));
   root.querySelectorAll("[data-read]").forEach((b) => (b.onclick = () => { location.hash = "read=" + encodeURIComponent(b.dataset.read); }));
-  root.querySelectorAll("[data-cite]").forEach((b) => (b.onclick = async () => {
-    const h = b.closest(".hit"), id = b.dataset.cite;
-    const t = h.querySelector(".title").textContent, txt = h.querySelector(".deva").textContent;
-    try { await navigator.clipboard.writeText(`${txt}\n— ${t}, ${id}`); b.textContent = "Copied"; } catch { b.textContent = id; }
-  }));
+  root.querySelectorAll("[data-cite]").forEach((b) => (b.onclick = () => citeBox(b, b.dataset.cite, null)));
 }
 
 async function showUnit(id) {
@@ -438,6 +437,25 @@ function provLine(c, u) {
   return `<div class="prov muted">${pages}${corr}</div>`;
 }
 
+// Cite: the passage pinned to its build (the team's books) or to the pinned copy (e-texts), as plain
+// text and BibTeX, each with a Copy button; the link in it opens exactly the text cited.
+async function citeBox(btn, id, build) {
+  const unit = btn.closest(".unit, .hit"), old = unit.querySelector(".citebox");
+  if (old) { old.remove(); return; }
+  const box = document.createElement("div");
+  box.className = "citebox"; box.textContent = "…";
+  btn.parentElement.after(box);
+  try {
+    const c = await api(`/api/librarian/cite?id=${encodeURIComponent(id)}${build ? "&build=" + encodeURIComponent(build) : ""}&base=${encodeURIComponent(location.origin)}`);
+    if (c.error) throw new Error(c.error);
+    box.innerHTML = `<div><pre>${esc(c.plain)}</pre><button data-copy="plain">Copy</button></div><div><pre>${esc(c.bibtex)}</pre><button data-copy="bibtex">Copy BibTeX</button></div>`;
+    box.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = async (e) => {
+      e.stopPropagation();
+      try { await navigator.clipboard.writeText(c[b.dataset.copy]); b.textContent = "Copied"; } catch { b.textContent = "Select and copy"; }
+    }));
+  } catch (e) { box.textContent = "Couldn't make the citation: " + e.message; }
+}
+
 function scanLink(book, u) {
   if (!book || !u.lines || !u.lines.length) return "";
   const pages = [...new Set(u.lines.map((l) => l.page))];
@@ -447,11 +465,11 @@ function scanLink(book, u) {
     return `<a href="/proofread#${esc(book)}/${p}${box ? "/box=" + box.join(",") : ""}" target="_blank" title="Open the printed page with these lines outlined">scan p. ${p}</a>`;
   }).join("");
 }
-async function renderReader(id, chapter) {
+async function renderReader(id, chapter, build) {
   contStop();
   $("hint").textContent = "Read in context: the cited passage is outlined.";
   $("main").innerHTML = `<p class="muted">Reading…</p>`;
-  const c = await api(`/api/librarian/read?id=${encodeURIComponent(id)}${chapter ? "&chapter=" + encodeURIComponent(chapter) : ""}`);
+  const c = await api(`/api/librarian/read?id=${encodeURIComponent(id)}${chapter ? "&chapter=" + encodeURIComponent(chapter) : ""}${build ? "&build=" + encodeURIComponent(build) : ""}`);
   if (c.error) { $("main").innerHTML = `<p class="err">${esc(c.error)}</p>`; return; }
   const w = c.work;
   $("main").innerHTML = `<div class="reader">
@@ -461,6 +479,7 @@ async function renderReader(id, chapter) {
       <select id="ch">${c.chapters.map((x) => `<option ${x === c.chapter ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
       <button id="next" ${c.next ? "" : "disabled"}>${esc(c.next || "")} ▶</button>
       <button id="studybtn" title="Ask Claude about what you're reading; answers cite the library">Study with Claude</button></div>
+    ${build && c.build && c.latest_build && c.build.name !== c.latest_build ? `<div class="pinned">You are reading <b>build ${esc(c.build.name)}</b>${c.build.date ? ` (${esc(c.build.date.slice(0, 10))})` : ""}, the text as it was cited. The current build is ${esc(c.latest_build)}: <a href="#read=${encodeURIComponent(id)}">read the current text</a>.</div>` : ""}
     <div class="aloud" id="aloud"></div>
     <div class="aloud" id="cont"></div>
     <div class="src">${w.kind === "etext" ? `${w.origin === "upload" ? "Uploaded e-text" : w.origin === "Muktabodha" ? "Muktabodha e-text" : "GRETIL e-text"}${w.added ? `, fetched ${esc(w.added.slice(0, 10))}` : ""} (a pinned copy, never edited${w.split === "plain" ? "; imported as plain passages, without separating root text and commentary" : ""}): ${esc(w.source || "")}${w.licence ? " · " + esc(w.licence) : ""}${c.source_url ? ` · <a href="${esc(c.source_url)}" target="_blank" rel="noopener">source file on ${w.origin === "Muktabodha" ? "Muktabodha" : "GRETIL"}</a>` : ""}`
@@ -472,9 +491,10 @@ async function renderReader(id, chapter) {
       <div><div class="deva" lang="${esc(u.lang || "sa")}">${esc(u.text)}</div>
         ${u.iast && u.lang === "san" ? `<div class="iast">${esc(u.iast)}</div>` : ""}
         ${provLine(c, u)}
-        <div class="acts muted"><code>${esc(u.id)}</code> ${scanLink(c.book, u)}${u.lang === "san" && u.layer === "mula" && u.iast ? `<button class="wbtn" data-words="${esc(u.id)}" title="The verse word by word: scansion, words, roots, forms, a literal reading">Words<span class="wst"></span></button><button class="lbtn" data-listen="${esc(u.id)}" hidden title="Hear the verse read aloud by an AI voice (Aryan, AI4Bharat Indic Parler-TTS): not a teacher's recitation">▶ Listen</button>` : ""}</div></div></div>`).join("")}</div>`;
+        <div class="acts muted"><code>${esc(u.id)}</code> <button class="cbtn" data-citeu="${esc(u.id)}" title="How to cite this passage: pinned to this build, so the link opens exactly this text">Cite</button> ${scanLink(c.book, u)}${u.lang === "san" && u.layer === "mula" && u.iast ? `<button class="wbtn" data-words="${esc(u.id)}" title="The verse word by word: scansion, words, roots, forms, a literal reading">Words<span class="wst"></span></button><button class="lbtn" data-listen="${esc(u.id)}" hidden title="Hear the verse read aloud by an AI voice (Aryan, AI4Bharat Indic Parler-TTS): not a teacher's recitation">▶ Listen</button>` : ""}</div></div></div>`).join("")}</div>`;
   $("back").onclick = () => history.length > 1 ? history.back() : (location.hash = "");
-  const goCh = (x) => x && renderReader(id, x);
+  const goCh = (x) => x && renderReader(id, x, build);
+  document.querySelectorAll("[data-citeu]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); citeBox(b, b.dataset.citeu, c.build && c.build.name); }));
   $("prev").onclick = () => goCh(c.prev); $("next").onclick = () => goCh(c.next);
   $("ch").onchange = () => goCh($("ch").value);
   const t = c.target && document.getElementById("u-" + c.target);
@@ -756,11 +776,12 @@ function route() {
   }
   const rt = location.hash.match(/^#root=(.+)$/);
   if (rt) { ["t-works", "t-search", "t-eval"].forEach((t) => $(t).classList.remove("on")); renderRoot(decodeURIComponent(rt[1])).catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`)); return true; }
-  const m = location.hash.match(/^#read=([^&]+)(&words)?$/);   // &words: open the verse's Words layer too (a shareable link)
+  // #read=<passage id>[@vNNN]: @vNNN, the build a citation pinned (that exact text); &words: open the verse's Words layer too
+  const m = location.hash.match(/^#read=([^&@]+)(?:@(v\d{3}))?(&words)?$/);
   if (m) {
     ["t-works", "t-search", "t-eval"].forEach((t) => $(t).classList.remove("on"));
     const id = decodeURIComponent(m[1]);
-    renderReader(id).then(() => { if (m[2]) wordsToggle(id); }).catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`));
+    renderReader(id, undefined, m[2]).then(() => { if (m[3]) wordsToggle(id); }).catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`));
     return true;
   }
   return false;

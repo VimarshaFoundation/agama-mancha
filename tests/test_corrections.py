@@ -133,3 +133,40 @@ def test_a_passage_says_where_it_comes_from(book):
     hist.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     _, prov = provenance.for_units(book, units)
     assert prov["w/1.1"]["pages"][0]["changed"] is True and prov["w/1.1"]["corrections"] == 2
+
+
+def test_a_citation_pins_the_build_and_its_link_opens_that_text(book):
+    from librarian import store
+
+    book.extra["kind"] = "manuscript"
+    book.extra["manuscript"] = {"repository": "National Archives", "shelfmark": "3-384"}
+    book.save()
+    uid = f"{book.id}/1/1/mula"
+    for name, text, day in (("v001", "धर्मक्षेत्रे कुरुक्षेत्रे", "01"), ("v002", "धर्मक्षेत्रे कुरुक्षेत्रे ।", "04")):
+        d = book.workdir / "units" / name
+        d.mkdir(parents=True)
+        (d / "build.json").write_text(json.dumps({"date": f"2026-12-{day}T12:00:00+00:00"}), encoding="utf-8")
+        u = {"id": uid, "work": book.id, "chapter": "1", "verse": "1", "layer": "mula", "lang": "san", "status": "draft",
+             "text": text, "pages": [1], "lines": [{"page": 1, "n": 1}]}
+        (d / "units.jsonl").write_text(json.dumps(u, ensure_ascii=False) + "\n", encoding="utf-8")
+    store.reload()
+    try:
+        now = store.context(uid)
+        assert now["units"][0]["text"].endswith("।") and now["build"]["name"] == "v002" and now["latest_build"] == "v002"
+        old = store.context(uid, build="v001")
+        assert old["units"][0]["text"] == "धर्मक्षेत्रे कुरुक्षेत्रे" and old["build"]["name"] == "v001" and old["latest_build"] == "v002"
+        assert store.context(uid, build="v009") is None and store.context(uid, build="../v001") is None
+        assert [b["name"] for b in store.builds(book.id)] == ["v001", "v002"]
+
+        c = store.citation(uid, base="https://agama.example/")
+        assert c["build"] == "v002" and c["url"] == f"https://agama.example/librarian#read={uid}@v002"
+        assert f"passage {uid}, build v002 (2026-12-04), draft" in c["plain"] and "National Archives, 3-384" in c["plain"]
+        assert c["bibtex"].startswith("@misc{am-") and "url = {https://agama.example/librarian#read=" in c["bibtex"]
+        assert store.citation(uid, build="v001")["url"].endswith("@v001")
+        assert store.citation("nothing/1") is None
+
+        book.restricted = True                                         # never cited or opened from a restricted book
+        book.save()
+        assert store.context(uid, build="v001") is None
+    finally:
+        store.reload()
