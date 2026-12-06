@@ -104,3 +104,32 @@ def test_the_viewer_serves_the_log_and_its_downloads(book):
         assert json.loads(urllib.request.urlopen(url + ".json?page=2").read()) == []
     finally:
         srv.shutdown()
+
+
+def test_a_passage_says_where_it_comes_from(book):
+    from amocr import provenance
+
+    _save(book, 1, "धर्मक्षेत्रे कुरुक्षेत्रे\nसमवेता युयुत्सवः ।\n", "Asha")              # line 2 corrected
+    meta = book.gt_dir / "p0001.meta.json"
+    m = json.loads(meta.read_text(encoding="utf-8")) | {"status": "validated", "proofread_by": "Asha", "validated_by": "Ravi"}
+    meta.write_text(json.dumps(m), encoding="utf-8")
+    b = book.workdir / "units" / "v001"
+    b.mkdir(parents=True)
+    (b / "build.json").write_text(json.dumps({"date": "2026-12-01T12:00:00+00:00", "by": "Asha"}), encoding="utf-8")
+    units = [{"id": "w/1.1", "pages": [1], "lines": [{"page": 1, "n": 1}, {"page": 1, "n": 2}]},
+             {"id": "w/1.2", "pages": [2], "lines": [{"page": 2, "n": 1}]}]
+    build, prov = provenance.for_units(book, units)
+    assert build["name"] == "v001" and build["date"].startswith("2026-12-01")
+    p = prov["w/1.1"]["pages"][0]
+    assert p["page"] == 1 and p["lines"] == [1, 2] and p["status"] == "validated"
+    assert p["proofread_by"] == "Asha" and p["validated_by"] == "Ravi"
+    assert p["changed"] is False                                       # saved at 10:00 on 1 Dec, before the noon build
+    assert prov["w/1.1"]["corrections"] == 1                          # the one corrected line
+    assert prov["w/1.2"]["pages"][0]["status"] == "none" and prov["w/1.2"]["corrections"] == 0
+    _save(book, 1, "धर्मक्षेत्रे कुरुक्षेत्रे\nसमवेता युयुत्सवाः ।\n", "Gita")                 # saved after the build
+    hist = book.gt_dir / "p0001.history.jsonl"
+    rows = [json.loads(x) for x in hist.read_text(encoding="utf-8").splitlines()]
+    rows[-1]["at"] = "2026-12-03T09:00:00+00:00"
+    hist.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    _, prov = provenance.for_units(book, units)
+    assert prov["w/1.1"]["pages"][0]["changed"] is True and prov["w/1.1"]["corrections"] == 2

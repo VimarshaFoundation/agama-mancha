@@ -126,8 +126,24 @@ def context(uid: str, chapter: str | None = None) -> dict | None:
            "target": uid if str(u.get("chapter")) == str(ch) else None, "units": units}
     if any(x.get("pages") for x in units):
         out["book"] = _book_of(wid)
-        for x, raw in zip(units, [y for y in in_work if str(y.get("chapter")) == str(ch)]):
+        raws = [y for y in in_work if str(y.get("chapter")) == str(ch)]
+        for x, raw in zip(units, raws):
             if raw.get("lines"):
                 x["lines"] = raw["lines"]
+        _provenance(out, units, raws)
     return out
+
+
+def _provenance(out: dict, units: list[dict], raws: list[dict]) -> None:
+    """Where each passage comes from (amocr.provenance): its build, pages, who checked them."""
+    from amocr import provenance
+    from amocr.catalog import load_works
+
+    book = load_works().get(out.get("book") or "")
+    if not book or book.restricted:
+        return
+    out["build"], prov = provenance.for_units(book, raws)
+    for x in units:
+        if x["id"] in prov:
+            x["provenance"] = prov[x["id"]]
 

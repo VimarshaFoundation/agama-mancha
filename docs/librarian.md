@@ -80,6 +80,13 @@ for the team's printed books, *scan p. N* opens that page with the cited lines o
 e-texts, the edition, its licence and a link to the source file. A reading can be shared as a link:
 `/librarian#read=<passage id>`.
 
+**Where each passage comes from.** Every passage carries its status: *draft* (machine reading or a first
+transcription, not yet proofread), *proofread* (read against the scan by one person), *validated* (by two),
+or *edition* (a published e-text, kept as fetched). For the team's books, a line under the passage gives
+its pages and lines, who proofread and validated each page, whether a page was saved again after the
+build the reader shows (the next build carries it), and a link to that page's **corrections** (every
+change, who made it and how: Proofread → Corrections). The chapter's heading names the build.
+
 ### Study with Claude
 
 **Study with Claude** (a button in the reader) opens a panel beside the text. The outlined passage is

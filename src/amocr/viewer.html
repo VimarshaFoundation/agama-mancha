@@ -322,6 +322,8 @@ async function init() {
   if (hbox && hbox.startsWith("line=")) S.hintLine = +hbox.slice(5) || null;
   if (hw && works.some((w) => w.id === hw)) $("work").value = hw;
   await loadWork(hp ? +hp : null);
+  // The reader's "corrections" link: #book/page/corrections opens this page's corrections
+  if (hbox === "corrections") { CORR.here = true; CORR.offset = 0; setMode("corr"); }
 }
 
 // The address changed while the viewer is open (a link from the title band's help list, say).
