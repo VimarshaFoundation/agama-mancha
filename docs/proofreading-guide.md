@@ -146,7 +146,10 @@ statuses, the second person's check and Ask someone work as for any page. Conven
 those for printed books (type what is written, never what it should be):
 
 - **Folio marks:** an exposure usually shows two leaf sides. Start each side's text with its folio on a
-  line of its own: `[1v]`, `[2r]` (the scribe's folio number, r for the front, v for the back).
+  line of its own: `[1v]`, `[2r]` (the scribe's folio number, r for the front, v for the back). Once the
+  page has a machine reading (the manuscript's model), the box on the image follows the line you are
+  typing; folio marks, `[margin: …]` lines and a folio number on its own are skipped, as they aren't
+  lines of the main text.
 - **The scribe's numerals and marks** as written: verse numbers, daṇḍas, the opening siddhi or ॐ sign.
 - **Damaged or illegible letters:** `[…]` for each lost passage (`[3]` for about three lost akṣaras when
   you can count them); **unclear letters** in `⟨ ⟩`: `⟨शिवा⟩य`.
