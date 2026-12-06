@@ -10,8 +10,8 @@ from amocr import htr
 
 
 def test_text_lines_leave_out_folios_margins_and_lines_with_gaps():
-    saved = "[1v]\nॐ नमः शिवाय ॥\n[margin: श्री]\nप्रात⟨रु⟩त्थाय\nविधि [3] स्नानं\n\n[2r]\nसन्ध्या […]\nततः\n"
-    assert htr.text_lines(saved) == ["ॐ नमः शिवाय ॥", "प्रातरुत्थाय", None, None, "ततः"]
+    saved = "[1v]\nॐ नमः शिवाय ॥\n[margin: श्री]\nप्रात⟨रु⟩त्थाय\nविधि [3] स्नानं\n\n[2r]\nसन्ध्या […]\nततः ॥ १२ ॥\n१०\n"
+    assert htr.text_lines(saved) == ["ॐ नमः शिवाय ॥", "प्रातरुत्थाय", None, None, "ततः ॥ १२ ॥"]
 
 
 def test_newa_letters_become_devanagari():

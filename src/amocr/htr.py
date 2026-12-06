@@ -47,6 +47,7 @@ PRACALIT = {"url": "https://zenodo.org/api/records/6967421/files/export_job_3435
             "credit": "O'Neill, A. (2022). OCR model for Pracalit for Sanskrit and Newar MSS 16th to 19th C., "
                       "Ground Truth. Zenodo. CC BY 4.0."}
 GAP = re.compile(r"\[\s*(?:…|\.\.\.|\d+)\s*\]")
+NUMERAL_ONLY = re.compile(r"^[\s०-९0-9.।॥]+$")
 
 
 def htr_dir() -> Path:
@@ -91,8 +92,8 @@ def text_lines(saved: str) -> list[str] | None:
     out: list[str | None] = []
     for raw in saved.splitlines():
         t = raw.strip()
-        if not t or FOLIO.match(t) or t.startswith("[margin:"):
-            continue
+        if not t or FOLIO.match(t) or t.startswith("[margin:") or NUMERAL_ONLY.match(t):
+            continue                                       # folio marks, margins, a folio number on its own
         out.append(None if GAP.search(t) else re.sub(r"\s+", " ", t.replace("⟨", "").replace("⟩", "")).strip())
     return out
 

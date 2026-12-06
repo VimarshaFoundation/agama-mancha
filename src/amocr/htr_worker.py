@@ -270,7 +270,8 @@ def train(spec: dict) -> dict:
     cmd = [_ketos(), "-d", spec.get("device", "auto"), "train", "-f", "path", "-o", str(out / "checkpoints"),
            "-t", str(out / "train.txt"), "-e", str(out / "val.txt"), "-u", "NFC", "--augment",
            "-B", str(spec.get("batch", 16)),
-           "--min-epochs", str(spec.get("min_epochs", 5)), "--lag", str(spec.get("lag", 10))]
+           "--min-epochs", str(spec.get("min_epochs", 5)), "--lag", str(spec.get("lag", 10)),
+           "--min-delta", str(spec.get("min_delta", 0.002))]          # stop once gains are under 0.2 points
     if spec.get("epochs"):
         cmd += ["-q", "fixed", "-N", str(spec["epochs"])]
     if spec.get("base"):
