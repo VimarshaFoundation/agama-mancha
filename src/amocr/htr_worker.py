@@ -2,6 +2,7 @@
 with `uv run --isolated --with kraken==…`), so Kraken's pinned dependencies never touch the project's.
 
     segment  JOBS.json            find text lines on page images (palm leaves: long horizontal lines)
+    rule     JOBS.json            place a counted number of lines per leaf on page images ([{image, counts}])
     crop     JOBS.json            cut line images out of pages and write them with their transcriptions
     pracalit SRC OUT              the Pracalit ground truth (PageXML, Newa script) as Devanagari line pairs
     train    SPEC.json            train or fine-tune a recognition model on line pairs (ketos train)
@@ -35,10 +36,7 @@ def find_lines(gray: np.ndarray) -> list[list[int]]:
     at their thinnest row."""
     h, w = gray.shape
     s = 4
-    small = np.asarray(Image.fromarray(gray).resize((max(1, w // s), max(1, h // s)), Image.BILINEAR), dtype=np.float32)
-    bg = np.asarray(Image.fromarray(small.astype(np.uint8)).filter(ImageFilter.BoxBlur(25)), dtype=np.float32)
-    dark = np.clip(bg - small, 0, None)
-    ink = (dark > max(8.0, float(np.percentile(dark, 97)) * 0.45)).astype(np.float32)
+    ink = _ink(gray, s)
     cols = ink.mean(axis=0)
     xs = np.where(cols > 0.02)[0]
     x0, x1 = (int(xs.min()), int(xs.max())) if len(xs) else (0, ink.shape[1])
@@ -91,6 +89,128 @@ def find_lines(gray: np.ndarray) -> list[list[int]]:
     return out
 
 
+def _ink(gray: np.ndarray, s: int) -> np.ndarray:
+    """Pixels darker than their surroundings (ink), at 1/s of the size, as 0/1."""
+    h, w = gray.shape
+    small = np.asarray(Image.fromarray(gray).resize((max(1, w // s), max(1, h // s)), Image.BILINEAR), dtype=np.float32)
+    bg = np.asarray(Image.fromarray(small.astype(np.uint8)).filter(ImageFilter.BoxBlur(25)), dtype=np.float32)
+    dark = np.clip(bg - small, 0, None)
+    return (dark > max(8.0, float(np.percentile(dark, 97)) * 0.45)).astype(np.float32)
+
+
+def _sheared(bands: np.ndarray, centres: np.ndarray, xc: float, slope: float) -> np.ndarray:
+    """Row profiles of vertical bands, each moved up by the slant at its place, summed: the profile of
+    the leaf as if it lay level (rows measured at x = xc)."""
+    n, h = bands.shape
+    out = np.zeros(h, dtype=np.float32)
+    for k in range(n):
+        sh = int(round(slope * (centres[k] - xc)))
+        if sh >= 0:
+            out[:h - sh] += bands[k, sh:]
+        else:
+            out[-sh:] += bands[k, :h + sh]
+    return out / n
+
+
+def rule_lines(gray: np.ndarray, counts: list[int]) -> list[list[int]]:
+    """Boxes for lines a person (or Claude) counted, per leaf top to bottom (e.g. [5, 5] for two leaves of
+    five lines), as [x0, y0, x1, y1, dy] (dy: how far the right end is lower; left out when level).
+
+    Each leaf is cut at the emptiest wide band between leaves; its slant is the one that makes its row
+    profile sharpest; then the counted lines are ruled evenly (same height each) where the ink is, at
+    the spacing and place that fit best: lines in the ink, gaps between them empty, no writing left
+    above the first or below the last. Writing is told from a leaf edge or shadow by its many ink/no-ink
+    changes along a row. Even ruling holds up on faint leaves where cutting at the thinnest rows drifts."""
+    s = 4
+    ink = _ink(gray, s)
+    H, W = ink.shape
+    xs = np.where(ink.mean(axis=0) > 0.02)[0]
+    x0, x1 = (int(xs.min()), int(xs.max())) if len(xs) else (0, W)
+    nb = 32
+    edges = np.linspace(x0 + (x1 - x0) * 0.03, x1 - (x1 - x0) * 0.03, nb + 1).astype(int)
+    centres = (edges[:-1] + edges[1:]) / 2.0
+    xc = (x0 + x1) / 2.0
+    dens = np.stack([ink[:, a:b].mean(axis=1) for a, b in zip(edges[:-1], edges[1:])])
+    trans = np.stack([np.abs(np.diff(ink[:, a:b], axis=1)).mean(axis=1) for a, b in zip(edges[:-1], edges[1:])])
+    t_all = np.convolve(trans.mean(axis=0), np.ones(3) / 3, mode="same")
+    zones = [(0, H)]
+    if len(counts) > 1:                                     # cut between leaves where there is least writing
+        wnd = max(8, H // 20)
+        sm = np.convolve(t_all, np.ones(wnd) / wnd, mode="same")
+        cuts, lo = [], 0
+        for k in range(1, len(counts)):
+            c = H * k // len(counts)
+            a, b = max(lo + 1, c - H // 6), min(H - 1, c + H // 6)
+            cuts.append(a + int(np.argmin(sm[a:b])) if b > a else c)
+            lo = cuts[-1]
+        ends = [0, *cuts, H]
+        zones = list(zip(ends[:-1], ends[1:]))
+    out = []
+    for (za, zb), n in zip(zones, counts):
+        if n <= 0 or zb - za < 8:
+            continue
+        zd, zt = dens[:, za:zb], trans[:, za:zb]
+        slope = max(np.arange(-0.06, 0.0601, 0.002),
+                    key=lambda m: float(np.square(_sheared(zd, centres, xc, m)).sum()))
+        d = np.convolve(_sheared(zd, centres, xc, slope), np.ones(3) / 3, mode="same")
+        t = np.convolve(_sheared(zt, centres, xc, slope), np.ones(3) / 3, mode="same")
+        if t.max() <= 0:
+            continue
+        d = np.where(t > 0.15 * t.max(), d, 0.0)            # ink only where there is writing
+        txt = np.where(t > 0.3 * t.max())[0]
+        ta, tb = int(txt.min()), int(txt.max()) + 1
+        cs = np.concatenate([[0.0], np.cumsum(d)])
+        h = len(d)
+
+        def mean(a: float, b: float) -> float:
+            a, b = max(0, int(a)), min(h, int(b))
+            return (cs[b] - cs[a]) / (b - a) if b > a else 0.0
+
+        best = None
+        span = (tb - ta) / n                                 # line spacing: about the writing's height per line
+        for p in range(max(4, int(span * 0.7)), int(span * 1.3) + 2):
+            for a in range(max(0, ta - p // 2), min(h, tb + p // 2) - n * p + 1):
+                sc = sum(mean(a + k * p + 0.2 * p, a + k * p + 0.8 * p) for k in range(n))
+                sc -= sum(mean(a + k * p - 0.1 * p, a + k * p + 0.1 * p) for k in range(1, n))
+                sc -= mean(a - 0.6 * p, a - 0.1 * p) + mean(a + n * p + 0.1 * p, a + n * p + 0.6 * p)
+                if best is None or sc > best[0]:
+                    best = (sc, a, p)
+        if best is None:
+            continue
+        _, a, p = best
+        cols = np.arange(x0, x1)
+        for k in range(n):
+            ya = za + a + k * p                              # the line's top and bottom at x = xc
+            rows = (ya + slope * (cols - xc)).astype(int)
+            col_ink = np.array([ink[max(0, r):max(0, r + p), c].mean() if 0 <= r + p and r < H else 0.0
+                                for r, c in zip(rows, cols)])
+            on = np.where(np.convolve(col_ink, np.ones(15) / 15, mode="same") > 0.06)[0]
+            lx0, lx1 = (x0 + int(on.min()), x0 + int(on.max())) if len(on) else (x0, x1)
+            y0 = ya + slope * (lx0 - xc)
+            dy = slope * (lx1 - lx0)
+            box = [lx0 * s, int(round(y0 * s)), lx1 * s, int(round((y0 + p) * s))]
+            dy = int(round(dy * s))
+            box[1], box[3] = max(0, box[1]), min(gray.shape[0], box[3])
+            if abs(dy) >= 8:
+                box.append(dy)
+            out.append(box)
+    return out
+
+
+def rule(jobs: list[dict]) -> dict:
+    return {"pages": [{"image": j["image"], "lines": rule_lines(_gray(j["image"]), j["counts"])} for j in jobs]}
+
+
+def line_image(im: Image.Image, b: list[int]) -> Image.Image:
+    """A line's image: its box, or for a slanted line its parallelogram sheared level."""
+    x0, y0, x1, y1 = b[:4]
+    dy = b[4] if len(b) > 4 else 0
+    if not dy:
+        return im.crop((x0, y0, x1, y1))
+    w, h = x1 - x0, y1 - y0
+    return im.transform((w, h), Image.AFFINE, (1, 0, x0, dy / w, 1, y0), resample=Image.BILINEAR, fillcolor=255)
+
+
 def _gray(path: str) -> np.ndarray:
     return np.asarray(Image.open(path).convert("L"))
 
@@ -107,7 +227,8 @@ def _line_model(path: str | None):
 
 def detect_lines(run, im: Image.Image) -> list[list[int]]:
     """Lines found by a line model, as boxes: its baselines, with the fragments of one written line (cut
-    at a string hole or a column gap) joined, since they sit at the same height."""
+    at a string hole or a column gap) joined, since they sit at the same height. A line whose baseline
+    slants gets a slanted box ([x0, y0, x1, y1, dy])."""
     seg = run(im)
     W = im.width
     frags = []
@@ -117,7 +238,7 @@ def detect_lines(run, im: Image.Image) -> list[list[int]]:
         if len(bl) < 2 or np.ptp(bl[:, 0]) < W * 0.02:
             continue
         frags.append({"y": float(np.median(bl[:, 1])), "x0": bd[:, 0].min(), "x1": bd[:, 0].max(),
-                      "y0": bd[:, 1].min(), "y1": bd[:, 1].max(), "w": float(np.ptp(bl[:, 0]))})
+                      "y0": bd[:, 1].min(), "y1": bd[:, 1].max(), "w": float(np.ptp(bl[:, 0])), "bl": bl, "bd": bd})
     if not frags:
         return []
     frags.sort(key=lambda f: f["y"])
@@ -128,8 +249,21 @@ def detect_lines(run, im: Image.Image) -> list[list[int]]:
             groups[-1].append(f)
         else:
             groups.append([f])
-    return [[int(min(g["x0"] for g in grp)), int(min(g["y0"] for g in grp)), int(max(g["x1"] for g in grp)), int(max(g["y1"] for g in grp))]
-            for grp in groups if sum(g["w"] for g in grp) >= W * 0.08]
+    out = []
+    for grp in groups:
+        if sum(g["w"] for g in grp) < W * 0.08:
+            continue
+        x0, x1 = int(min(g["x0"] for g in grp)), int(max(g["x1"] for g in grp))
+        bl = np.concatenate([g["bl"] for g in grp])
+        bd = np.concatenate([g["bd"] for g in grp])
+        slope = float(np.polyfit(bl[:, 0], bl[:, 1], 1)[0]) if np.ptp(bl[:, 0]) > 0 else 0.0
+        dy = int(round(slope * (x1 - x0)))
+        if abs(dy) < 8:                                    # level enough: the box around it
+            out.append([x0, int(bd[:, 1].min()), x1, int(bd[:, 1].max())])
+            continue
+        rel = bd[:, 1] - slope * (bd[:, 0] - x0)           # heights as if the line lay level, at its left end
+        out.append([x0, int(rel.min()), x1, int(rel.max()), dy])
+    return out
 
 
 def _finder(jobs: list[dict]):
@@ -160,8 +294,7 @@ def crop(jobs: list[dict]) -> dict:
         out = Path(j["out_dir"])
         out.mkdir(parents=True, exist_ok=True)
         for ln in j["lines"]:
-            x0, y0, x1, y1 = ln["bbox"]
-            im.crop((x0, y0, x1, y1)).save(out / f"{ln['name']}.png")
+            line_image(im, ln["bbox"]).save(out / f"{ln['name']}.png")
             (out / f"{ln['name']}.gt.txt").write_text(ln["text"], encoding="utf-8")
             n += 1
     return {"lines": n}
@@ -362,22 +495,30 @@ def evaluate(model: str, lines: list[str]) -> dict:
 # --- The book's line model ------------------------------------------------------------------------------
 
 def _pagexml(image: str, size: tuple[int, int], lines: list[list[int]]) -> str:
-    """A page and its confirmed lines as PageXML, for ketos segtrain: each box as a line region, its
-    baseline three quarters of the way down (where the letters sit)."""
+    """A page and its confirmed lines as PageXML, for ketos segtrain: each box as a line region (a
+    parallelogram for a slanted line), its baseline three quarters of the way down (where the letters sit)."""
     from xml.sax.saxutils import quoteattr
 
     out = []
-    for i, (x0, y0, x1, y1) in enumerate(lines):
+    for i, b in enumerate(lines):
+        x0, y0, x1, y1 = b[:4]
+        dy = b[4] if len(b) > 4 else 0
         by = int(y0 + 0.75 * (y1 - y0))
-        out.append(f'<TextLine id="l{i}"><Coords points="{x0},{y0} {x1},{y0} {x1},{y1} {x0},{y1}"/>'
-                   f'<Baseline points="{x0},{by} {x1},{by}"/></TextLine>')
+        out.append(f'<TextLine id="l{i}"><Coords points="{x0},{y0} {x1},{y0 + dy} {x1},{y1 + dy} {x0},{y1}"/>'
+                   f'<Baseline points="{x0},{by} {x1},{by + dy}"/></TextLine>')
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<PcGts xmlns="http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15">'
             f'<Page imageFilename={quoteattr(image)} imageWidth="{size[0]}" imageHeight="{size[1]}">'
             f'<TextRegion id="r0"><Coords points="0,0 {size[0]},0 {size[0]},{size[1]} 0,{size[1]}"/>{"".join(out)}</TextRegion></Page></PcGts>\n')
 
 
 def _match(found: list[list[int]], truth: list[list[int]]) -> tuple[int, int]:
-    """(confirmed lines found, found lines matching nothing): a match overlaps by half its height and width."""
+    """(confirmed lines found, found lines matching nothing): a match overlaps by half its height and width
+    (of the level boxes around slanted lines)."""
+    def level(b):
+        d = b[4] if len(b) > 4 else 0
+        return [b[0], b[1] + min(0, d), b[2], b[3] + max(0, d)]
+    found, truth = [level(b) for b in found], [level(b) for b in truth]
+
     def ok(a, b):
         h = min(a[3], b[3]) - max(a[1], b[1])
         w = min(a[2], b[2]) - max(a[0], b[0])
@@ -452,12 +593,25 @@ def read(model: str, jobs: list[dict]) -> dict:
     for j in jobs:
         im = Image.open(j["image"]).convert("L")
         boxes = lines_of(j)
-        seg = Segmentation(type="bbox", imagename=j["image"], text_direction="horizontal-lr", script_detection=False,
-                           lines=[BBoxLine(id=f"l{i}", bbox=tuple(b)) for i, b in enumerate(boxes)])
+        if any(len(b) > 4 for b in boxes):                 # slanted lines: each read from its image sheared level
+            recs = []
+            for b in boxes:
+                li = line_image(im, b)
+                one = Segmentation(type="bbox", imagename=j["image"], text_direction="horizontal-lr", script_detection=False,
+                                   lines=[BBoxLine(id="l0", bbox=(0, 0, li.width, li.height))])
+                recs.append(next(iter(run(li, one)), None))
+        else:
+            seg = Segmentation(type="bbox", imagename=j["image"], text_direction="horizontal-lr", script_detection=False,
+                               lines=[BBoxLine(id=f"l{i}", bbox=tuple(b)) for i, b in enumerate(boxes)])
+            recs = run(im, seg) if boxes else []
         lines = []
-        for b, rec in zip(boxes, run(im, seg) if boxes else []):
+        for b, rec in zip(boxes, recs):
+            if rec is None:
+                continue
             conf = round(100 * float(np.mean(rec.confidences)), 1) if rec.confidences else None
-            lines.append({"text": unicodedata.normalize("NFC", rec.prediction).strip(), "conf": conf, "bbox": b})
+            d = b[4] if len(b) > 4 else 0                  # bbox: the level box around it; line: the slanted box
+            lines.append({"text": unicodedata.normalize("NFC", rec.prediction).strip(), "conf": conf,
+                          "bbox": [b[0], b[1] + min(0, d), b[2], b[3] + max(0, d)], **({"line": list(b)} if d else {})})
         pages.append({"image": j["image"], "lines": lines})
     return {"pages": pages}
 
@@ -466,6 +620,8 @@ def main(argv: list[str]) -> None:
     cmd, args = argv[0], argv[1:]
     if cmd == "segment":
         res = segment(json.loads(Path(args[0]).read_text(encoding="utf-8")))
+    elif cmd == "rule":
+        res = rule(json.loads(Path(args[0]).read_text(encoding="utf-8")))
     elif cmd == "crop":
         res = crop(json.loads(Path(args[0]).read_text(encoding="utf-8")))
     elif cmd == "pracalit":

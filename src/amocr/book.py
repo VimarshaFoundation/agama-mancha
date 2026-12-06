@@ -100,7 +100,8 @@ def export(work: Work) -> Path:
             for f in src.glob("*.*"):
                 if f.suffix in (".json", ".txt"):
                     shutil.copy2(f, dst / f.name)
-        for name, ext in (("lines.json", "json"), ("lines-history.jsonl", "history.jsonl")):   # confirmed line positions
+        for name, ext in (("lines.json", "json"), ("lines-history.jsonl", "history.jsonl"),   # confirmed line positions
+                          ("lines-proposed.json", "proposed.json")):                       # and proposed ones
             f = work.page_dir(p) / name
             if f.exists():
                 (out / "lines").mkdir(exist_ok=True)
@@ -160,7 +161,9 @@ def merge_in(work: Work, folder: Path) -> dict[str, int]:
         counts["groundtruth"] += f.suffix == ".txt"
     for f in sorted((folder / "lines").glob("p[0-9]*.*")):               # confirmed line positions
         page = int(f.name[1:5])
-        dst = work.page_dir(page) / ("lines.json" if f.name.endswith(".json") and not f.name.endswith("history.jsonl") else "lines-history.jsonl")
+        name = ("lines-proposed.json" if f.name.endswith(".proposed.json") else "lines-history.jsonl"
+                if f.name.endswith(".history.jsonl") else "lines.json")
+        dst = work.page_dir(page) / name
         if dst.exists():
             counts["kept_local"] += dst.read_bytes() != f.read_bytes()
             continue

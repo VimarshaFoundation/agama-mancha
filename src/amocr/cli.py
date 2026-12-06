@@ -603,6 +603,16 @@ def cmd_htr(work: Work, args) -> None:
         for p, m in sorted(r["mismatched"].items()):
             print(f"  p{p}: {m['transcribed']} lines transcribed, {m['on_image']} found on the image: not used "
                   "(check the line breaks, or the page has marks the line finder took for lines)")
+    elif args.action == "propose":
+        if not args.counts:
+            raise SystemExit("propose needs --counts, lines per leaf by page, e.g. --counts '3-22:5+5,23:5+4'")
+        try:
+            counts = htr.parse_counts(args.counts)
+        except ValueError as e:
+            raise SystemExit(str(e))
+        r = htr.propose(work, image_of, {p: c for p, c in counts.items() if 1 <= p <= len(rows)}, who=args.by)
+        print(f"{len(r['proposed'])} pages have proposed lines, to check in Proofread → Lines"
+              + (f"; left alone (lines already confirmed): {r['skipped_confirmed']}" if r["skipped_confirmed"] else ""))
     elif args.action == "segtrain":
         info = htr.segtrain(work, image_of, epochs=args.epochs)
         print(f"{work.id} line model {info['version']}: trained on {info['train_pages']} pages with confirmed lines; on "
@@ -1458,8 +1468,11 @@ def main(argv: list[str] | None = None) -> None:
                  ("note", "anything else (condition, colophon …)")):
         p.add_argument(f"--{k}", help=h)
     p = book_cmd("htr", cmd_htr, pages=True,
-                 help="a model for a manuscript's hand: lines (training data), train, read (the untranscribed pages)")
-    p.add_argument("action", choices=["lines", "check", "train", "read", "segtrain"])
+                 help="a model for a manuscript's hand: lines (training data), train, read (the untranscribed pages), "
+                      "propose (line boxes from counted lines per leaf), segtrain (the book's line model)")
+    p.add_argument("action", choices=["lines", "check", "train", "read", "segtrain", "propose"])
+    p.add_argument("--counts", help="propose: lines per leaf by page, e.g. '3-22:5+5,23:5+4' (each leaf top to bottom)")
+    p.add_argument("--by", default="Claude", help="propose: who counted the lines (default Claude)")
     p.add_argument("--model", help="check/read: 'base' (the base model for Nepalese hands) or vNNN; default the book's latest")
     p.add_argument("--epochs", type=int, help="train: a fixed number of epochs (default: until it stops improving)")
     p.add_argument("--no-base", action="store_true", help="train: from scratch, without the Pracalit base model")

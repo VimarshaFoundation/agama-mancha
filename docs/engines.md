@@ -260,6 +260,10 @@ transcribed, which then gives a first reading of the rest (`htr-vNNN` in Proofre
 - **Lines:** in order of trust, the lines a person confirmed in Proofread (Lines); else the book's own
   **line model** (Kraken's line model fine-tuned on confirmed exposures, `amocr htr <book> segtrain`,
   its fragments of one line joined across string holes); else the ink profile (`amocr/htr_worker.py`).
+  A line photographed at a slant (leaves often lie askew on the film, a line drifting by half a line
+  to a whole line across the leaf) has a slanted box, `[x0, y0, x1, y1, dy]`; its image is sheared
+  level before training or reading. Proposed lines (`amocr htr <book> propose`, from lines counted per
+  leaf) are only a start for Lines and are never used until a person confirms them.
   Kraken's ready-made line model, trained mostly on European manuscripts, missed or misplaced many
   palm-leaf lines (2 of 8 on one exposure); fine-tuned on 7 pages of a Pracalit manuscript it found
   22 of 24 lines on pages it never saw.

@@ -291,6 +291,48 @@ def check(work: Work, image_of, which: str | None = None, log=print) -> dict:
                   "unseen_only": bool(unseen), "all_lines": len(lines)}
 
 
+def parse_counts(spec: str) -> dict[int, list[int]]:
+    """Lines per leaf, by page: "3-22:5+5, 23:5+4, 92:1+3, 94:1+0" (a range of pages, then each leaf's
+    count, top to bottom) -> {3: [5, 5], ..., 23: [5, 4], ...}. A later entry overrides an earlier one."""
+    out: dict[int, list[int]] = {}
+    for part in re.split(r"[,\s]+", spec.strip()):
+        if not part:
+            continue
+        m = re.fullmatch(r"(\d+)(?:-(\d+))?:(\d+(?:\+\d+)*)", part)
+        if not m:
+            raise ValueError(f"{part!r}: write PAGE:COUNT+COUNT or FIRST-LAST:COUNT+COUNT, e.g. 3-22:5+5")
+        a, b = int(m[1]), int(m[2] or m[1])
+        if b < a:
+            raise ValueError(f"{part!r}: the range runs backwards")
+        counts = [int(x) for x in m[3].split("+")]
+        if not any(counts) or max(counts) > 40:
+            raise ValueError(f"{part!r}: counts must be lines per leaf (1 to 40)")
+        for pg in range(a, b + 1):
+            out[pg] = counts
+    return out
+
+
+def propose(work: Work, image_of, counts: dict[int, list[int]], who: str = "Claude", log=print) -> dict:
+    """Proposed lines for pages whose lines per leaf were counted: placed by even ruling (htr_worker.
+    rule_lines), saved as lines-proposed.json for a person to check in Proofread → Lines. Pages whose
+    lines a person has already confirmed are left alone."""
+    from . import pagelines
+
+    todo = [p for p in sorted(counts) if not pagelines.confirmed(work, p)]
+    skipped = sorted(set(counts) - set(todo))
+    jobs = [{"image": str(image_of(p)), "counts": counts[p]} for p in todo]
+    done = {}
+    for i in range(0, len(jobs), 10):
+        res = worker("rule", _jobs_file(jobs[i:i + 10]))["pages"]
+        for p, pg in zip(todo[i:i + 10], res):
+            note = "lines per leaf counted by " + who + ": " + "+".join(map(str, counts[p]))
+            pagelines.save_proposed(work, p, pg["lines"], who, note)
+            done[p] = len(pg["lines"])
+            log(f"p{p}: {len(pg['lines'])} lines proposed ({'+'.join(map(str, counts[p]))}), "
+                f"{sum(len(b) > 4 for b in pg['lines'])} slanted")
+    return {"proposed": done, "skipped_confirmed": skipped}
+
+
 def segtrain(work: Work, image_of, epochs: int | None = None, log=print) -> dict:
     """The book's own line model, from the pages whose lines a person confirmed (Proofread → Lines)."""
     from . import pagelines

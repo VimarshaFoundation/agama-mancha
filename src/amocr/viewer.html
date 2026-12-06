@@ -50,12 +50,15 @@ main { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
 #lineed .lb { position: absolute; border: 2px solid #2563eb; background: rgba(37, 99, 235, .08); cursor: move; border-radius: 2px; touch-action: none; }
 #lineed .lb.odd { border-color: #c2410c; background: rgba(194, 65, 12, .08); }
 #lineed .lb.sel { outline: 3px solid #16a34a; outline-offset: 1px; background: rgba(22, 163, 74, .14); }
+#lineed .lb { transform-origin: 0 0; }
+#lineed .lb .tilt { position: absolute; right: -7px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: #16a34a; border: 2px solid var(--bg); cursor: ns-resize; display: none; }
+#lineed .lb.sel .tilt { display: block; }
 #lineed .lb span { position: absolute; left: 2px; top: 50%; transform: translateY(-50%); opacity: .9; font: 600 11px/1 system-ui, sans-serif; background: var(--bg); color: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 3px; pointer-events: none; }
 #lineed.adding, #lineed.adding .lb { cursor: crosshair; }
 #linebar { display: none; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 24px; border-bottom: 1px solid var(--line); font-size: 13px; }
 #linebar.on { display: flex; }
 #linebar button.on { outline: 2px solid #16a34a; }
-#box { position: absolute; border: 2px solid var(--hl-border); background: var(--hl); pointer-events: none; display: none; border-radius: 2px; }
+#box { position: absolute; border: 2px solid var(--hl-border); background: var(--hl); pointer-events: none; display: none; border-radius: 2px; transform-origin: 0 0; }
 #textpane { background: var(--panel); padding: 12px 20px 40px; }
 .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 10px; font-size: 13px; }
 .ln { padding: 0 6px; border-radius: 4px; white-space: pre-wrap; }
@@ -384,12 +387,18 @@ const step = (d) => { const i = S.pages.findIndex((p) => p.page === S.page); con
 $("prev").onclick = () => step(-1); $("next").onclick = () => step(1);
 document.addEventListener("keydown", (e) => { if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT" || S.mode === "sugg") return; if (e.key === "ArrowLeft") step(-1); if (e.key === "ArrowRight") step(1); });
 
+// A line box is [x0, y0, x1, y1], or [x0, y0, x1, y1, dy] for a line at a slant: y0..y1 at its left end,
+// y0+dy..y1+dy at its right end (a parallelogram). Drawn as a box sheared from its top left corner.
+const slantOf = (b) => (b && b.length > 4 ? b[4] : 0);
+const slantCss = (b) => (slantOf(b) ? `skewY(${Math.atan2(slantOf(b), b[2] - b[0])}rad)` : "");
+const encl = (b) => (slantOf(b) ? [b[0], b[1] + Math.min(0, b[4]), b[2], b[3] + Math.max(0, b[4])] : b);
+const midY = (b) => (b[1] + b[3]) / 2 + slantOf(b) / 2;
 let lastBox = null;
 function showBox(bbox) {
   const img = $("img"); if (!bbox || !img.naturalWidth) return;
   lastBox = bbox;
   const s = img.clientWidth / img.naturalWidth, b = $("box");
-  Object.assign(b.style, { display: "block", left: bbox[0] * s - 3 + "px", top: bbox[1] * s - 3 + "px", width: (bbox[2] - bbox[0]) * s + 6 + "px", height: (bbox[3] - bbox[1]) * s + 6 + "px" });
+  Object.assign(b.style, { display: "block", left: bbox[0] * s - 3 + "px", top: bbox[1] * s - 3 + "px", width: (bbox[2] - bbox[0]) * s + 6 + "px", height: (bbox[3] - bbox[1]) * s + 6 + "px", transform: slantCss(bbox) });
 }
 function scrollToBox(bbox) { const img = $("img"); if (!bbox || !img.naturalWidth) return; const s = img.clientWidth / img.naturalWidth; const pane = $("imgpane"); const y = bbox[1] * s; if (y < pane.scrollTop + 40 || y > pane.scrollTop + pane.clientHeight - 60) pane.scrollTo({ top: y - pane.clientHeight / 3, behavior: "smooth" }); }
 
@@ -489,12 +498,15 @@ const fixBars = (s) => s.replace(/\|\|/g, "॥").replace(/\|/g, "।").replace(/
 const fixVerseDigits = (s) => s.replace(/([।॥])([^।॥\n]{0,12}?)॥/g, (m, a, mid) => a + mid.replace(/[0-9]/g, (d) => "०१२३४५६७८९"[d]) + "॥");
 
 // ---- Lines: where each written line is on the image, checked by a person ----------------------------
-// The same for every book. Boxes start from the confirmed lines, else the engines' (positionLines);
-// they are kept in the image's own pixels, so zoom doesn't change them.
-const LE = { on: false, lines: [], sel: -1, undo: [], adding: false, dirty: false };
+// The same for every book. Boxes start from the confirmed lines, else lines proposed by Claude (counted
+// on the image, placed by machine), else the engines' (positionLines); they are kept in the image's own
+// pixels, so zoom doesn't change them. A slanted line's box is a parallelogram (slantOf).
+const LE = { on: false, lines: [], sel: -1, undo: [], adding: false, dirty: false, from: "" };
 function linesOpen() {
   LE.on = true; LE.undo = []; LE.dirty = false; LE.adding = false;
-  LE.lines = (S.data && S.data.lines && S.data.lines.lines ? S.data.lines.lines : positionLines().map((x) => x.bbox)).map((b) => b.slice());
+  const c = S.data && S.data.lines, p = S.data && S.data.proposed;
+  LE.from = c && c.lines ? "confirmed" : p && p.lines && p.lines.length ? "proposed" : "machine";
+  LE.lines = (LE.from === "confirmed" ? c.lines : LE.from === "proposed" ? p.lines : positionLines().map((x) => x.bbox)).map((b) => b.slice());
   LE.sel = LE.lines.length ? 0 : -1;
   $("lineed").classList.add("on"); $("linebar").classList.add("on"); $("linesbtn").classList.add("on"); $("box").style.display = "none";
   linesDraw();
@@ -506,19 +518,22 @@ function linesClose() {
 function linesMsg() {
   const c = S.data && S.data.lines;
   $("lcount").textContent = `${LE.lines.length} line${LE.lines.length === 1 ? "" : "s"}`;
-  $("lmsg").textContent = LE.dirty ? "changed, not confirmed yet" : c ? `confirmed by ${c.by}, ${new Date(c.at).toLocaleDateString()}` : LE.lines.length ? "found by machine: check each box against the leaf" : "no lines found: draw them with Add";
+  const p = S.data && S.data.proposed;
+  $("lmsg").textContent = LE.dirty ? "changed, not confirmed yet" : c ? `confirmed by ${c.by}, ${new Date(c.at).toLocaleDateString()}`
+    : LE.from === "proposed" ? `proposed by ${p.by}, not confirmed${p.note ? ` (${p.note})` : ""}: check each box against the leaf`
+    : LE.lines.length ? "found by machine: check each box against the leaf" : "no lines found: draw them with Add";
 }
 function linesDraw() {
   const img = $("img"), W = img.naturalWidth, H = img.naturalHeight;
   if (!W) { img.addEventListener("load", linesDraw, { once: true }); return; }
-  $("lineed").innerHTML = LE.lines.map((b, i) => `<div class="lb${i % 2 ? " odd" : ""}${i === LE.sel ? " sel" : ""}" data-i="${i}" style="left:${b[0] / W * 100}%;top:${b[1] / H * 100}%;width:${(b[2] - b[0]) / W * 100}%;height:${(b[3] - b[1]) / H * 100}%"><span>${i + 1}</span></div>`).join("");
+  $("lineed").innerHTML = LE.lines.map((b, i) => `<div class="lb${i % 2 ? " odd" : ""}${i === LE.sel ? " sel" : ""}" data-i="${i}" style="left:${b[0] / W * 100}%;top:${b[1] / H * 100}%;width:${(b[2] - b[0]) / W * 100}%;height:${(b[3] - b[1]) / H * 100}%;transform:${slantCss(b)}"><span>${i + 1}</span><i class="tilt" title="Drag up or down to tilt the box with its line ([ and ] keys)"></i></div>`).join("");
   $("lineed").classList.toggle("adding", LE.adding);
   $("ladd").classList.toggle("on", LE.adding);
   linesMsg();
 }
 function linesChange(fn) {
   LE.undo.push(JSON.stringify([LE.lines, LE.sel])); if (LE.undo.length > 100) LE.undo.shift();
-  fn(); LE.lines.sort((a, b) => a[1] + a[3] - b[1] - b[3]); LE.dirty = true; linesDraw();
+  fn(); LE.lines.sort((a, b) => midY(a) - midY(b)); LE.dirty = true; linesDraw();
 }
 function linesPoint(e) {
   const r = $("lineed").getBoundingClientRect(), img = $("img");
@@ -528,7 +543,7 @@ $("lineed").addEventListener("pointerdown", (e) => {
   if (e.button) return;
   const [x, y] = linesPoint(e);
   // Where boxes overlap, the selected one wins, so its edges can always be taken hold of.
-  const hits = document.elementsFromPoint(e.clientX, e.clientY).filter((n) => n.classList && n.classList.contains("lb"));
+  const hits = document.elementsFromPoint(e.clientX, e.clientY).map((n) => n.closest && n.closest(".lb")).filter(Boolean);
   const el = hits.find((n) => +n.dataset.i === LE.sel) || hits[0] || null;
   e.preventDefault();
   if (LE.adding || !el) {                    // draw a new box
@@ -542,41 +557,67 @@ $("lineed").addEventListener("pointerdown", (e) => {
     const up = () => {
       removeEventListener("pointermove", move); removeEventListener("pointerup", up);
       if (made >= 0) { const b = LE.lines[made]; if (b[2] - b[0] < 8 || b[3] - b[1] < 8) LE.lines.splice(made, 1); }
-      LE.lines.sort((a, b) => a[1] + a[3] - b[1] - b[3]); LE.adding = false; linesDraw();
+      LE.lines.sort((a, b) => midY(a) - midY(b)); LE.adding = false; linesDraw();
     };
     addEventListener("pointermove", move); addEventListener("pointerup", up);
     return;
   }
-  // On a box: select it; drag near an edge to move that edge, elsewhere to move the box
-  const i = +el.dataset.i, b = LE.lines[i], r = el.getBoundingClientRect(), px = 8;
-  const edge = e.clientY - r.top < px ? "t" : r.bottom - e.clientY < px ? "b" : e.clientX - r.left < px ? "l" : r.right - e.clientX < px ? "r" : "m";
+  // On a box: select it; drag near an edge to move that edge, elsewhere to move the box; the round
+  // handle at its right end tilts it (the left end stays put)
+  const i = +el.dataset.i, b = LE.lines[i];
+  const edge = e.target.classList.contains("tilt") ? "tilt" : linesEdge(b, x, y);
   LE.sel = i; linesDraw();
   const orig = b.slice(), start = [x, y]; let moved = false;
   const move = (ev) => {
     const [mx, my] = linesPoint(ev), dx = mx - start[0], dy = my - start[1];
     if (!moved) { if (Math.abs(dx) + Math.abs(dy) < 3) return; moved = true; LE.undo.push(JSON.stringify([LE.lines.map((q, k) => (k === i ? orig : q)), i])); }
-    const n = orig.slice();
-    if (edge === "t") n[1] = Math.min(orig[1] + dy, orig[3] - 8); else if (edge === "b") n[3] = Math.max(orig[3] + dy, orig[1] + 8);
-    else if (edge === "l") n[0] = Math.min(orig[0] + dx, orig[2] - 8); else if (edge === "r") n[2] = Math.max(orig[2] + dx, orig[0] + 8);
-    else { n[0] += dx; n[2] += dx; n[1] += dy; n[3] += dy; }
-    LE.lines[i] = n; LE.dirty = true; linesDraw();
+    LE.lines[i] = linesDragged(orig, edge, dx, dy); LE.dirty = true; linesDraw();
   };
   const up = () => {
     removeEventListener("pointermove", move); removeEventListener("pointerup", up);
-    if (moved) { const keep = LE.lines[i]; LE.lines.sort((a, b) => a[1] + a[3] - b[1] - b[3]); LE.sel = LE.lines.indexOf(keep); linesDraw(); }
+    if (moved) { const keep = LE.lines[i]; LE.lines.sort((a, b) => midY(a) - midY(b)); LE.sel = LE.lines.indexOf(keep); linesDraw(); }
   };
   addEventListener("pointermove", move); addEventListener("pointerup", up);
 });
+// Which part of box b the image point (x, y) is on: its top or bottom edge (which slant with the box),
+// its left or right end, or the middle; within 8 screen pixels.
+function linesEdge(b, x, y) {
+  const img = $("img"), tol = 8 * img.naturalWidth / Math.max(1, img.clientWidth);
+  const along = (x - b[0]) / Math.max(1, b[2] - b[0]), top = b[1] + slantOf(b) * along, bot = b[3] + slantOf(b) * along;
+  return Math.abs(y - top) < tol ? "t" : Math.abs(y - bot) < tol ? "b" : Math.abs(x - b[0]) < tol ? "l" : Math.abs(x - b[2]) < tol ? "r" : "m";
+}
+// Box b after dragging its part `edge` by (dx, dy) image pixels. Moving an end keeps the slant, so the
+// box still follows its line; tilting moves the right end up or down.
+function linesDragged(b, edge, dx, dy) {
+  const n = b.slice(0, 4), d = slantOf(b), k = d / Math.max(1, b[2] - b[0]);
+  let nd = d;
+  if (edge === "t") n[1] = Math.min(b[1] + dy, b[3] - 8); else if (edge === "b") n[3] = Math.max(b[3] + dy, b[1] + 8);
+  else if (edge === "l") { n[0] = Math.min(b[0] + dx, b[2] - 8); n[1] = b[1] + k * (n[0] - b[0]); n[3] = b[3] + k * (n[0] - b[0]); nd = k * (n[2] - n[0]); }
+  else if (edge === "r") { n[2] = Math.max(b[2] + dx, b[0] + 8); nd = k * (n[2] - n[0]); }
+  else if (edge === "tilt") nd = Math.max(-(n[2] - n[0]), Math.min(n[2] - n[0], d + dy));
+  else { n[0] += dx; n[2] += dx; n[1] += dy; n[3] += dy; }
+  const out = n.map(Math.round); nd = Math.round(nd);
+  if (nd) out.push(nd);
+  return out;
+}
+const linesTilt = (by) => { if (LE.sel < 0) return; linesChange(() => { const b = LE.lines[LE.sel]; LE.lines[LE.sel] = linesDragged(b, "tilt", 0, by); }); };
 $("lineed").addEventListener("pointermove", (e) => {     // the cursor shows what a drag will do
-  const el = e.target.closest(".lb"); if (!el || LE.adding) return;
-  const r = el.getBoundingClientRect(), px = 8;
-  el.style.cursor = e.clientY - r.top < px || r.bottom - e.clientY < px ? "ns-resize" : e.clientX - r.left < px || r.right - e.clientX < px ? "ew-resize" : "move";
+  const el = e.target.closest(".lb"); if (!el || LE.adding || e.target.classList.contains("tilt")) return;
+  const [x, y] = linesPoint(e), edge = linesEdge(LE.lines[+el.dataset.i], x, y);
+  el.style.cursor = edge === "t" || edge === "b" ? "ns-resize" : edge === "l" || edge === "r" ? "ew-resize" : "move";
 });
 $("linesbtn").onclick = () => (LE.on ? linesClose() : linesOpen());
 $("lclose").onclick = linesClose;
 $("ladd").onclick = () => { LE.adding = !LE.adding; linesDraw(); };
-const linesSplit = () => { if (LE.sel < 0) return; linesChange(() => { const b = LE.lines[LE.sel], m = Math.round((b[1] + b[3]) / 2); LE.lines.splice(LE.sel, 1, [b[0], b[1], b[2], m], [b[0], m, b[2], b[3]]); }); };
-const linesJoin = () => { if (LE.sel < 0 || LE.sel + 1 >= LE.lines.length) return; linesChange(() => { const a = LE.lines[LE.sel], b = LE.lines[LE.sel + 1]; LE.lines.splice(LE.sel, 2, [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]); }); };
+const linesSplit = () => { if (LE.sel < 0) return; linesChange(() => { const b = LE.lines[LE.sel], m = Math.round((b[1] + b[3]) / 2), d = slantOf(b) ? [b[4]] : []; LE.lines.splice(LE.sel, 1, [b[0], b[1], b[2], m, ...d], [b[0], m, b[2], b[3], ...d]); }); };
+// Joined: the box around both, at their average slant
+const linesJoin = () => { if (LE.sel < 0 || LE.sel + 1 >= LE.lines.length) return; linesChange(() => {
+  const a = LE.lines[LE.sel], b = LE.lines[LE.sel + 1], x0 = Math.min(a[0], b[0]), x1 = Math.max(a[2], b[2]);
+  const ka = slantOf(a) / Math.max(1, a[2] - a[0]), kb = slantOf(b) / Math.max(1, b[2] - b[0]), k = (ka + kb) / 2;
+  const at = (q, kq, y) => y + kq * (x0 - q[0]);         // a box's edge height at x0, along its own slant
+  const y0 = Math.min(at(a, ka, a[1]), at(b, kb, b[1])), y1 = Math.max(at(a, ka, a[3]), at(b, kb, b[3])), d = Math.round(k * (x1 - x0));
+  LE.lines.splice(LE.sel, 2, [x0, Math.round(y0), x1, Math.round(y1), ...(d ? [d] : [])]);
+}); };
 const linesDel = () => { if (LE.sel < 0) return; linesChange(() => { LE.lines.splice(LE.sel, 1); LE.sel = Math.min(LE.sel, LE.lines.length - 1); }); };
 const linesUndo = () => { const u = LE.undo.pop(); if (!u) return; [LE.lines, LE.sel] = JSON.parse(u); LE.dirty = true; linesDraw(); };
 $("lsplit").onclick = linesSplit; $("ljoin").onclick = linesJoin; $("ldel").onclick = linesDel; $("lundo").onclick = linesUndo;
@@ -591,6 +632,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); linesDel(); }
   else if (e.key === "s" || e.key === "S") linesSplit();
   else if (e.key === "j" || e.key === "J") linesJoin();
+  else if (e.key === "[" || e.key === "]") linesTilt((e.key === "]" ? 1 : -1) * (e.shiftKey ? 20 : 4));
   else if ((e.metaKey || e.ctrlKey) && e.key === "z") { e.preventDefault(); linesUndo(); }
   else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); LE.sel = Math.max(0, Math.min(LE.lines.length - 1, LE.sel + (e.key === "ArrowDown" ? 1 : -1))); linesDraw(); }
   else if (e.key === "Escape") { LE.adding = false; linesDraw(); }
@@ -614,7 +656,7 @@ function positionLines() {
     };
     return S.data.lines.lines.map((bb) => {
       let best = null, score = 0.5;
-      for (const t of T) { const o = overlap(bb, t.bbox); if (o > score) { score = o; best = t; } }
+      for (const t of T) { const o = overlap(encl(bb), t.bbox); if (o > score) { score = o; best = t; } }
       return { text: "", bbox: bb, conf: best ? best.conf : 100 };
     });
   }
@@ -626,7 +668,7 @@ function positionLines() {
     // order Start from prefers (a manuscript's own model before its base model).
     const other = Object.entries(S.data.results).filter(([l, r]) => l !== "groundtruth" && boxed(r))
       .sort(([a], [b]) => readingRank(a) - readingRank(b) || b.localeCompare(a)).map(([, r]) => r.lines)[0];
-    return (other || []).map((ln) => ({ text: ln.text, bbox: ln.bbox, conf: ln.conf != null ? ln.conf : 100 }));
+    return (other || []).map((ln) => ({ text: ln.text, bbox: ln.line || ln.bbox, conf: ln.conf != null ? ln.conf : 100 }));   // line: a slanted line's own box
   }
   const overlap = (a, b) => {
     const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
