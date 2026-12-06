@@ -56,7 +56,8 @@ def gt_paths(work: Work, page: int) -> tuple[Path, Path]:
 
 
 # What Proofread starts from when a page has no saved text: Claude's reading, else Surya, else Tesseract.
-DRAFT_ORDER = ("claude-code-review-", "claude-code-screen-", "claude-code-correct-", "claude-code-direct-") + BASES
+# A manuscript's own model (htr-vNNN, amocr.htr) comes after Claude's and before the print engines.
+DRAFT_ORDER = ("claude-code-review-", "claude-code-screen-", "claude-code-correct-", "claude-code-direct-", "htr-") + BASES
 
 
 def best_reading(work: Work, page: int) -> tuple[str, dict] | None:

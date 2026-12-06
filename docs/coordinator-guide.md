@@ -120,6 +120,29 @@ unchanged result makes no new build) in the material folder ([material-folder.md
 - A unit is *validated* or *proofread* only if all its pages are; otherwise *draft*.
 - `build.json` lists, per chapter, verse numbers missing or seen twice: places for a proofreader to look.
 
+### Manuscripts: a model for the scribe's hand
+
+No engine reads an old hand, so a manuscript's first pages are typed by people (Start transcribing).
+Once a few are saved, a model trained on them gives a first reading of the rest, which transcribers
+correct instead of typing from nothing (docs/engines.md, "Manuscripts").
+
+1. **Once per machine** (hours; downloads 500 MB): `uv run amocr htr-base` trains the base model for
+   Nepalese hands from the Pracalit ground truth (CC BY 4.0).
+2. **Check the pairing:** `uv run amocr htr <book> lines` finds the lines on each saved page's image and
+   pairs them, in order, with the transcription's lines (folio marks and `[margin: …]` aren't lines of
+   the main text; a line with `[…]` is left out). A page whose counts differ is listed and not used:
+   usually a line break typed differently from the leaf, or a mark the line finder took for a line.
+3. **Train:** `uv run amocr htr <book> train` fine-tunes the base on the book's lines (about 100 lines,
+   5 to 10 exposures, is a useful start; it refuses below 20). It holds whole pages back, reads them,
+   and prints the **character error rate** with a few examples, kept with the model as `vNNN`.
+4. **Read the rest:** `uv run amocr htr <book> read [--pages 20-40]` gives every page nobody has saved a
+   reading `htr-vNNN`, shown in Proofreading like any engine's, as the starting text.
+5. **Repeat:** each corrected page is more training data. Train again after every 10 or so pages, and
+   read again: the newer model's reading (`htr-v002` …) becomes the starting text, beside the older one.
+
+A reading at 10% error still saves most of the typing, but its mistakes look plausible: check every
+letter against the leaf, as with any machine reading.
+
 ### Manuscripts: passages and exports
 
 A manuscript is transcribed by hand (docs/proofreading-guide.md, "Manuscripts"), so it is assembled

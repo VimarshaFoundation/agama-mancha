@@ -102,14 +102,20 @@ def _run_pages(work: Work, rows: list[dict], pages: list[int], engine, force=Fal
             quiet or print(f"p{p}: already done ({out.name})")
             continue
         res = engine.run(_image(work, row))
-        rec = res.to_json() | {
-            "work": work.id, "page": p, "operator": operator, "amocr_version": __version__,
-            "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        }
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
-        out.with_suffix(".txt").write_text(res.text, encoding="utf-8")
+        _save_reading(work, p, engine, res, operator)
         print(f"p{p}: {engine.name} conf {res.confidence}  {res.seconds}s")
+
+
+def _save_reading(work: Work, p: int, engine, res, operator: str) -> Path:
+    out = work.page_dir(p) / "ocr" / f"{engine.label}-{engine.version()}.json"
+    rec = res.to_json() | {
+        "work": work.id, "page": p, "operator": operator, "amocr_version": __version__,
+        "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
+    out.with_suffix(".txt").write_text(res.text, encoding="utf-8")
+    return out
 
 
 # ---- per-book commands ------------------------------------------------------
@@ -568,6 +574,53 @@ def cmd_assemble(work: Work, args) -> None:
               "passages without a closing number (saved as 'unnumbered' / 'unmarked')")
     if args.push:
         cmd_push(work, args)
+
+
+def cmd_htr(work: Work, args) -> None:
+    """A model for a manuscript's hand: training lines from transcribed pages, training, reading the rest."""
+    from . import htr
+
+    if work.restricted:
+        print(f"{work.id} is restricted; this stays on this machine (Kraken runs locally), as always.")
+    rows = _inventory(work)
+    image_of = lambda p: _image(work, rows[p - 1])          # noqa: E731
+    if args.action == "lines":
+        r = htr.make_lines(work, image_of)
+        print(f"{r['lines']} training lines from {len(r['paired'])} of {r['pages']} saved pages"
+              + (f"; {r['skipped_lines']} lines with a gap left out" if r["skipped_lines"] else ""))
+        for p, m in sorted(r["mismatched"].items()):
+            print(f"  p{p}: {m['transcribed']} lines transcribed, {m['on_image']} found on the image: not used "
+                  "(check the line breaks, or the page has marks the line finder took for lines)")
+    elif args.action == "train":
+        info = htr.train(work, image_of, base=not args.no_base, epochs=args.epochs)
+        print(f"{work.id} model {info['version']}: trained on {info['train_lines']} lines, checked on "
+              f"{info['val_lines']} lines of pages it never saw ({', '.join(info['val_pages'])})")
+        print(f"  character error rate {info['cer']:.1%}" + (" (fine-tuned from the Pracalit base)" if info["base"] else " (from scratch)"))
+        for s in info["samples"][:3]:
+            print(f"  truth: {s['truth']}\n  read:  {s['read']}")
+        if info["mismatched"]:
+            print(f"  pages not used (line counts differ): {sorted(info['mismatched'])}")
+    else:
+        saved = {int(p.stem[1:]) for p in work.gt_dir.glob("p[0-9][0-9][0-9][0-9].txt")} if work.gt_dir.exists() else set()
+        pages = parse_pages(args.pages, len(rows)) if args.pages else [p for p in range(1, len(rows) + 1) if p not in saved]
+        engine = htr.HTR(work)
+        todo = [p for p in pages if args.force or not (work.page_dir(p) / "ocr" / f"htr-{engine.version()}.json").exists()]
+        operator = cfgmod.load().operator
+        print(f"reading {len(todo)} pages with model {engine.version()} (character error rate {engine.info.get('cer', 0):.1%} on unseen pages)")
+        for i in range(0, len(todo), 10):
+            batch = todo[i:i + 10]
+            for p, res in zip(batch, engine.run_many([image_of(p) for p in batch])):
+                _save_reading(work, p, engine, res, operator)
+                print(f"p{p}: {len(res.lines)} lines, confidence {res.confidence}")
+
+
+def cmd_htr_base(args) -> None:
+    """Once per machine: the Pracalit ground truth, in Devanagari, trained into a base model."""
+    from . import htr
+
+    info = htr.train_base(epochs=args.epochs)
+    print(f"base model: {info['model']}; trained on {info['train_lines']} lines, character error rate "
+          f"{info['cer']:.1%} on {info['val_lines']} lines of unseen pages")
 
 
 def cmd_manuscript(work: Work, args) -> None:
@@ -1371,6 +1424,15 @@ def main(argv: list[str] | None = None) -> None:
                  ("size", "e.g. 32 x 5 cm"), ("folios", "number of folios"), ("date", "date of copying, if known"),
                  ("note", "anything else (condition, colophon …)")):
         p.add_argument(f"--{k}", help=h)
+    p = book_cmd("htr", cmd_htr, pages=True,
+                 help="a model for a manuscript's hand: lines (training data), train, read (the untranscribed pages)")
+    p.add_argument("action", choices=["lines", "train", "read"])
+    p.add_argument("--epochs", type=int, help="train: a fixed number of epochs (default: until it stops improving)")
+    p.add_argument("--no-base", action="store_true", help="train: from scratch, without the Pracalit base model")
+    p.add_argument("--force", action="store_true", help="read: again, even pages this model has read")
+    p = plain_cmd("htr-base", cmd_htr_base,
+                  help="once per machine: train the base model for Nepalese hands (Pracalit data, CC BY 4.0)")
+    p.add_argument("--epochs", type=int, help="a fixed number of epochs (default: until it stops improving)")
     p = book_cmd("export", cmd_export, help="the saved transcription as plain text and/or TEI XML, with folio marks")
     p.add_argument("--format", choices=["txt", "tei", "both"], default="both")
     p.add_argument("--out", help="folder to write into (default data/works/<book>/exports/)")
