@@ -102,17 +102,18 @@ revisited when the evidence changes. The measurements are in [engines.md](engine
 
 ### The server
 
-- **One server, members' computers help.** The server needs no GPU and costs little; OCR, Local AI and
-  recordings run where the hardware already is.
-- **Simple first:** files, not a database; Python's own web server behind the VPS's existing HTTPS; one
-  systemd service. *Gave up:* scale and some robustness, not needed by a team this size. *Revisit* when
+- **One server, members' computers help.** OCR, Local AI and recordings run where the hardware already
+  is: on members' computers, and on the server's own Mac, which also trains and runs a manuscript's
+  models (Pages → Manuscript models).
+- **Simple first:** files, not a database; Python's own web server behind a Cloudflare Tunnel (HTTPS, no
+  open ports); launchd jobs on the Mac. *Gave up:* scale and some robustness, not needed by a team this size. *Revisit* when
   many people save at once, or the files grow unwieldy.
 - **Proton stays the store; the server syncs every 30 minutes, pushing only what changed.** An
   unchanged book isn't uploaded again. *Gave up:* up to half an hour before Proton has the latest save.
 - **Deploys come from `main` after the tests.** Every merge restarts the server for a minute or two, so
   merges are batched while people are proofreading.
-- **Members' passwords and tokens are ours for now;** a gate (Cloudflare Access or Tailscale) comes
-  before the server is opened wider ([plan](plan.md)).
+- **Members' passwords and tokens are ours for now;** a gate in front of the website (Cloudflare Access)
+  comes before the server is opened wider ([plan](plan.md)).
 
 ## Costs, in one place
 
@@ -121,5 +122,5 @@ revisited when the evidence changes. The measurements are in [engines.md](engine
 | Claude (page review, word readings, each member's questions) | each member, on their own Claude plan (Pro or higher) | a batch of ~10 pages or verses a session |
 | OCR, Local AI, the voice | nobody: members' computers | Surya ~11 s a page, Local AI 2–8 s an edit, the voice ~8 s a verse |
 | Free checks, scansion, sync | nobody: the server | instant |
-| The server | the VPS owner | about €15–40 a month |
+| The server | a Mac Studio already in use, on the free Cloudflare plan | its electricity, and the domain |
 | People | the team | proofreading and validation of every page; checking every AI reading and recording |

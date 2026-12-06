@@ -49,9 +49,10 @@ Everything is for Vimarsha's internal use. The team library holds 976 PDFs (32.8
 A members-only server (sign-in, roles, invites) where the team works from a browser. Members'
 machines connect out to it to help: OCR workers and the shared Local AI (`amocr helpers`), and each
 member's own Claude (`amocr listen`, or the Claude helper). Proton Drive stays the team's store; the
-server keeps its working copy in step with it (`amocr sync`). It runs on a Windows machine at home today
-and moves to a teammate's VPS, deployed from `main` by GitHub Actions. See
-[hosted server](hosted-server.md) and [VPS deployment](deploy-vps.md).
+server keeps its working copy in step with it (`amocr sync`). It runs at https://agamamancha.org on a Mac
+Studio, in an account of its own, reached through a Cloudflare Tunnel (no open ports), and every merge to
+`main` deploys it after the tests: [deploy-mac.md](deploy-mac.md). The same server can run at home
+([hosted server](hosted-server.md)) or on a VPS ([deploy-vps.md](deploy-vps.md)).
 
 ## The study layers
 
@@ -68,8 +69,8 @@ and moves to a teammate's VPS, deployed from `main` by GitHub Actions. See
 
 ## The path forward
 
-1. **Move the server to the VPS** ([deploy-vps.md](deploy-vps.md)): the VPS owner's setup, the deploy
-   secrets, `VPS_DEPLOY=on`; then Proton signed in there, and members pointed at it.
+1. **Done:** the server is on the internet, at https://agamamancha.org (a Mac through Cloudflare,
+   [deploy-mac.md](deploy-mac.md)), deployed from `main`, syncing with Proton every 30 minutes.
 2. **Finish the Mālinīvijayottara end to end:** every page validated, assembled, and released as the
    team's first edition (below).
 3. **Study the Vijñānabhairava completely:** every verse read word by word and checked, every recording
@@ -95,8 +96,11 @@ or a chapter is fully validated, the team releases an **edition**:
 
 ### A gate in front of the server
 
-Members sign in to the app, but on the internet a gate should come first, so nothing (pages, API,
-scans) can be reached without proving membership:
+Today the server opens no inbound ports (a Cloudflare Tunnel) and everything but the About and sign-in
+pages needs a member's sign-in or token; Cloudflare Access guards only the deploys' SSH, since helpers
+and listeners sign in with tokens, not a browser ([deploy-mac.md](deploy-mac.md)). A gate in front of
+the website itself would mean that nothing (pages, API, scans) can be reached without proving
+membership first:
 
 | | Cloudflare Tunnel + Access | Tailscale |
 |---|---|---|
@@ -105,7 +109,8 @@ scans) can be reached without proving membership:
 | Listeners and helpers | a per-person service token | work as they are |
 | A claude.ai connector later | possible (OAuth on the MCP endpoint) | not possible |
 
-Recommended: Cloudflare Tunnel + Access.
+Recommended: Cloudflare Access (the tunnel is already there), with per-person service tokens for
+listeners and helpers.
 
 ### More ways to reach each person's Claude
 
@@ -133,11 +138,12 @@ How each job trades accuracy, cost and time, with the evidence, is in [tradeoffs
 - **Claims are whole books;** a claim with no activity for 14 days may be released by anyone, recorded
   with their name.
 - **The material folder** is `[OCR Mirror]/Agama Mancha`, with the library's legible names.
-- **Deploys come from `main`**, after the tests, once switched on.
+- **Deploys come from `main`**, after the tests (switched on for the Mac).
 
 ## Open decisions
 
-1. **The gate:** Cloudflare Access or Tailscale, and who keeps the member list.
+1. **The gate:** whether to put Cloudflare Access in front of the website too (above), and who keeps
+   the member list.
 2. **Who gets accounts:** the team only, or scholars too (and then, which works).
 3. **Which more Claude routes** to offer: an own API key, a connector, or neither.
 4. **Workers:** any member may run one, or only those the coordinator approves.

@@ -86,6 +86,8 @@ def test_lines_are_paired_only_when_the_counts_agree(book, monkeypatch, tmp_path
     crop = [j for c, j in calls if c == "crop"][0][0]["lines"]
     assert [(ln["name"], ln["text"]) for ln in crop] == [("p0001-01", "एकम्"), ("p0001-02", "द्वे")]   # the line with a gap: left out
     assert r["lines"] == 2 and r["skipped_lines"] == 1
+    (book.gt_dir / "p0001.meta.json").write_text(json.dumps({"status": "blank"}), encoding="utf-8")
+    assert htr.make_lines(book, lambda p: tmp_path / f"p{p}.png")["paired"] == []   # a page marked "no text": not training data
 
 
 def test_training_refuses_with_too_few_lines(book, monkeypatch, tmp_path):

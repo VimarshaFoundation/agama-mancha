@@ -43,10 +43,10 @@ src/librarian/       the Librarian (docs/librarian.md): etext/gretil/importer (w
                      reading), study (the study chat), evals, words (word-by-word readings, scansion, roots),
                      audio (recordings), remote (calls to a hosted server), mcp_server (the librarian tool)
 scripts/voice/       read_aloud.py: verses read aloud by the local voice, in its own environment
-scripts/windows/     the home server: serve, redeploy, sync, and their scheduled tasks (docs/hosted-server.md)
-scripts/linux/       the VPS: deploy.sh, systemd units, Caddy/nginx examples (docs/deploy-vps.md)
-scripts/macos/       a Mac: launchd jobs, deploy.sh, Cloudflare Tunnel config (docs/deploy-mac.md)
-.github/workflows/   tests.yml (every push, three OSes); deploy.yml (merges to main → the VPS, once switched on)
+scripts/windows/     a server at home on Windows: serve, redeploy, sync, their scheduled tasks (docs/hosted-server.md)
+scripts/linux/       a VPS: deploy.sh, systemd units, Caddy/nginx examples (docs/deploy-vps.md)
+scripts/macos/       the team's server (a Mac): launchd jobs, deploy.sh, Cloudflare Tunnel config (docs/deploy-mac.md)
+.github/workflows/   tests.yml (every push, three OSes); deploy.yml (merges to main → the server, after the tests)
 tests/               pytest; fake_proton.py stands in for the Proton CLI
 .claude/skills/      setup (new machine), ocr-book (volunteer flow), ocr-view (viewer, chat)
 CLAUDE.md            reading rules every Claude session follows

@@ -6,10 +6,10 @@ OCR, make the Local AI edits, read verses aloud, and answer each member's own qu
 member's own Claude. The server never connects to anyone's machine. Proton Drive stays the team's store;
 the server keeps its working copy in step with it.
 
-This guide sets the server up on a Windows machine (on a home network) and connects members' machines
-to it. On a Linux VPS, the server runs as a service and updates itself from GitHub:
-[deploy-vps.md](deploy-vps.md); on a Mac, in an account of its own and reached through a Cloudflare
-Tunnel: [deploy-mac.md](deploy-mac.md). Everything about members, sync and helpers below is the same there.
+The team's server is **https://agamamancha.org**: a Mac, in an account of its own, reached through a
+Cloudflare Tunnel and deployed from GitHub on every merge ([deploy-mac.md](deploy-mac.md)). This guide
+covers what is the same on any server (members, sync, members' machines), and how to run one on a
+Windows machine on a home network; on a Linux VPS, see [deploy-vps.md](deploy-vps.md).
 
 ## The server, on Windows
 
@@ -124,7 +124,7 @@ member's own terminal:
 
 ```sh
 mkdir -p ~/.config/agama-mancha
-nano ~/.config/agama-mancha/hosted.env     # AGAMA_SERVER=http://<server>:8770  and  AGAMA_TOKEN=am_…
+nano ~/.config/agama-mancha/hosted.env     # AGAMA_SERVER=https://agamamancha.org  and  AGAMA_TOKEN=am_…
 chmod 600 ~/.config/agama-mancha/hosted.env
 uv run librarian hosted check              # never prints the token
 ```
@@ -133,7 +133,7 @@ uv run librarian hosted check              # never prints the token
 |---|---|
 | `connected to … as <name>` | ready |
 | `… is this machine's own address` | the file has this machine's address; use the server's |
-| `can't reach …` | the server isn't running, the machines aren't on the same network, or a firewall blocks port 8770 |
+| `can't reach …` | the address is wrong, or the server isn't running (for a server at home: the machines aren't on the same network, or a firewall blocks port 8770) |
 | `reached …, but it refused` | the token is wrong or was re-issued |
 
 On a Mac, macOS may block Python from reaching other machines on the home network; the tools notice and
@@ -184,6 +184,6 @@ Word-by-word readings and verses read aloud are made on members' machines and se
 
 ## Not there yet
 
-The server speaks plain HTTP, which is fine on a home network; on the internet it sits behind HTTPS
-([deploy-vps.md](deploy-vps.md)) and, later, a gate ([plan](plan.md)). Data stays in files; members'
-data is backed up by hand.
+Data stays in files, not a database. The website has no gate in front of the app's own sign-in yet
+([plan](plan.md), "A gate in front of the server"). A server at home speaks plain HTTP, which is fine
+on a home network only; on the internet it sits behind HTTPS (the Cloudflare Tunnel, or a VPS's).
