@@ -591,6 +591,12 @@ def cmd_htr(work: Work, args) -> None:
         for p, m in sorted(r["mismatched"].items()):
             print(f"  p{p}: {m['transcribed']} lines transcribed, {m['on_image']} found on the image: not used "
                   "(check the line breaks, or the page has marks the line finder took for lines)")
+    elif args.action == "segtrain":
+        info = htr.segtrain(work, image_of, epochs=args.epochs)
+        print(f"{work.id} line model {info['version']}: trained on {info['train_pages']} pages with confirmed lines; on "
+              f"{info['val_pages']} pages it never saw it found {info['found']} of {info['val_lines']} lines "
+              f"({info['recall']:.0%}), with {info['extra']} extra")
+        print("  from now on, pages without confirmed lines get their lines from this model (lines, check, train, read)")
     elif args.action == "check":
         r = htr.check(work, image_of, args.model)
         print(f"model {r['model']}: character error rate {r['cer']:.1%} on {r['lines']} transcribed lines"
@@ -623,7 +629,7 @@ def cmd_htr(work: Work, args) -> None:
               + (f" (character error rate {cer:.1%} on unseen pages{' of its training manuscripts' if engine.version() == 'base' else ''})" if cer is not None else ""))
         for i in range(0, len(todo), 10):
             batch = todo[i:i + 10]
-            for p, res in zip(batch, engine.run_many([image_of(p) for p in batch])):
+            for p, res in zip(batch, engine.read_pages(work, batch, image_of)):
                 _save_reading(work, p, engine, res, operator)
                 print(f"p{p}: {len(res.lines)} lines, confidence {res.confidence}")
 
@@ -1440,7 +1446,7 @@ def main(argv: list[str] | None = None) -> None:
         p.add_argument(f"--{k}", help=h)
     p = book_cmd("htr", cmd_htr, pages=True,
                  help="a model for a manuscript's hand: lines (training data), train, read (the untranscribed pages)")
-    p.add_argument("action", choices=["lines", "check", "train", "read"])
+    p.add_argument("action", choices=["lines", "check", "train", "read", "segtrain"])
     p.add_argument("--model", help="check/read: 'base' (the base model for Nepalese hands) or vNNN; default the book's latest")
     p.add_argument("--epochs", type=int, help="train: a fixed number of epochs (default: until it stops improving)")
     p.add_argument("--no-base", action="store_true", help="train: from scratch, without the Pracalit base model")

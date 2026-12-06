@@ -128,20 +128,27 @@ correct instead of typing from nothing (docs/engines.md, "Manuscripts").
 
 1. **Once per machine** (hours; downloads 500 MB): `uv run amocr htr-base` trains the base model for
    Nepalese hands from the Pracalit ground truth (CC BY 4.0).
-2. **Check the pairing:** `uv run amocr htr <book> lines` finds the lines on each saved page's image and
+2. **Lines first.** In Proofread, **Lines** shows the boxes found on each exposure; people correct and
+   confirm them (docs/proofreading-guide.md). After 5 or more exposures (10 to 20 is better; an
+   exposure takes a minute or two), `uv run amocr htr <book> segtrain` trains the book's own **line
+   model** (Kraken's, fine-tuned; about 6 minutes for 7 pages) and prints how many lines it finds on
+   confirmed pages it never saw. From then on every page without confirmed lines gets its lines from
+   that model instead of the ink profile, in every step below; confirmed lines always come first.
+   Train it again as more exposures are confirmed.
+3. **Check the pairing:** `uv run amocr htr <book> lines` finds the lines on each saved page's image and
    pairs them, in order, with the transcription's lines (folio marks and `[margin: …]` aren't lines of
    the main text; a line with `[…]` is left out). A page whose counts differ is listed and not used:
    usually a line break typed differently from the leaf, or a mark the line finder took for a line.
-3. **Measure the base model first:** `uv run amocr htr <book> check --model base` reads every paired line
+4. **Measure the base model first:** `uv run amocr htr <book> check --model base` reads every paired line
    and prints its character error rate on this manuscript, with the hardest lines. Under about 20%, it
    can already give the untranscribed pages a starting text: `uv run amocr htr <book> read --model base`
    (the reading `htr-base`). Above that, its mistakes would cost more than typing: train first.
-4. **Train:** `uv run amocr htr <book> train` fine-tunes the base on the book's lines (about 100 lines,
+5. **Train:** `uv run amocr htr <book> train` fine-tunes the base on the book's lines (about 100 lines,
    5 to 10 exposures, is a useful start; it refuses below 20). It holds whole pages back, reads them,
    and prints the **character error rate** with a few examples, kept with the model as `vNNN`.
-5. **Read the rest:** `uv run amocr htr <book> read [--pages 20-40]` gives every page nobody has saved a
+6. **Read the rest:** `uv run amocr htr <book> read [--pages 20-40]` gives every page nobody has saved a
    reading `htr-vNNN`, shown in Proofreading like any engine's, as the starting text.
-6. **Repeat:** each corrected page is more training data (`check` measures the latest model on pages it
+7. **Repeat:** each corrected page is more training data (`check` measures the latest model on pages it
    wasn't trained on). Train again after every 10 or so pages, and
    read again: the newer model's reading (`htr-v002` …) becomes the starting text, beside the older one.
 

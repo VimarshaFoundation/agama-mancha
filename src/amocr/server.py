@@ -574,7 +574,10 @@ class Handler(BaseHTTPRequestHandler):
                 from . import presence
 
                 presence.touch(work.id, page, me)
+                from . import pagelines
+
                 return self._json({"page": page, "results": res, "rev": _rev(work, page),
+                                   "lines": pagelines.load(work, page),
                                    "others": presence.others(work.id, page, me),
                                    "ladder": {"status": ladder.of(meta) if GT in res else "none", "me": me,
                                               "can_validate": ok, "why_not": why,
@@ -904,6 +907,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(str(e), HTTPStatus.NOT_FOUND)
             except PermissionError as e:
                 return self._err(str(e), HTTPStatus.FORBIDDEN)
+            except (ValueError, KeyError, TypeError, json.JSONDecodeError) as e:
+                return self._err(str(e))
+        if len(parts) == 4 and parts[0] == "api" and parts[3] == "lines":      # a person confirms the line positions
+            from . import pagelines
+
+            if self.hosted and self._role() == "reader":
+                return self._err("readers don't change pages", HTTPStatus.FORBIDDEN)
+            try:
+                work, page = self._work_page(parts[1:3])
+                if page is None:
+                    raise ValueError("bad page")
+                return self._json(pagelines.save(work, page, self._body().get("lines"), members.who()))
             except (ValueError, KeyError, TypeError, json.JSONDecodeError) as e:
                 return self._err(str(e))
         # Otherwise only writes ground truth for a known work and page: POST /api/<work>/<page>/groundtruth

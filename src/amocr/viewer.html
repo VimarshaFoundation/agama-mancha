@@ -45,6 +45,16 @@ main { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
 #imgpane { background: var(--bg); border-right: 1px solid var(--line); }
 #imgwrap { position: relative; margin: 12px auto; }
 #imgwrap img { display: block; width: 100%; height: auto; background: #fff; }
+#lineed { position: absolute; inset: 0; display: none; cursor: crosshair; }
+#lineed.on { display: block; }
+#lineed .lb { position: absolute; border: 2px solid #2563eb; background: rgba(37, 99, 235, .08); cursor: move; border-radius: 2px; touch-action: none; }
+#lineed .lb.odd { border-color: #c2410c; background: rgba(194, 65, 12, .08); }
+#lineed .lb.sel { outline: 3px solid #16a34a; outline-offset: 1px; background: rgba(22, 163, 74, .14); }
+#lineed .lb span { position: absolute; left: 2px; top: 50%; transform: translateY(-50%); opacity: .9; font: 600 11px/1 system-ui, sans-serif; background: var(--bg); color: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 3px; pointer-events: none; }
+#lineed.adding, #lineed.adding .lb { cursor: crosshair; }
+#linebar { display: none; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 24px; border-bottom: 1px solid var(--line); font-size: 13px; }
+#linebar.on { display: flex; }
+#linebar button.on { outline: 2px solid #16a34a; }
 #box { position: absolute; border: 2px solid var(--hl-border); background: var(--hl); pointer-events: none; display: none; border-radius: 2px; }
 #textpane { background: var(--panel); padding: 12px 20px 40px; }
 .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 10px; font-size: 13px; }
@@ -217,6 +227,7 @@ i.wn { position: absolute; top: -6px; right: -6px; min-width: 15px; height: 15px
   <button id="next" title="Next page (→)">▶</button>
   <span class="muted">zoom</span><input id="zoom" type="range" min="40" max="500" value="100" aria-label="Image zoom">
   <select id="imgfx" aria-label="Image" title="How the scan is shown (for faded or dark pages and leaves)"><option value="">Image: normal</option><option value="contrast(1.8)">More contrast</option><option value="brightness(1.35) contrast(1.4)">Brighter</option><option value="grayscale(1) contrast(2.2)">Strong contrast</option><option value="invert(1) contrast(1.3)">Invert</option></select>
+  <button id="linesbtn" title="Check where each written line is on the image: move, add, split, join or delete boxes, then confirm (what the box beside the text follows, and what a manuscript's models learn from)">Lines</button>
   <span class="grow"></span>
   <button id="chatbtn" title="Ask Claude, or have the local AI make a change you describe">Chat</button>
   <button id="theme" title="Toggle theme">◐</button>
@@ -232,6 +243,17 @@ i.wn { position: absolute; top: -6px; right: -6px; min-width: 15px; height: 15px
   <span class="grow"></span>
   <span id="status" class="muted"></span>
 </header>
+<div id="linebar" role="toolbar" aria-label="Line positions">
+  <b id="lcount"></b>
+  <button id="ladd" title="Draw a new box: drag across a line on the image">Add</button>
+  <button id="lsplit" title="Cut the selected box into two lines (S)">Split</button>
+  <button id="ljoin" title="Join the selected box with the next one (J)">Join next</button>
+  <button id="ldel" title="Delete the selected box (Delete)">Delete</button>
+  <button id="lundo" title="Undo (⌘/Ctrl Z)">Undo</button>
+  <button id="lconfirm" title="Save these line positions as checked">Confirm lines</button>
+  <button id="lclose" title="Close the line editor">Close</button>
+  <span id="lmsg" class="muted"></span>
+</div>
 <div id="chat" role="dialog" aria-label="Chat with Claude">
   <div class="head"><span class="dot" id="chatdot"></span><span id="chatstate" class="grow">…</span><a id="briefln" target="_blank" title="What this book is, its layout and conventions">Brief</a><button id="chatx" title="Close">✕</button></div>
   <div id="chatlog"></div>
@@ -245,7 +267,7 @@ i.wn { position: absolute; top: -6px; right: -6px; min-width: 15px; height: 15px
   </div>
 </div>
 <main>
-  <div class="pane" id="imgpane"><div id="imgwrap"><img id="img" alt="Page scan"><div id="box"></div></div></div>
+  <div class="pane" id="imgpane"><div id="imgwrap"><img id="img" alt="Page scan"><div id="box"></div><div id="lineed" aria-label="Line boxes"></div></div></div>
   <div class="pane" id="textpane"></div>
 </main>
 <script>
@@ -329,6 +351,7 @@ async function loadPage(page) {
     $("img").addEventListener("load", () => { showBox(b); scrollToBox(b); }, { once: true });
   }
   S.data = await api(`/api/${S.work}/${page}`);
+  if (LE.on) linesOpen();
   const labels = Object.keys(S.data.results);
   const order = (l) => (l === "groundtruth" ? "0" : l.startsWith("claude") ? "1" + l : "2" + l);
   labels.sort((a, b) => order(a).localeCompare(order(b)));
@@ -465,6 +488,114 @@ const translit = (() => {
 const fixBars = (s) => s.replace(/\|\|/g, "॥").replace(/\|/g, "।").replace(/।।/g, "॥");
 const fixVerseDigits = (s) => s.replace(/([।॥])([^।॥\n]{0,12}?)॥/g, (m, a, mid) => a + mid.replace(/[0-9]/g, (d) => "०१२३४५६७८९"[d]) + "॥");
 
+// ---- Lines: where each written line is on the image, checked by a person ----------------------------
+// The same for every book. Boxes start from the confirmed lines, else the engines' (positionLines);
+// they are kept in the image's own pixels, so zoom doesn't change them.
+const LE = { on: false, lines: [], sel: -1, undo: [], adding: false, dirty: false };
+function linesOpen() {
+  LE.on = true; LE.undo = []; LE.dirty = false; LE.adding = false;
+  LE.lines = (S.data && S.data.lines && S.data.lines.lines ? S.data.lines.lines : positionLines().map((x) => x.bbox)).map((b) => b.slice());
+  LE.sel = LE.lines.length ? 0 : -1;
+  $("lineed").classList.add("on"); $("linebar").classList.add("on"); $("linesbtn").classList.add("on"); $("box").style.display = "none";
+  linesDraw();
+}
+function linesClose() {
+  if (LE.dirty && !confirm("Close without confirming? Your changes to the lines are dropped.")) return;
+  LE.on = false; $("lineed").classList.remove("on", "adding"); $("linebar").classList.remove("on"); $("linesbtn").classList.remove("on");
+}
+function linesMsg() {
+  const c = S.data && S.data.lines;
+  $("lcount").textContent = `${LE.lines.length} line${LE.lines.length === 1 ? "" : "s"}`;
+  $("lmsg").textContent = LE.dirty ? "changed, not confirmed yet" : c ? `confirmed by ${c.by}, ${new Date(c.at).toLocaleDateString()}` : LE.lines.length ? "found by machine: check each box against the leaf" : "no lines found: draw them with Add";
+}
+function linesDraw() {
+  const img = $("img"), W = img.naturalWidth, H = img.naturalHeight;
+  if (!W) { img.addEventListener("load", linesDraw, { once: true }); return; }
+  $("lineed").innerHTML = LE.lines.map((b, i) => `<div class="lb${i % 2 ? " odd" : ""}${i === LE.sel ? " sel" : ""}" data-i="${i}" style="left:${b[0] / W * 100}%;top:${b[1] / H * 100}%;width:${(b[2] - b[0]) / W * 100}%;height:${(b[3] - b[1]) / H * 100}%"><span>${i + 1}</span></div>`).join("");
+  $("lineed").classList.toggle("adding", LE.adding);
+  $("ladd").classList.toggle("on", LE.adding);
+  linesMsg();
+}
+function linesChange(fn) {
+  LE.undo.push(JSON.stringify([LE.lines, LE.sel])); if (LE.undo.length > 100) LE.undo.shift();
+  fn(); LE.lines.sort((a, b) => a[1] + a[3] - b[1] - b[3]); LE.dirty = true; linesDraw();
+}
+function linesPoint(e) {
+  const r = $("lineed").getBoundingClientRect(), img = $("img");
+  return [Math.round((e.clientX - r.left) / r.width * img.naturalWidth), Math.round((e.clientY - r.top) / r.height * img.naturalHeight)];
+}
+$("lineed").addEventListener("pointerdown", (e) => {
+  if (e.button) return;
+  const [x, y] = linesPoint(e);
+  // Where boxes overlap, the selected one wins, so its edges can always be taken hold of.
+  const hits = document.elementsFromPoint(e.clientX, e.clientY).filter((n) => n.classList && n.classList.contains("lb"));
+  const el = hits.find((n) => +n.dataset.i === LE.sel) || hits[0] || null;
+  e.preventDefault();
+  if (LE.adding || !el) {                    // draw a new box
+    if (!LE.adding && !el) { LE.sel = -1; linesDraw(); return; }
+    const start = [x, y]; let made = -1;
+    const move = (ev) => {
+      const [mx, my] = linesPoint(ev), b = [Math.min(start[0], mx), Math.min(start[1], my), Math.max(start[0], mx), Math.max(start[1], my)];
+      if (made < 0) { LE.undo.push(JSON.stringify([LE.lines, LE.sel])); LE.lines.push(b); made = LE.lines.length - 1; } else LE.lines[made] = b;
+      LE.sel = made; LE.dirty = true; linesDraw();
+    };
+    const up = () => {
+      removeEventListener("pointermove", move); removeEventListener("pointerup", up);
+      if (made >= 0) { const b = LE.lines[made]; if (b[2] - b[0] < 8 || b[3] - b[1] < 8) LE.lines.splice(made, 1); }
+      LE.lines.sort((a, b) => a[1] + a[3] - b[1] - b[3]); LE.adding = false; linesDraw();
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", up);
+    return;
+  }
+  // On a box: select it; drag near an edge to move that edge, elsewhere to move the box
+  const i = +el.dataset.i, b = LE.lines[i], r = el.getBoundingClientRect(), px = 8;
+  const edge = e.clientY - r.top < px ? "t" : r.bottom - e.clientY < px ? "b" : e.clientX - r.left < px ? "l" : r.right - e.clientX < px ? "r" : "m";
+  LE.sel = i; linesDraw();
+  const orig = b.slice(), start = [x, y]; let moved = false;
+  const move = (ev) => {
+    const [mx, my] = linesPoint(ev), dx = mx - start[0], dy = my - start[1];
+    if (!moved) { if (Math.abs(dx) + Math.abs(dy) < 3) return; moved = true; LE.undo.push(JSON.stringify([LE.lines.map((q, k) => (k === i ? orig : q)), i])); }
+    const n = orig.slice();
+    if (edge === "t") n[1] = Math.min(orig[1] + dy, orig[3] - 8); else if (edge === "b") n[3] = Math.max(orig[3] + dy, orig[1] + 8);
+    else if (edge === "l") n[0] = Math.min(orig[0] + dx, orig[2] - 8); else if (edge === "r") n[2] = Math.max(orig[2] + dx, orig[0] + 8);
+    else { n[0] += dx; n[2] += dx; n[1] += dy; n[3] += dy; }
+    LE.lines[i] = n; LE.dirty = true; linesDraw();
+  };
+  const up = () => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up);
+    if (moved) { const keep = LE.lines[i]; LE.lines.sort((a, b) => a[1] + a[3] - b[1] - b[3]); LE.sel = LE.lines.indexOf(keep); linesDraw(); }
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", up);
+});
+$("lineed").addEventListener("pointermove", (e) => {     // the cursor shows what a drag will do
+  const el = e.target.closest(".lb"); if (!el || LE.adding) return;
+  const r = el.getBoundingClientRect(), px = 8;
+  el.style.cursor = e.clientY - r.top < px || r.bottom - e.clientY < px ? "ns-resize" : e.clientX - r.left < px || r.right - e.clientX < px ? "ew-resize" : "move";
+});
+$("linesbtn").onclick = () => (LE.on ? linesClose() : linesOpen());
+$("lclose").onclick = linesClose;
+$("ladd").onclick = () => { LE.adding = !LE.adding; linesDraw(); };
+const linesSplit = () => { if (LE.sel < 0) return; linesChange(() => { const b = LE.lines[LE.sel], m = Math.round((b[1] + b[3]) / 2); LE.lines.splice(LE.sel, 1, [b[0], b[1], b[2], m], [b[0], m, b[2], b[3]]); }); };
+const linesJoin = () => { if (LE.sel < 0 || LE.sel + 1 >= LE.lines.length) return; linesChange(() => { const a = LE.lines[LE.sel], b = LE.lines[LE.sel + 1]; LE.lines.splice(LE.sel, 2, [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]); }); };
+const linesDel = () => { if (LE.sel < 0) return; linesChange(() => { LE.lines.splice(LE.sel, 1); LE.sel = Math.min(LE.sel, LE.lines.length - 1); }); };
+const linesUndo = () => { const u = LE.undo.pop(); if (!u) return; [LE.lines, LE.sel] = JSON.parse(u); LE.dirty = true; linesDraw(); };
+$("lsplit").onclick = linesSplit; $("ljoin").onclick = linesJoin; $("ldel").onclick = linesDel; $("lundo").onclick = linesUndo;
+$("lconfirm").onclick = async () => {
+  try {
+    const rec = await api(`/api/${S.work}/${S.page}/lines`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lines: LE.lines }) });
+    S.data.lines = rec; LE.lines = rec.lines.map((b) => b.slice()); LE.dirty = false; LE.undo = []; linesDraw();
+  } catch (err) { $("lmsg").textContent = "Couldn't save: " + err.message; }
+};
+document.addEventListener("keydown", (e) => {
+  if (!LE.on || /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+  if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); linesDel(); }
+  else if (e.key === "s" || e.key === "S") linesSplit();
+  else if (e.key === "j" || e.key === "J") linesJoin();
+  else if ((e.metaKey || e.ctrlKey) && e.key === "z") { e.preventDefault(); linesUndo(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); LE.sel = Math.max(0, Math.min(LE.lines.length - 1, LE.sel + (e.key === "ArrowDown" ? 1 : -1))); linesDraw(); }
+  else if (e.key === "Escape") { LE.adding = false; linesDraw(); }
+});
+
 // The Tesseract result with line boxes; the nth non-blank text line maps to its nth line.
 function tessLines() {
   for (const [l, r] of Object.entries(S.data.results)) if (l.startsWith("tesseract") && r.lines && r.lines.length && r.lines[0].bbox) return r.lines;
@@ -476,6 +607,17 @@ function tessLines() {
 // "Unsure" (yellow) still comes from Tesseract's confidence, matched to each line by overlap.
 function positionLines() {
   const T = tessLines();
+  if (S.data && S.data.lines && S.data.lines.lines && S.data.lines.lines.length) {   // a person confirmed them (Lines)
+    const overlap = (a, b) => {
+      const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+      return w > 0 && h > 0 ? (w * h) / ((a[2] - a[0]) * (a[3] - a[1])) : 0;
+    };
+    return S.data.lines.lines.map((bb) => {
+      let best = null, score = 0.5;
+      for (const t of T) { const o = overlap(bb, t.bbox); if (o > score) { score = o; best = t; } }
+      return { text: "", bbox: bb, conf: best ? best.conf : 100 };
+    });
+  }
   const boxed = (r) => r.lines && r.lines.length && r.lines.every((x) => x.bbox);
   const surya = Object.entries(S.data.results).filter(([l, r]) => l.startsWith("surya") && boxed(r)).map(([, r]) => r.lines).pop();
   if (!surya) {
@@ -581,7 +723,8 @@ function renderEdit() {
     ${rv.saved ? `<p class="muted" style="font-size:13px">Last saved by ${esc(rv.reviewer || "unknown")} on ${esc(rv.saved.slice(0, 10))}${rv.note ? " · note: " + esc(rv.note) : ""}</p>` : ""}
     ${res.groundtruth ? `<details class="hist" id="hist"><summary>History and changes since the OCR</summary><div id="histbody" class="muted">Loading…</div></details>` : ""}`;
   S.flash = "";
-  const ta = $("gt"), hl = $("hl"), gut = $("gut"), TL = positionLines();
+  const ta = $("gt"), hl = $("hl"), gut = $("gut");
+  let TL = positionLines(), TLfrom = S.data.lines;
   ta.value = restored ? draft.text : res[src].text;
   const pick = (s) => { const r = document.querySelector(`#ladder input[value="${s}"]`); if (r && !r.disabled) r.checked = true; };
   pick(restored && draft.status ? draft.status : (L.status === "none" ? "draft" : L.status));
@@ -595,7 +738,10 @@ function renderEdit() {
   const rows = () => { let k = -1, p = -1; return ta.value.split("\n").map((t) => ({ t, k: t.trim() ? ++k : null, p: t.trim() && !notOnImage(t) ? ++p : null })); };
   const curRow = () => ta.value.slice(0, ta.selectionStart).split("\n").length - 1;
   const curN = () => { const rs = rows(), c = curRow(); return rs[c] && rs[c].k != null ? rs[c].k + 1 : null; };
-  const tl = (r) => (r && r.p != null ? TL[r.p] : null);
+  const tl = (r) => {                       // confirmed lines (Lines) apply at once
+    if (S.data.lines !== TLfrom) { TL = positionLines(); TLfrom = S.data.lines; }
+    return r && r.p != null ? TL[r.p] : null;
+  };
   const isLow = (r) => { const x = tl(r); return !!x && x.conf < LOW; };
   const sync = () => { hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; gut.scrollTop = ta.scrollTop; };
   // What the assembler will make of this page: a tag per line, the page's place in the book, warnings.
@@ -794,7 +940,8 @@ function renderEdit() {
     $("sushint").querySelectorAll("button[data-hfx]").forEach((b) => (b.onclick = () => applyFixes(cf.filter((f) => f.id === b.dataset.hfx))));
     if (!follow) return;
     const x = tl(rs[c]);
-    if (x) { showBox(x.bbox); scrollToBox(x.bbox); } else $("box").style.display = "none";
+    if (LE.on) { if (rs[c] && rs[c].p != null && rs[c].p < LE.lines.length) { LE.sel = rs[c].p; linesDraw(); scrollToBox(LE.lines[LE.sel]); } }
+    else if (x) { showBox(x.bbox); scrollToBox(x.bbox); } else $("box").style.display = "none";
   }
   const keepDraft = () => store.set(draftKey, JSON.stringify({ text: ta.value, status: chosen(), note: $("note").value, at: new Date().toISOString() }));
   function onInput() {

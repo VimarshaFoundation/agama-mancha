@@ -100,6 +100,11 @@ def export(work: Work) -> Path:
             for f in src.glob("*.*"):
                 if f.suffix in (".json", ".txt"):
                     shutil.copy2(f, dst / f.name)
+        for name, ext in (("lines.json", "json"), ("lines-history.jsonl", "history.jsonl")):   # confirmed line positions
+            f = work.page_dir(p) / name
+            if f.exists():
+                (out / "lines").mkdir(exist_ok=True)
+                shutil.copy2(f, out / "lines" / f"p{p:04d}.{ext}")
         gt = work.gt_dir / f"p{p:04d}.txt"
         if gt.exists():
             (out / "groundtruth").mkdir(exist_ok=True)
@@ -135,7 +140,7 @@ def export(work: Work) -> Path:
 
 def merge_in(work: Work, folder: Path) -> dict[str, int]:
     """Copy results from a downloaded .amocr folder into local storage. Never overwrites local files."""
-    counts = {"results": 0, "groundtruth": 0, "kept_local": 0}
+    counts = {"results": 0, "groundtruth": 0, "kept_local": 0, "lines": 0}
     for f in sorted((folder / "pages").glob("p*/*.*")):
         page = int(f.parent.name[1:])
         dst = work.page_dir(page) / "ocr" / f.name
@@ -153,6 +158,15 @@ def merge_in(work: Work, folder: Path) -> dict[str, int]:
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(f, dst)
         counts["groundtruth"] += f.suffix == ".txt"
+    for f in sorted((folder / "lines").glob("p[0-9]*.*")):               # confirmed line positions
+        page = int(f.name[1:5])
+        dst = work.page_dir(page) / ("lines.json" if f.name.endswith(".json") and not f.name.endswith("history.jsonl") else "lines-history.jsonl")
+        if dst.exists():
+            counts["kept_local"] += dst.read_bytes() != f.read_bytes()
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(f, dst)
+        counts["lines"] += dst.name == "lines.json"
     return counts
 
 

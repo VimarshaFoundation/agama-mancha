@@ -102,6 +102,32 @@ def _saved_pages(work: Work) -> list[int]:
     return sorted(int(p.stem[1:]) for p in work.gt_dir.glob("p[0-9][0-9][0-9][0-9].txt")) if work.gt_dir.exists() else []
 
 
+def line_models_dir(work: Work) -> Path:
+    return book_dir(work) / "linemodels"
+
+
+def latest_line_model(work: Work) -> tuple[str, Path] | None:
+    d = line_models_dir(work)
+    vs = sorted(v for v in d.glob("v[0-9][0-9][0-9]") if _model_file(v)) if d.exists() else []
+    return (vs[-1].name, _model_file(vs[-1])) if vs else None
+
+
+def page_job(work: Work, page: int, image_of) -> dict:
+    """What the worker needs to find a page's lines: the lines a person confirmed, else the book's line
+    model, else (neither given) the ink profile."""
+    from . import pagelines
+
+    job = {"image": str(image_of(page))}
+    confirmed = pagelines.confirmed(work, page)
+    if confirmed:
+        job["lines"] = confirmed
+    else:
+        lm = latest_line_model(work)
+        if lm:
+            job["segmodel"] = str(lm[1])
+    return job
+
+
 def make_lines(work: Work, image_of, log=print) -> dict:
     """Line images and transcriptions for every saved page whose lines can be paired one to one."""
     pages = _saved_pages(work)
@@ -111,8 +137,9 @@ def make_lines(work: Work, image_of, log=print) -> dict:
     out.mkdir(parents=True)
     if not pages:
         return {"pages": 0, "paired": [], "mismatched": {}, "lines": 0, "skipped_lines": 0}
-    images = {p: str(image_of(p)) for p in pages}
-    found = {r["image"]: r["lines"] for r in worker("segment", _jobs_file([{"image": i} for i in images.values()]))["pages"]}
+    jobs_in = {p: page_job(work, p, image_of) for p in pages}
+    images = {p: j["image"] for p, j in jobs_in.items()}
+    found = {r["image"]: r["lines"] for r in worker("segment", _jobs_file(list(jobs_in.values())))["pages"]}
     jobs, paired, mismatched, skipped = [], [], {}, 0
     for p in pages:
         gt, meta = gt_paths(work, p)
@@ -264,6 +291,26 @@ def check(work: Work, image_of, which: str | None = None, log=print) -> dict:
                   "unseen_only": bool(unseen), "all_lines": len(lines)}
 
 
+def segtrain(work: Work, image_of, epochs: int | None = None, log=print) -> dict:
+    """The book's own line model, from the pages whose lines a person confirmed (Proofread → Lines)."""
+    from . import pagelines
+
+    pages = pagelines.pages_with_lines(work)
+    if len(pages) < 5:
+        raise SystemExit(f"{work.id}: lines confirmed on {len(pages)} pages so far; confirm at least 5 "
+                         "(10 to 20 is better) in Proofread → Lines, then train the line model")
+    prev = latest_line_model(work)
+    out = line_models_dir(work) / f"v{int(prev[0][1:]) + 1 if prev else 1:03d}"
+    jobs = [{"image": str(image_of(p)), "lines": pagelines.confirmed(work, p)} for p in pages]
+    res = worker("segtrain", _jobs_file({"pages": jobs, "out": str(out), **({"epochs": epochs} if epochs else {})}))
+    if not res.get("ok"):
+        raise SystemExit(res.get("error", "training failed") + "\n" + "\n".join(res.get("log", [])))
+    info = res | {"version": out.name, "book": work.id, "pages": pages, "kraken": KRAKEN,
+                  "date": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    (out / "model.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+    return info
+
+
 class HTR(Engine):
     """A model run on page images (the book's own, or the base model); lines found as for training."""
 
@@ -285,11 +332,18 @@ class HTR(Engine):
         return self.run_many([image])[0]
 
     def run_many(self, images: list[Path]) -> list[OcrResult]:
+        return self.read_jobs([{"image": str(i)} for i in images])
+
+    def read_pages(self, work: Work, pages: list[int], image_of) -> list[OcrResult]:
+        """Pages of the book, each with its lines found the best way it has (page_job)."""
+        return self.read_jobs([page_job(work, p, image_of) for p in pages])
+
+    def read_jobs(self, jobs: list[dict]) -> list[OcrResult]:
         import time
 
         t0 = time.time()
-        res = worker("read", str(self.model), _jobs_file([{"image": str(i)} for i in images]))["pages"]
-        per = round((time.time() - t0) / max(1, len(images)), 1)
+        res = worker("read", str(self.model), _jobs_file(jobs))["pages"]
+        per = round((time.time() - t0) / max(1, len(jobs)), 1)
         out = []
         for pg in res:
             lines = pg["lines"]

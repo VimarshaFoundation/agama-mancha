@@ -257,8 +257,12 @@ transcribed, which then gives a first reading of the rest (`htr-vNNN` in Proofre
 - **Kraken** (Apache-2.0, the engine behind eScriptorium) trains and reads. It runs in its own
   environment (`uv run --isolated --with kraken==7.3`, started by `amocr`), so its pinned dependencies
   never change the project's; nothing to install by hand.
-- **Lines:** palm leaves are found line by line by their ink profile (`amocr/htr_worker.py`), the same
-  way for training and reading. Kraken's own line finder breaks long palm-leaf lines at the string holes.
+- **Lines:** in order of trust, the lines a person confirmed in Proofread (Lines); else the book's own
+  **line model** (Kraken's line model fine-tuned on confirmed exposures, `amocr htr <book> segtrain`,
+  its fragments of one line joined across string holes); else the ink profile (`amocr/htr_worker.py`).
+  Kraken's ready-made line model, trained mostly on European manuscripts, missed or misplaced many
+  palm-leaf lines (2 of 8 on one exposure); fine-tuned on 7 pages of a Pracalit manuscript it found
+  22 of 24 lines on pages it never saw.
 - **The base model** starts from Alexander O'Neill's *Pracalit for Sanskrit and Newar MSS, 16th to
   19th C.* ground truth (SOAS, [Zenodo 10.5281/zenodo.6967421](https://doi.org/10.5281/zenodo.6967421),
   **CC BY 4.0**: credit the author), 3,182 lines converted from Newa to Devanagari letter for letter by

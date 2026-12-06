@@ -95,8 +95,61 @@ def _gray(path: str) -> np.ndarray:
     return np.asarray(Image.open(path).convert("L"))
 
 
+def _line_model(path: str | None):
+    """The book's line model (or Kraken's default one, with path "default"), loaded once."""
+    from kraken.configs import SegmentationInferenceConfig
+    from kraken.tasks import SegmentationTaskModel
+
+    net = SegmentationTaskModel.load_model(None if path == "default" else path)
+    cfg = SegmentationInferenceConfig()
+    return lambda im: net.predict(im, cfg)
+
+
+def detect_lines(run, im: Image.Image) -> list[list[int]]:
+    """Lines found by a line model, as boxes: its baselines, with the fragments of one written line (cut
+    at a string hole or a column gap) joined, since they sit at the same height."""
+    seg = run(im)
+    W = im.width
+    frags = []
+    for ln in seg.lines:
+        bl = np.array(ln.baseline, dtype=float)
+        bd = np.array(ln.boundary, dtype=float) if ln.boundary else bl
+        if len(bl) < 2 or np.ptp(bl[:, 0]) < W * 0.02:
+            continue
+        frags.append({"y": float(np.median(bl[:, 1])), "x0": bd[:, 0].min(), "x1": bd[:, 0].max(),
+                      "y0": bd[:, 1].min(), "y1": bd[:, 1].max(), "w": float(np.ptp(bl[:, 0]))})
+    if not frags:
+        return []
+    frags.sort(key=lambda f: f["y"])
+    tol = sorted(f["y1"] - f["y0"] for f in frags)[len(frags) // 2] * 0.45
+    groups = [[frags[0]]]
+    for f in frags[1:]:
+        if abs(f["y"] - np.mean([g["y"] for g in groups[-1]])) < tol:
+            groups[-1].append(f)
+        else:
+            groups.append([f])
+    return [[int(min(g["x0"] for g in grp)), int(min(g["y0"] for g in grp)), int(max(g["x1"] for g in grp)), int(max(g["y1"] for g in grp))]
+            for grp in groups if sum(g["w"] for g in grp) >= W * 0.08]
+
+
+def _finder(jobs: list[dict]):
+    """How each page's lines are found: given (confirmed by a person), the book's line model, or the ink profile."""
+    models = {}
+
+    def lines_of(j: dict) -> list[list[int]]:
+        if j.get("lines"):
+            return j["lines"]
+        if j.get("segmodel"):
+            if j["segmodel"] not in models:
+                models[j["segmodel"]] = _line_model(j["segmodel"])
+            return detect_lines(models[j["segmodel"]], Image.open(j["image"]).convert("L"))
+        return find_lines(_gray(j["image"]))
+    return lines_of
+
+
 def segment(jobs: list[dict]) -> dict:
-    return {"pages": [{"image": j["image"], "lines": find_lines(_gray(j["image"]))} for j in jobs]}
+    lines_of = _finder(jobs)
+    return {"pages": [{"image": j["image"], "lines": lines_of(j)} for j in jobs]}
 
 
 def crop(jobs: list[dict]) -> dict:
@@ -306,6 +359,86 @@ def evaluate(model: str, lines: list[str]) -> dict:
             "worst": [{"line": Path(p).name[: -len(".png")], "cer": round(c, 3), "truth": t, "read": g} for c, t, g, p in worst]}
 
 
+# --- The book's line model ------------------------------------------------------------------------------
+
+def _pagexml(image: str, size: tuple[int, int], lines: list[list[int]]) -> str:
+    """A page and its confirmed lines as PageXML, for ketos segtrain: each box as a line region, its
+    baseline three quarters of the way down (where the letters sit)."""
+    from xml.sax.saxutils import quoteattr
+
+    out = []
+    for i, (x0, y0, x1, y1) in enumerate(lines):
+        by = int(y0 + 0.75 * (y1 - y0))
+        out.append(f'<TextLine id="l{i}"><Coords points="{x0},{y0} {x1},{y0} {x1},{y1} {x0},{y1}"/>'
+                   f'<Baseline points="{x0},{by} {x1},{by}"/></TextLine>')
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<PcGts xmlns="http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15">'
+            f'<Page imageFilename={quoteattr(image)} imageWidth="{size[0]}" imageHeight="{size[1]}">'
+            f'<TextRegion id="r0"><Coords points="0,0 {size[0]},0 {size[0]},{size[1]} 0,{size[1]}"/>{"".join(out)}</TextRegion></Page></PcGts>\n')
+
+
+def _match(found: list[list[int]], truth: list[list[int]]) -> tuple[int, int]:
+    """(confirmed lines found, found lines matching nothing): a match overlaps by half its height and width."""
+    def ok(a, b):
+        h = min(a[3], b[3]) - max(a[1], b[1])
+        w = min(a[2], b[2]) - max(a[0], b[0])
+        return h > 0.5 * min(a[3] - a[1], b[3] - b[1]) and w > 0.5 * min(a[2] - a[0], b[2] - b[0])
+    hit = sum(any(ok(f, t) for f in found) for t in truth)
+    extra = sum(not any(ok(f, t) for t in truth) for f in found)
+    return hit, extra
+
+
+def segtrain(spec: dict) -> dict:
+    """spec: {pages: [{image, lines}], out, epochs?}. Fine-tunes Kraken's line model on the confirmed
+    pages (whole pages held out), then measures it on the held-out pages: lines found, extra lines."""
+    import kraken.blla
+
+    out = Path(spec["out"])
+    (out / "xml").mkdir(parents=True, exist_ok=True)
+    rnd = random.Random(spec.get("seed", 7))
+    pages = list(spec["pages"])
+    rnd.shuffle(pages)
+    n_val = max(1, round(len(pages) * 0.2))
+    val, trn = pages[:n_val], pages[n_val:]
+    files = {}
+    for k, pg in enumerate(pages):
+        im = Image.open(pg["image"])
+        f = out / "xml" / f"p{k:04d}.xml"
+        f.write_text(_pagexml(str(Path(pg["image"]).resolve()), im.size, pg["lines"]), encoding="utf-8")
+        files[id(pg)] = str(f)
+    (out / "train.txt").write_text("\n".join(files[id(p)] for p in trn) + "\n", encoding="utf-8")
+    (out / "val.txt").write_text("\n".join(files[id(p)] for p in val) + "\n", encoding="utf-8")
+    base = Path(kraken.blla.__file__).with_name("blla.mlmodel")
+    cmd = [_ketos(), "-d", spec.get("device", "auto"), "segtrain", "-f", "page", "-i", str(base), "--resize", "union",
+           "-o", str(out / "checkpoints"), "-t", str(out / "train.txt"), "-e", str(out / "val.txt"),
+           "-q", "early", "--min-epochs", "10", "--lag", "8", "--augment"]
+    if spec.get("epochs"):
+        cmd[cmd.index("-q") + 1] = "fixed"
+        cmd += ["-N", str(spec["epochs"])]
+    log = out / "train.log"
+    with log.open("w", encoding="utf-8") as fh:
+        rc = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT).returncode
+    best = _best_model(out / "checkpoints")
+    if best is None:
+        ckpts = sorted((out / "checkpoints").glob("*.ckpt"), key=lambda p: p.stat().st_mtime)
+        if ckpts:                                          # convert the newest checkpoint ourselves
+            subprocess.run([_ketos(), "convert", "-o", str(out / "checkpoints" / "best.safetensors"), str(ckpts[-1])],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            best = _best_model(out / "checkpoints")
+    if best is None:
+        tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-15:]
+        return {"ok": False, "error": f"ketos segtrain exited {rc}", "log": tail}
+    model = out / ("model" + best.suffix)
+    shutil.copy2(best, model)
+    run = _line_model(str(model))
+    hit = total = extra = 0
+    for pg in val:
+        found = detect_lines(run, Image.open(pg["image"]).convert("L"))
+        h, e = _match(found, pg["lines"])
+        hit, extra, total = hit + h, extra + e, total + len(pg["lines"])
+    return {"ok": True, "model": str(model), "train_pages": len(trn), "val_pages": len(val),
+            "val_lines": total, "found": hit, "extra": extra, "recall": round(hit / max(1, total), 3)}
+
+
 # --- Reading -----------------------------------------------------------------------------------------
 
 
@@ -314,10 +447,11 @@ def read(model: str, jobs: list[dict]) -> dict:
     from kraken.containers import BBoxLine, Segmentation
 
     run = _recogniser(model)
+    lines_of = _finder(jobs)
     pages = []
     for j in jobs:
         im = Image.open(j["image"]).convert("L")
-        boxes = j.get("lines") or find_lines(np.asarray(im))
+        boxes = lines_of(j)
         seg = Segmentation(type="bbox", imagename=j["image"], text_direction="horizontal-lr", script_detection=False,
                            lines=[BBoxLine(id=f"l{i}", bbox=tuple(b)) for i, b in enumerate(boxes)])
         lines = []
@@ -340,6 +474,8 @@ def main(argv: list[str]) -> None:
         res = train(json.loads(Path(args[0]).read_text(encoding="utf-8")))
     elif cmd == "read":
         res = read(args[0], json.loads(Path(args[1]).read_text(encoding="utf-8")))
+    elif cmd == "segtrain":
+        res = segtrain(json.loads(Path(args[0]).read_text(encoding="utf-8")))
     elif cmd == "evaluate":
         res = evaluate(args[0], json.loads(Path(args[1]).read_text(encoding="utf-8")))
     else:

@@ -53,7 +53,8 @@ def fingerprint(work: Work) -> str:
         if not root.exists():
             continue
         for f in sorted(root.rglob("*")):
-            if f.is_file() and (root != work.workdir / "pages" or (f.parent.name == "ocr" and f.suffix in (".json", ".txt"))):
+            if f.is_file() and (root != work.workdir / "pages" or (f.parent.name == "ocr" and f.suffix in (".json", ".txt"))
+                                or f.name in ("lines.json", "lines-history.jsonl")):          # confirmed line positions
                 st = f.stat()
                 h.update(f"{f.relative_to(work.workdir).as_posix()}\0{st.st_size}\0{st.st_mtime_ns}\n".encode())
     return h.hexdigest()
