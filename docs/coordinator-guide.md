@@ -139,6 +139,12 @@ correct instead of typing from nothing (docs/engines.md, "Manuscripts").
    confirmed pages it never saw. From then on every page without confirmed lines gets its lines from
    that model instead of the ink profile, in every step below; confirmed lines always come first.
    Train it again as more exposures are confirmed.
+   **From the viewer:** on a manuscript, **Pages** shows coordinators (and the one person at a local
+   viewer) a **Manuscript models** panel: how many pages have confirmed (and proposed) lines, the line
+   model and how well it did, **Train line model** (from 5 confirmed pages) and **Read pages** (with the
+   base model or the book's latest, optionally again where already read). Each runs on the server as
+   the commands above do, one job at a time per server, in the background; the panel shows who started
+   it, how long it has run and its last lines of output. A deploy or restart doesn't stop a job.
 3. **Check the pairing:** `uv run amocr htr <book> lines` finds the lines on each saved page's image and
    pairs them, in order, with the transcription's lines (folio marks and `[margin: …]` aren't lines of
    the main text; a line with `[…]` is left out). A page whose counts differ is listed and not used:

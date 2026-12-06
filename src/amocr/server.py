@@ -540,6 +540,11 @@ class Handler(BaseHTTPRequestHandler):
 
                 return self._json(grid.pages(work) | {"busy": {str(k): v for k, v in presence.busy(work.id, members.who()).items()},
                                                       "ocr": {str(k): v for k, v in ocrqueue.book_pages(work.id).items()}})
+            if parts[0] == "api" and len(parts) == 3 and parts[2] == "htr":     # Pages → Manuscript models
+                from . import htrjobs
+
+                work, _ = self._work_page(parts[1:2])
+                return self._json(htrjobs.status(work) | {"can_run": self._role() in ("coordinator", "admin")})
             if parts[0] == "api" and len(parts) == 3 and parts[2] == "patterns":
                 from . import patterns as pat
 
@@ -909,6 +914,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(str(e), HTTPStatus.NOT_FOUND)
             except PermissionError as e:
                 return self._err(str(e), HTTPStatus.FORBIDDEN)
+            except (ValueError, KeyError, TypeError, json.JSONDecodeError) as e:
+                return self._err(str(e))
+        if len(parts) == 3 and parts[0] == "api" and parts[2] == "htr":        # Pages → Manuscript models: start a job
+            from . import htrjobs
+
+            if self._role() not in ("coordinator", "admin"):
+                return self._err("only a coordinator or admin trains or runs a manuscript's models", HTTPStatus.FORBIDDEN)
+            try:
+                work, _ = self._work_page(parts[1:2])
+                b = self._body()
+                return self._json(htrjobs.start(work, str(b.get("action", "")), members.who() or "someone",
+                                                model=str(b.get("model") or ""), force=bool(b.get("force"))))
+            except RuntimeError as e:
+                return self._err(str(e), HTTPStatus.CONFLICT)
+            except LookupError as e:
+                return self._err(str(e), HTTPStatus.NOT_FOUND)
             except (ValueError, KeyError, TypeError, json.JSONDecodeError) as e:
                 return self._err(str(e))
         if len(parts) == 4 and parts[0] == "api" and parts[3] == "lines":      # a person confirms the line positions

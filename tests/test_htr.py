@@ -309,3 +309,76 @@ def test_slanted_and_proposed_lines(book, tmp_path, monkeypatch):
     (book.page_dir(2) / "lines-proposed.json").unlink()
     merge_in(book, out)
     assert pagelines.load_proposed(book, 2)["lines"] == prop["lines"] and not (book.page_dir(2) / "lines.json").exists()
+
+
+def test_manuscript_model_jobs_run_on_their_own_and_report_how_they_ended(book, monkeypatch, tmp_path):
+    import os
+    import subprocess
+    import sys
+    import time
+
+    from amocr import htrjobs, pagelines
+
+    with pytest.raises(ValueError, match="manuscript"):
+        htrjobs.start(book, "segtrain", "Test")
+    book.extra["kind"] = "manuscript"
+    with pytest.raises(ValueError, match="at least 5"):
+        htrjobs.start(book, "segtrain", "Test")
+    with pytest.raises(ValueError, match="no base model"):
+        htrjobs.start(book, "read", "Test", model="base")
+    with pytest.raises(ValueError, match="no trained model"):
+        htrjobs.start(book, "read", "Test", model="latest")
+    st = htrjobs.status(book)
+    assert st["manuscript"] and st["confirmed"] == 0 and st["job"] is None and not st["base"]
+
+    # a real job, in a process of its own: the server claims a base model, the job finds none and says so
+    monkeypatch.setattr(htr, "base_model", lambda: tmp_path / "base.safetensors")
+    job = htrjobs.start(book, "read", "Coordinator", model="base")
+    assert job["argv"] == ["htr", book.id, "read", "--model", "base"] and job["status"] == "running"
+    for _ in range(200):
+        if htrjobs.current()["status"] != "running":
+            break
+        time.sleep(0.1)
+    st = htrjobs.status(book)
+    assert st["job"]["status"] == "failed" and st["job"]["by"] == "Coordinator" and st["job"]["this_book"]
+    assert any("no base model" in ln for ln in st["job"]["tail"])
+
+    # a job whose process is gone without an outcome was stopped: interrupted
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    htrjobs._write(st["job"] | {"status": "running", "pid": dead.pid, "ended": None})
+    assert htrjobs.current()["status"] == "interrupted"
+    htrjobs._write(st["job"] | {"status": "running", "pid": os.getpid()})
+    with pytest.raises(RuntimeError, match="already busy"):
+        htrjobs.start(book, "read", "Test", model="base")
+    htrjobs._write(st["job"])
+    for p in range(1, 4):
+        pagelines.save_proposed(book, p, [[0, 0, 100, 20]], "Claude")
+    assert htrjobs.status(book)["proposed"] == 3
+
+
+def test_the_pages_view_offers_manuscript_models_to_coordinators(book):
+    import threading
+    import urllib.error
+    import urllib.request
+
+    from amocr import server
+    from amocr.catalog import load_works
+
+    works = load_works()
+    works[book.id].extra["kind"] = "manuscript"
+    server.Handler.works = works
+    srv = server.Server(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{srv.server_address[1]}/api/{book.id}"
+        assert json.loads(urllib.request.urlopen(url + "/grid").read())["manuscript"] is True
+        st = json.loads(urllib.request.urlopen(url + "/htr").read())
+        assert st["can_run"] and st["confirmed"] == 0 and st["line_model"] is None      # local: the one person may run
+        req = urllib.request.Request(url + "/htr", data=json.dumps({"action": "segtrain"}).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req)
+        assert e.value.code == 400 and "at least 5" in json.loads(e.value.read())["error"]
+    finally:
+        srv.shutdown()

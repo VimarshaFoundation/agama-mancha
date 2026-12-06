@@ -56,7 +56,8 @@ def pages(work: Work) -> dict:
     else:
         groups.append({"name": "All pages", "from": 1, "to": len(rows)})
     return {"pages": rows, "groups": groups, "counts": counts, "build": b.name if b else None,
-            "done": counts["validated"] + counts["blank"], "total": len(rows)}
+            "done": counts["validated"] + counts["blank"], "total": len(rows),
+            "manuscript": work.extra.get("kind") == "manuscript"}
 
 
 _CACHE: dict[tuple[str, int], tuple[tuple, dict]] = {}
