@@ -132,12 +132,17 @@ correct instead of typing from nothing (docs/engines.md, "Manuscripts").
    pairs them, in order, with the transcription's lines (folio marks and `[margin: …]` aren't lines of
    the main text; a line with `[…]` is left out). A page whose counts differ is listed and not used:
    usually a line break typed differently from the leaf, or a mark the line finder took for a line.
-3. **Train:** `uv run amocr htr <book> train` fine-tunes the base on the book's lines (about 100 lines,
+3. **Measure the base model first:** `uv run amocr htr <book> check --model base` reads every paired line
+   and prints its character error rate on this manuscript, with the hardest lines. Under about 20%, it
+   can already give the untranscribed pages a starting text: `uv run amocr htr <book> read --model base`
+   (the reading `htr-base`). Above that, its mistakes would cost more than typing: train first.
+4. **Train:** `uv run amocr htr <book> train` fine-tunes the base on the book's lines (about 100 lines,
    5 to 10 exposures, is a useful start; it refuses below 20). It holds whole pages back, reads them,
    and prints the **character error rate** with a few examples, kept with the model as `vNNN`.
-4. **Read the rest:** `uv run amocr htr <book> read [--pages 20-40]` gives every page nobody has saved a
+5. **Read the rest:** `uv run amocr htr <book> read [--pages 20-40]` gives every page nobody has saved a
    reading `htr-vNNN`, shown in Proofreading like any engine's, as the starting text.
-5. **Repeat:** each corrected page is more training data. Train again after every 10 or so pages, and
+6. **Repeat:** each corrected page is more training data (`check` measures the latest model on pages it
+   wasn't trained on). Train again after every 10 or so pages, and
    read again: the newer model's reading (`htr-v002` …) becomes the starting text, beside the older one.
 
 A reading at 10% error still saves most of the typing, but its mistakes look plausible: check every

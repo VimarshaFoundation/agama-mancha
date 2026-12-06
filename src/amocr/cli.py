@@ -591,6 +591,18 @@ def cmd_htr(work: Work, args) -> None:
         for p, m in sorted(r["mismatched"].items()):
             print(f"  p{p}: {m['transcribed']} lines transcribed, {m['on_image']} found on the image: not used "
                   "(check the line breaks, or the page has marks the line finder took for lines)")
+    elif args.action == "check":
+        r = htr.check(work, image_of, args.model)
+        print(f"model {r['model']}: character error rate {r['cer']:.1%} on {r['lines']} transcribed lines"
+              + ("" if r["model"] == "base" or not r["unseen_only"] else " of pages it wasn't trained on")
+              + (f" (all {r['all_lines']} lines, including its training lines: optimistic)" if r["model"] != "base" and not r["unseen_only"] else ""))
+        for s in r["worst"]:
+            print(f"  hardest, {s['line']} ({s['cer']:.0%}):\n    truth: {s['truth']}\n    read:  {s['read']}")
+        if r["mismatched"]:
+            print(f"  pages not used (line counts differ): {sorted(r['mismatched'])}")
+        verdict = ("good enough to start from: read the untranscribed pages with it" if r["cer"] < 0.2
+                   else "too many errors to start from; train on the transcribed pages (amocr htr … train) and check again")
+        print(f"  → {verdict}")
     elif args.action == "train":
         info = htr.train(work, image_of, base=not args.no_base, epochs=args.epochs)
         print(f"{work.id} model {info['version']}: trained on {info['train_lines']} lines, checked on "
@@ -603,10 +615,12 @@ def cmd_htr(work: Work, args) -> None:
     else:
         saved = {int(p.stem[1:]) for p in work.gt_dir.glob("p[0-9][0-9][0-9][0-9].txt")} if work.gt_dir.exists() else set()
         pages = parse_pages(args.pages, len(rows)) if args.pages else [p for p in range(1, len(rows) + 1) if p not in saved]
-        engine = htr.HTR(work)
+        engine = htr.HTR(work, args.model)
         todo = [p for p in pages if args.force or not (work.page_dir(p) / "ocr" / f"htr-{engine.version()}.json").exists()]
         operator = cfgmod.load().operator
-        print(f"reading {len(todo)} pages with model {engine.version()} (character error rate {engine.info.get('cer', 0):.1%} on unseen pages)")
+        cer = engine.info.get("cer")
+        print(f"reading {len(todo)} pages with model {engine.version()}"
+              + (f" (character error rate {cer:.1%} on unseen pages{' of its training manuscripts' if engine.version() == 'base' else ''})" if cer is not None else ""))
         for i in range(0, len(todo), 10):
             batch = todo[i:i + 10]
             for p, res in zip(batch, engine.run_many([image_of(p) for p in batch])):
@@ -1426,7 +1440,8 @@ def main(argv: list[str] | None = None) -> None:
         p.add_argument(f"--{k}", help=h)
     p = book_cmd("htr", cmd_htr, pages=True,
                  help="a model for a manuscript's hand: lines (training data), train, read (the untranscribed pages)")
-    p.add_argument("action", choices=["lines", "train", "read"])
+    p.add_argument("action", choices=["lines", "check", "train", "read"])
+    p.add_argument("--model", help="check/read: 'base' (the base model for Nepalese hands) or vNNN; default the book's latest")
     p.add_argument("--epochs", type=int, help="train: a fixed number of epochs (default: until it stops improving)")
     p.add_argument("--no-base", action="store_true", help="train: from scratch, without the Pracalit base model")
     p.add_argument("--force", action="store_true", help="read: again, even pages this model has read")

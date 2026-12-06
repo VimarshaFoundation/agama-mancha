@@ -499,6 +499,7 @@ function readingName(l) {
   const m = l.match(/^claude-code-(review|screen|correct|direct)-/);
   if (m) return `Claude (${m[1]})`;
   if (l.startsWith("surya")) return "Surya";
+  if (l === "htr-base") return "the base model for Nepalese hands";
   if (l.startsWith("htr-")) return `the scribe's-hand model (${l.slice(4)})`;
   if (l.startsWith("tesseract")) { const t = l.match(/^tesseract-([a-z+]+)/); return `Tesseract${t ? " (" + t[1] + ")" : ""}`; }
   return l;

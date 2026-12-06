@@ -294,6 +294,18 @@ def train(spec: dict) -> dict:
             "val_pages": keys[:n_val], "cer": round(errors / total, 4), "samples": samples}
 
 
+def evaluate(model: str, lines: list[str]) -> dict:
+    """A model's character error rate on line images whose transcription is known (<name>.gt.txt)."""
+    got = recognise_lines(model, lines)
+    truth = [Path(p[: -len(".png")] + ".gt.txt").read_text(encoding="utf-8").strip() for p in lines]
+    total = sum(len(t) for t in truth) or 1
+    per = [cer(g, t) for (g, _), t in zip(got, truth)]
+    worst = sorted(zip(per, truth, [g for g, _ in got], lines), reverse=True)[:3]
+    return {"cer": round(sum(c * len(t) for c, t in zip(per, truth)) / total, 4), "lines": len(lines),
+            "samples": [{"truth": t, "read": g} for (g, _), t in list(zip(got, truth))[:3]],
+            "worst": [{"line": Path(p).name[: -len(".png")], "cer": round(c, 3), "truth": t, "read": g} for c, t, g, p in worst]}
+
+
 # --- Reading -----------------------------------------------------------------------------------------
 
 
@@ -328,6 +340,8 @@ def main(argv: list[str]) -> None:
         res = train(json.loads(Path(args[0]).read_text(encoding="utf-8")))
     elif cmd == "read":
         res = read(args[0], json.loads(Path(args[1]).read_text(encoding="utf-8")))
+    elif cmd == "evaluate":
+        res = evaluate(args[0], json.loads(Path(args[1]).read_text(encoding="utf-8")))
     else:
         raise SystemExit(f"unknown command {cmd!r}")
     print(json.dumps(res, ensure_ascii=False))
