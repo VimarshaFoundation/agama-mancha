@@ -1089,8 +1089,10 @@ def _librarian_get(parts: list[str], q: dict) -> object:
 
         m = study.wait(timeout=min(float(one("timeout", "25") or 25), 55), who=members.who() if Handler.hosted else None)
         return {"message": m, "context": store.get(m["unit"], context=2) if m and m.get("unit") else None}
-    if parts == ["read"]:
-        return store.context(one("id"), one("chapter") or None) or {"error": "no such unit"}
+    if parts == ["read"]:                              # a chapter; with build=vNNN, as that build has it
+        return store.context(one("id"), one("chapter") or None, one("build") or None) or {"error": "no such unit"}
+    if parts == ["cite"]:                              # how to cite a passage (pinned to its build)
+        return store.citation(one("id"), one("build") or None, one("base")[:200]) or {"error": "no such unit"}
     if parts == ["words"]:                             # the slow-study layer: a verse's reading and scansion
         from librarian import words
 

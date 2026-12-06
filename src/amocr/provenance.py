@@ -36,12 +36,13 @@ def _build_info(path: str, mtime: float) -> dict:
         return {}
 
 
-def for_units(work: Work, units: list[dict]) -> tuple[dict | None, dict[str, dict]]:
-    """(the build, {unit id: its provenance}) for units of one assembled book."""
+def for_units(work: Work, units: list[dict], build_dir: Path | None = None) -> tuple[dict | None, dict[str, dict]]:
+    """(the build, {unit id: its provenance}) for units of one assembled book: of the given build, else
+    the latest."""
     from . import corrections, ladder
     from .assemble import latest_build
 
-    b = latest_build(work)
+    b = Path(build_dir) if build_dir else latest_build(work)
     build = None
     if b:
         info = _build_info(str(b), (b / "build.json").stat().st_mtime if (b / "build.json").exists() else 0)

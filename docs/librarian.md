@@ -80,6 +80,13 @@ for the team's printed books, *scan p. N* opens that page with the cited lines o
 e-texts, the edition, its licence and a link to the source file. A reading can be shared as a link:
 `/librarian#read=<passage id>`.
 
+**Cite** (on every passage, in the reader and in search results) gives the citation as plain text and as
+BibTeX, each with a Copy button: work, chapter and verse, pages, the passage id, **the build** it was
+read in and its status then, the edition (for a manuscript, its repository and shelfmark), the link, and
+the date. Builds are written once and never changed, so the link, `/librarian#read=<passage id>@v002`,
+opens exactly the text that was cited, even after later builds; the reader then says which build it is
+showing and links to the current one. E-texts are cited by their pinned copy (the start of its sha256).
+
 **Where each passage comes from.** Every passage carries its status: *draft* (machine reading or a first
 transcription, not yet proofread), *proofread* (read against the scan by one person), *validated* (by two),
 or *edition* (a published e-text, kept as fetched). For the team's books, a line under the passage gives
