@@ -54,6 +54,9 @@ chapter-verse numbers (`|| 1-12 ||`), or the root text's running numbering, with
 (*prathamo'dhikāraḥ*, *dvitīyopadeśaḥ* …); page and folio marks are kept beside the passages. When the
 check warns that the split looks unreliable (the Spandakārikā with three commentaries, the Vijñānabhairava
 with the Kaumudī), import as plain passages: every stanza and paragraph in order, searchable and citable.
+Many texts (often from a single manuscript) don't number their verses at all, only end them in `||`; the
+preview says when a split would keep less than half the text, and a plain import then takes every stanza
+as a passage numbered `q1`, `q2` … within its chapter, with the manuscript's folio marks beside them.
 From a terminal: `uv run librarian muktabodha search netra`, `… preview M00038`, `… import M00038 [--plain]`.
 
 ## In the app

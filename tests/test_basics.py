@@ -2019,6 +2019,26 @@ def test_muktabodha_sections_headings_and_pages():
     assert m.HEADING.match("prathamo niḥṣyandaḥ |") and m.HEADING.match("dvitīyaḥ paṭalaḥ") and not m.HEADING.match("haṭhavidyopadeśo mahat")
 
 
+def test_muktabodha_unnumbered_verses_are_kept_as_plain_stanzas():
+    """Kulasāra-like: verses end in a bare ||, never numbered. The numbered split finds nothing (all of it
+    looks like front matter), the preview's coverage check says so, and a plain import keeps every stanza."""
+    from librarian import muktabodha as m
+
+    text = MB_HEAD.format(comm="") + (
+        "oṃ namaḥ śivāyai ||\ndevadeva jagannātha sarvāgamaviśārada |\nśrotumicchāmi tattvena mataṃ vibho ||\n"
+        "1b)\nkenopāyena deveśa vijayī bhavet |\nsurāvihīnās tridaśā balahīnā bhavanti hi ||\n"
+        "dvitīyaḥ paṭalaḥ\nathāparaḥ ślokaḥ |\nantimaḥ pādaḥ ||\n")
+    _, rows = m.parse(text)
+    assert rows == [] or m.coverage(text, rows) < m.MIN_COVERAGE
+    _, rows = m.parse(text, plain=True)
+    assert [(r["chapter"], r["verse"]) for r in rows] == [("1", "q1"), ("1", "q2"), ("1", "q3"), ("2", "q1")]
+    assert rows[1]["iast"] == "devadeva jagannātha sarvāgamaviśārada / śrotumicchāmi tattvena mataṃ vibho"
+    assert rows[2]["page"] == "1b" and m.coverage(text, rows) > 0.85      # all but the heading and folio mark
+    import re
+    for name in ("ahirbudhnya saMhita Volume 1-M00002a-IAST.txt", "saundaryalaharI--IAST.txt"):
+        assert re.fullmatch(r"[^/\\]{1,200}-(?:[A-Za-z]\d{3,6}[a-z]?)?-IAST\.txt", name)
+
+
 def test_muktabodha_plain_import_meta_and_credit(tmp_path, monkeypatch):
     """A text without a commentary keeps whole stanzas; plain mode puts everything in one 'text' layer;
     the record carries MIRI's credit (and the IFP's for I-numbers), the licence and the download date."""
