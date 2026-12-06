@@ -223,17 +223,56 @@ def train(work: Work, image_of, base: bool = True, epochs: int | None = None, lo
 
 # --- 4. Reading pages: an engine like the others --------------------------------------------------------
 
+def pick_model(work: Work, which: str | None = None) -> tuple[str, Path]:
+    """('v003', path) for the book's latest model (or a given vNNN), or ('base', path) for the base model
+    for Nepalese hands, which reads a manuscript before any of it has been trained on."""
+    if which == "base":
+        bm = base_model()
+        if not bm:
+            raise SystemExit("no base model on this machine: `amocr htr-base` (hours), or copy data/htr/base from a machine that has one")
+        return "base", bm
+    if which:
+        f = _model_file(models_dir(work) / which)
+        if not f:
+            raise SystemExit(f"{work.id} has no model {which}; trained: "
+                             + (", ".join(sorted(d.name for d in models_dir(work).glob('v*'))) or "none"))
+        return which, f
+    got = latest_model(work)
+    if not got:
+        raise SystemExit(f"{work.id} has no trained model yet: `amocr htr {work.id} train`, or read with the base "
+                         f"model: `amocr htr {work.id} read --model base`")
+    return got
+
+
+def check(work: Work, image_of, which: str | None = None, log=print) -> dict:
+    """How well a model reads this book: its character error rate on every line people have transcribed
+    (paired as for training). For a book model, its training lines are included, so the figure flatters
+    it; the error rate on unseen pages is the one printed at training."""
+    rep = make_lines(work, image_of, log)
+    lines = sorted(str(p) for p in (book_dir(work) / "lines").glob("*.png"))
+    if not lines:
+        raise SystemExit(f"{work.id}: no transcribed lines can be paired yet"
+                         + (f" (pages whose line count differs from the image: {sorted(rep['mismatched'])})" if rep["mismatched"] else ""))
+    version, model = pick_model(work, which)
+    trained_on = set()
+    if version != "base":
+        info = json.loads((model.parent / "model.json").read_text(encoding="utf-8"))
+        trained_on = {f"p{p:04d}" for p in info.get("pages", [])} - set(info.get("val_pages", []))
+    unseen = [p for p in lines if Path(p).name.split("-")[0] not in trained_on]
+    res = worker("evaluate", str(model), _jobs_file(unseen or lines))
+    return res | {"model": version, "pages": rep["paired"], "mismatched": rep["mismatched"],
+                  "unseen_only": bool(unseen), "all_lines": len(lines)}
+
+
 class HTR(Engine):
-    """The book's own model, run on page images; lines found the same way as for training."""
+    """A model run on page images (the book's own, or the base model); lines found as for training."""
 
     name = "htr"
 
-    def __init__(self, work: Work):
-        got = latest_model(work)
-        if not got:
-            raise SystemExit(f"{work.id} has no trained model yet: `amocr htr {work.id} train`")
-        self.model_version, self.model = got
-        self.info = json.loads((self.model.parent / "model.json").read_text(encoding="utf-8"))
+    def __init__(self, work: Work, which: str | None = None):
+        self.model_version, self.model = pick_model(work, which)
+        meta = self.model.parent / "model.json"
+        self.info = json.loads(meta.read_text(encoding="utf-8")) if meta.exists() else {}
 
     def version(self) -> str:
         return self.model_version

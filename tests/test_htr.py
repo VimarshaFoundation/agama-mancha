@@ -118,3 +118,45 @@ def test_readings_are_saved_like_an_engines(book, monkeypatch, capsys):
     from amocr.catalog import load_works
 
     assert server._pages(load_works()[book.id])[2]["engines"] == ["htr-v001"]
+
+
+def test_check_measures_the_base_model_and_read_can_use_it(book, monkeypatch, tmp_path, capsys):
+    from amocr.cli import main
+
+    base = htr.htr_dir() / "base"
+    base.mkdir(parents=True)
+    (base / "model.safetensors").write_bytes(b"x")
+    (base / "model.json").write_text(json.dumps({"cer": 0.153}), encoding="utf-8")
+    seen = {}
+
+    def fake_worker(cmd, *args, timeout=None):
+        jobs = json.loads(open(args[-1], encoding="utf-8").read())
+        if cmd == "segment":
+            return {"pages": [{"image": j["image"], "lines": [[0, 10 * k, 100, 10 * k + 9] for k in range(3)]} for j in jobs]}
+        if cmd == "crop":
+            from pathlib import Path
+
+            for j in jobs:
+                for ln in j["lines"]:
+                    (Path(j["out_dir"]) / f"{ln['name']}.png").write_bytes(b"")
+            return {"lines": sum(len(j["lines"]) for j in jobs)}
+        if cmd == "evaluate":
+            seen["model"], seen["lines"] = args[0], jobs
+            return {"cer": 0.31, "lines": len(jobs), "samples": [], "worst": [{"line": "p0001-01", "cer": 0.5, "truth": "एकम्", "read": "एकं"}]}
+        if cmd == "read":
+            seen["read"] = args[0]
+            return {"pages": [{"image": j["image"], "lines": [{"text": "ॐ", "conf": 50.0, "bbox": [0, 0, 9, 9]}]} for j in jobs]}
+        raise AssertionError(cmd)
+
+    monkeypatch.setattr(htr, "worker", fake_worker)
+    main(["htr", book.id, "check", "--model", "base"])
+    out = capsys.readouterr().out
+    from pathlib import Path
+
+    assert Path(seen["model"]).parts[-2:] == ("base", "model.safetensors") and len(seen["lines"]) == 2
+    assert "model base: character error rate 31.0% on 2 transcribed lines" in out and "too many errors to start from" in out
+    main(["htr", book.id, "read", "--model", "base"])
+    assert Path(seen["read"]).parts[-2:] == ("base", "model.safetensors")
+    assert (book.page_dir(3) / "ocr" / "htr-base.json").exists()
+    with pytest.raises(SystemExit, match="no trained model yet"):
+        main(["htr", book.id, "read"])                        # no book model: says how to use the base one
