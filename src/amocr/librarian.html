@@ -71,6 +71,10 @@ th { color: var(--muted); font-weight: 600; font-family: Raleway, sans-serif; }
 .unit { display: grid; grid-template-columns: 92px 1fr; gap: 10px; padding: 6px 8px; border-radius: 6px; }
 .unit .ref { font-size: 11px; color: var(--muted); padding-top: 6px; font-variant-numeric: tabular-nums; }
 .unit .ref .lay { display: block; }
+.unit .ref .pst { display: inline-block; margin-top: 3px; padding: 0 5px; border-radius: 999px; font-weight: 600; }
+.pst.st-draft { background: #fbe7c6; color: #7a4a00; } .pst.st-proofread { background: #dbe8fb; color: #1d4a8a; }
+.pst.st-validated { background: #d6efd8; color: #1d5e2a; } .pst.st-edition { background: #e9e6e3; color: #5a554f; }
+.prov { font-size: 11px; margin-top: 2px; } .prov .warn { color: #a15c00; }
 .unit.l-com { margin-left: 28px; background: color-mix(in srgb, var(--panel) 70%, var(--bg)); border-left: 3px solid var(--line); }
 .unit.l-com .deva { font-size: 15px; }
 .unit.l-note .deva { font-size: 13px; color: var(--muted); }
@@ -408,6 +412,32 @@ async function pollJob() {
 // Read in context: the whole chapter around a citation, commentary where the edition puts it,
 // and the way to the source (the scan of the printed page, or the e-text on the web).
 const COMMENTARY = (layer) => layer !== "mula" && layer !== "text" && !layer.startsWith("footnote");   // "text": a plain import
+// How far a passage has been checked: every passage says so, and what it means.
+const STATUS_TIP = {
+  draft: "Not yet proofread: machine reading or a first transcription of the team's copy. Check the scan before relying on it.",
+  proofread: "Read against the scan by one person; a second person has not validated it yet.",
+  validated: "Read against the scan by two people.",
+  edition: "A published e-text, kept exactly as fetched; not checked against a scan by the team.",
+};
+function statusChip(u) {
+  const s = u.status || "";
+  return s ? `<span class="pst st-${esc(s)}" title="${esc(STATUS_TIP[s] || s)}">${esc(s)}</span>` : "";
+}
+// Where a passage of the team's copy comes from: its pages and lines, how far each page has come and
+// who took it there, whether it changed after this build, and the logged corrections to its lines.
+const lineRange = (ns) => { if (!ns.length) return ""; const r = []; let a = ns[0], b = ns[0];
+  for (const n of ns.slice(1).concat([null])) { if (n === b + 1) b = n; else { r.push(a === b ? `${a}` : `${a}–${b}`); a = b = n; } }
+  return (ns.length === 1 ? "l. " : "ll. ") + r.join(", "); };
+function provLine(c, u) {
+  const p = u.provenance; if (!p || !p.pages.length) return "";
+  const who = (x) => x.validated_by ? `proofread by ${esc(x.proofread_by || "?")}, validated by ${esc(x.validated_by)}`
+    : x.proofread_by ? `proofread by ${esc(x.proofread_by)}` : x.saved_by ? `${esc(x.status)}, saved by ${esc(x.saved_by)}`
+    : x.status === "none" ? "machine reading; nobody has saved this page yet" : esc(x.status);
+  const pages = p.pages.map((x) => `p. ${x.page}${x.lines.length ? " " + lineRange(x.lines) : ""}: ${who(x)}${x.changed ? ` <span class="warn" title="The page was saved again after this build; the next build carries the change">· changed since build ${esc((c.build || {}).name || "")}</span>` : ""}`).join("; ");
+  const corr = c.book ? ` · <a href="/proofread#${esc(c.book)}/${p.pages[0].page}/corrections" target="_blank" title="Every change made to this page, with who made it and how">${p.corrections ? `${p.corrections} correction${p.corrections === 1 ? "" : "s"} to these lines` : "corrections"}</a>` : "";
+  return `<div class="prov muted">${pages}${corr}</div>`;
+}
+
 function scanLink(book, u) {
   if (!book || !u.lines || !u.lines.length) return "";
   const pages = [...new Set(u.lines.map((l) => l.page))];
@@ -436,11 +466,12 @@ async function renderReader(id, chapter) {
     <div class="src">${w.kind === "etext" ? `${w.origin === "upload" ? "Uploaded e-text" : w.origin === "Muktabodha" ? "Muktabodha e-text" : "GRETIL e-text"}${w.added ? `, fetched ${esc(w.added.slice(0, 10))}` : ""} (a pinned copy, never edited${w.split === "plain" ? "; imported as plain passages, without separating root text and commentary" : ""}): ${esc(w.source || "")}${w.licence ? " · " + esc(w.licence) : ""}${c.source_url ? ` · <a href="${esc(c.source_url)}" target="_blank" rel="noopener">source file on ${w.origin === "Muktabodha" ? "Muktabodha" : "GRETIL"}</a>` : ""}`
       : w.kind === "manuscript" ? `The team's transcription of a manuscript${w.source ? " (" + esc(w.source) + ")" : ""}, typed as written; <i>draft</i> passages are not yet checked. Each passage names its folios.`
       : `The team's printed copy (OCR; <i>draft</i> units are unproofread).${c.book ? ` Each passage links to its page; the scan opens with the lines outlined.` : ""}`}
-      · chapter ${esc(c.chapter)} · ${c.units.length} passages</div>
+      · chapter ${esc(c.chapter)} · ${c.units.length} passages${c.build ? ` · build ${esc(c.build.name)}${c.build.date ? ` (${esc(c.build.date.slice(0, 10))})` : ""}` : ""}</div>
     ${c.units.map((u) => `<div class="unit ${COMMENTARY(u.layer) ? "l-com" : u.layer.startsWith("footnote") ? "l-note" : ""}${u.id === c.target ? " target" : ""}" id="u-${esc(u.id)}">
-      <div class="ref"><span>${esc(u.verse)}</span><span class="lay">${esc(u.layer)}</span>${u.folios && u.folios.length ? `<span class="lay">fol. ${esc(u.folios.join(", "))}</span>` : ""}${u.status === "draft" ? `<span class="lay">draft</span>` : ""}</div>
+      <div class="ref"><span>${esc(u.verse)}</span><span class="lay">${esc(u.layer)}</span>${u.folios && u.folios.length ? `<span class="lay">fol. ${esc(u.folios.join(", "))}</span>` : ""}${statusChip(u)}</div>
       <div><div class="deva" lang="${esc(u.lang || "sa")}">${esc(u.text)}</div>
         ${u.iast && u.lang === "san" ? `<div class="iast">${esc(u.iast)}</div>` : ""}
+        ${provLine(c, u)}
         <div class="acts muted"><code>${esc(u.id)}</code> ${scanLink(c.book, u)}${u.lang === "san" && u.layer === "mula" && u.iast ? `<button class="wbtn" data-words="${esc(u.id)}" title="The verse word by word: scansion, words, roots, forms, a literal reading">Words<span class="wst"></span></button><button class="lbtn" data-listen="${esc(u.id)}" hidden title="Hear the verse read aloud by an AI voice (Aryan, AI4Bharat Indic Parler-TTS): not a teacher's recitation">▶ Listen</button>` : ""}</div></div></div>`).join("")}</div>`;
   $("back").onclick = () => history.length > 1 ? history.back() : (location.hash = "");
   const goCh = (x) => x && renderReader(id, x);
