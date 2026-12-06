@@ -376,6 +376,12 @@ def _chat_remote(args) -> None:
             except ValueError:
                 raise SystemExit("--fix is PAGE:LINE:new text") from None
             fixes.append({"page": int(page), "n": int(n), "to": to})
+        for f in args.delete or []:
+            try:
+                page, n = f.split(":")
+                fixes.append({"page": int(page), "n": int(n), "delete": True})
+            except ValueError:
+                raise SystemExit("--delete is PAGE:LINE") from None
         r = remote.call(srv, f"/api/{book}/chat/reply", args.token,
                         body={"msg": args.msg, "text": args.text or "", "fixes": fixes, "rules": args.rule or []})
         print(f"replied ({r['id']}) on {srv} with {len(r.get('actions') or [])} action(s); the proofreader applies them in the viewer")
@@ -442,6 +448,12 @@ def cmd_chat(work: Work, args) -> None:
         except ValueError:
             raise SystemExit("--fix is PAGE:LINE:new text") from None
         actions.append(chat.check_action(work, {"type": "line", "page": page, "n": n, "to": to}))
+    for f in args.delete or []:
+        try:
+            page, n = f.split(":")
+        except ValueError:
+            raise SystemExit("--delete is PAGE:LINE") from None
+        actions.append(chat.check_action(work, {"type": "line", "page": page, "n": n, "delete": True}))
     for rid in args.rule or []:
         actions.append(chat.check_action(work, {"type": "rule", "id": rid}))
     m = chat.post(work, "claude", args.text or "", reply_to=args.msg, actions=actions or None)
@@ -1418,6 +1430,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("msg", nargs="?", help="reply: the message id that `chat wait` printed")
     p.add_argument("--text")
     p.add_argument("--fix", action="append", help='reply: propose a line, PAGE:LINE:"whole new line" (repeatable)')
+    p.add_argument("--delete", action="append", help="reply: propose removing a line, PAGE:LINE (repeatable)")
     p.add_argument("--rule", action="append", help="reply: point to a rule whose fixes show in Proofread (repeatable)")
     p.add_argument("--timeout", type=float, default=1800, help="wait: seconds before giving up (default 30 min)")
     p.add_argument("--last", type=int, default=20, help="show: how many messages")
