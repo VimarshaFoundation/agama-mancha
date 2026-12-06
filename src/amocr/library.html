@@ -103,7 +103,7 @@ td.act label.inproj { white-space: nowrap; font-size: 13px; }
     <option value="etexts">E-texts (imported, in the librarian)</option>
   </select>
   <span class="grow"></span>
-  <button id="etx" title="Works imported from published e-texts (GRETIL): no OCR needed; read and study them in the Librarian">E-texts</button>
+  <button id="etx" title="Works imported from published e-texts (GRETIL, Muktabodha): no OCR needed; read and study them in the Librarian">E-texts</button>
   <button id="sync" title="Read the board again: who is working on what">Sync board</button>
   <button id="refresh" title="Read the library listing again and update the shared catalog">Refresh</button>
   <button id="theme" title="Toggle theme">◐</button>
@@ -333,7 +333,7 @@ async function renderEtexts() {
   const ws = ETEXTS.filter((w) => !q || (w.title + " " + w.author + " " + w.id).toLowerCase().includes(q));
   $("list").innerHTML = ws.length ? `<table><thead><tr><th>Title</th><th>Id</th><th style="text-align:right">Passages</th><th>Source edition</th><th>Licence</th><th></th></tr></thead><tbody>
     ${ws.map((w) => `<tr><td><b>${esc(w.title)}</b>${w.author ? `<div class="path">${esc(w.author)}</div>` : ""}</td><td style="white-space:nowrap"><code>${esc(w.id)}</code></td>
-      <td class="num">${w.units.toLocaleString()}</td><td class="path">${esc(w.source)}${w.url ? ` · <a href="${esc(w.url)}" target="_blank" rel="noopener">GRETIL file</a>` : ""}</td>
+      <td class="num">${w.units.toLocaleString()}</td><td class="path">${esc(w.source)}${w.url ? ` · <a href="${esc(w.url)}" target="_blank" rel="noopener">${w.origin === "Muktabodha" ? "Muktabodha" : "GRETIL"} file</a>` : ""}</td>
       <td class="path">${esc(w.licence)}</td><td class="act"><a href="/librarian#read=${encodeURIComponent(w.first)}"><button>Read</button></a></td></tr>`).join("")}</tbody></table>
     <p class="muted" style="font-size:12px">These works came from published e-texts, not from the drive: no OCR, no proofreading. Search them, read them in context and study them with Claude on the <a href="/librarian">Librarian</a> page. <a href="/librarian#import"><button>Import e-texts</button></a></p>`
     : `<p class="empty">No imported e-texts match.</p>`;

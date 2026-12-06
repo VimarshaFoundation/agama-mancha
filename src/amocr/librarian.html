@@ -301,7 +301,7 @@ function renderLibraryWorks() {
     $("wlist").innerHTML = `<table><thead><tr><th>Work</th><th>Id</th><th>Kind</th><th style="text-align:right">Passages</th><th>Source</th><th>Added</th><th></th></tr></thead><tbody>
     ${ws.map((w) => `<tr><td><b>${esc(w.title)}</b>${w.author ? `<div class="muted">${esc(w.author)}</div>` : ""}</td>
       <td style="white-space:nowrap"><code>${esc(w.id)}</code></td><td>${esc(kind(w))}</td><td style="text-align:right">${w.units.toLocaleString()}</td>
-      <td class="muted" style="font-size:12px">${esc(w.source)}${w.licence ? `<div>${esc(w.licence)}</div>` : ""}${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener">GRETIL file</a>` : ""}</td>
+      <td class="muted" style="font-size:12px">${esc(w.source)}${w.licence ? `<div>${esc(w.licence)}</div>` : ""}${w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener">${w.origin === "Muktabodha" ? "Muktabodha" : "GRETIL"} file</a>` : ""}</td>
       <td class="muted" style="white-space:nowrap">${esc(w.added || "")}</td>
       <td><button data-read="${esc(w.first)}">Read</button></td></tr>`).join("")}</tbody></table>`;
     $("wlist").querySelectorAll("[data-read]").forEach((b) => (b.onclick = () => { location.hash = "read=" + encodeURIComponent(b.dataset.read); }));
