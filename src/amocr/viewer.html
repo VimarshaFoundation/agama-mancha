@@ -540,13 +540,17 @@ function renderEdit() {
   // Before the first save, the proofreader may start from any reading of the page (Start from);
   // the best one is the default. After a save everyone works on the saved text.
   const startKey = `start:${S.work}/${S.page}`, best = bestReading(res), picked = store.get(startKey);
+  // An empty page is always a choice before the first save: typing from the image can be quicker than
+  // correcting a poor machine reading (a manuscript's first pages, a model still learning the hand).
+  if (!res.groundtruth && picked === "blank" && !res.blank) res.blank = { text: "", lines: [] };
+  const choices = [...Object.keys(res).filter((l) => l !== "groundtruth" && l !== "blank"), "blank"];
   const src = res.groundtruth ? "groundtruth" : (picked && picked !== "groundtruth" && res[picked] ? picked : best);
   const draftKey = `draft:${S.work}/${S.page}`;
   let draft = null; try { draft = JSON.parse(store.get(draftKey) || "null"); } catch {}
   const rv = (res.groundtruth && res.groundtruth.review) || {};
   const restored = draft && draft.text !== res[src].text;
   $("textpane").innerHTML = `
-    <div class="meta"><span class="stchip st-${esc(L.status)}">${esc(STATUS_LABEL[L.status] || L.status)}</span><span>${res.groundtruth ? "Editing the saved text" : `No saved text yet; <label>start from <select id="startfrom" title="The reading to start correcting from (until the first save)">${Object.keys(res).filter((l) => l !== "groundtruth").sort((a, b) => readingRank(a) - readingRank(b) || a.localeCompare(b)).map((l) => `<option value="${esc(l)}"${l === src ? " selected" : ""}>${esc(readingName(l))}${l === best ? " (best)" : ""}</option>`).join("")}</select></label>`}</span>${L.proofread_by ? `<span class="muted">proofread by ${esc(L.proofread_by)}</span>` : ""}${L.validated_by ? `<span class="muted">validated by ${esc(L.validated_by)}</span>` : ""}<span id="others" class="others" role="status"></span></div>
+    <div class="meta"><span class="stchip st-${esc(L.status)}">${esc(STATUS_LABEL[L.status] || L.status)}</span><span>${res.groundtruth ? "Editing the saved text" : `No saved text yet; <label>start from <select id="startfrom" title="The reading to start correcting from, or an empty page (until the first save)">${choices.sort((a, b) => readingRank(a) - readingRank(b) || a.localeCompare(b)).map((l) => `<option value="${esc(l)}"${l === src ? " selected" : ""}>${esc(readingName(l))}${l === best ? " (best)" : ""}</option>`).join("")}</select></label>`}</span>${L.proofread_by ? `<span class="muted">proofread by ${esc(L.proofread_by)}</span>` : ""}${L.validated_by ? `<span class="muted">validated by ${esc(L.validated_by)}</span>` : ""}<span id="others" class="others" role="status"></span></div>
     <p class="muted" style="font-size:13px;margin-top:0">Type what is on the page, as it is printed or written: one line per line, blank line between paragraphs. Keep headers, footnote markers and signature marks.</p>
     ${restored ? `<div class="draftnote">Restored your unsaved edits from ${esc(new Date(draft.at).toLocaleString())}. <button id="discard">Discard them</button></div>` : ""}
     <div class="pal" id="pal">${PALETTE.map((c) => `<button class="deva" data-c="${c}" title="insert ${c}">${c}</button>`).join("")}</div>

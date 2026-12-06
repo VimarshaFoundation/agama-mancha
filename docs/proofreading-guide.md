@@ -60,8 +60,10 @@ enlarge the scan.
 
 **Which text you start from.** Until someone saves the page, the top of Proofread says
 *No saved text yet; start from* with a menu of the page's readings. The best one is chosen
-for you, in this order: Claude's review, Claude's other readings, Surya, Tesseract. Pick
-another if it looks closer to the print (compare them in **Compare** first). If you have
+for you, in this order: Claude's review, Claude's other readings, a manuscript's own model,
+Surya, Tesseract. Pick another if it looks closer to the print (compare them in **Compare**
+first), or **an empty page** to type from the image when correcting would take longer than
+typing (a manuscript whose model is still learning the hand, say). If you have
 already typed on the page, it asks before replacing your edits. The choice is kept in your
 browser until you save; the save records which reading the page started from, and from
 then on everyone works on the saved text. The outline on the scan follows Surya's lines,
