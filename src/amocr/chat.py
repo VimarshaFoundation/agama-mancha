@@ -232,7 +232,8 @@ def apply(work: Work, msg_id: str, index: int, who: str | None = None) -> dict:
         del lines[i]
     else:
         lines[i] = a["to"]
-    pat.write_draft(work, a["page"], d, lines, "chat_fixes_applied")
+    by = "Claude" if msg["role"] == "claude" else "local AI" + (f" ({msg['model']})" if msg.get("model") else "")
+    pat.write_draft(work, a["page"], d, lines, "chat_fixes_applied", {"proposed_by": by, "message": msg_id})
     note = {"id": f"{int(time.time() * 1000):x}{secrets.token_hex(2)}", "at": _now(), "role": "system",
             "text": f"{'deleted' if a.get('delete') else 'applied to'} p{a['page']} line {a['n']}", "applies": msg_id, "action": index}
     _append(work, note)

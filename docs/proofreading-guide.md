@@ -27,7 +27,7 @@ book B-1a2b3c4d5e, starting at page 231"*. It opens the same viewer at http://lo
 ## The viewer
 
 The scanned page is on the left and the text on the right. Along the top:
-**Proofread**, **Pages**, **View** and **Compare**. The viewer opens in
+**Proofread**, **Pages**, **Corrections**, **View** and **Compare**. The viewer opens in
 Proofread (for proofreaders and validators, on the next page nobody has
 finished). Everything that concerns one page, its warnings, scores and
 suggested fixes, is shown on that page in Proofread.
@@ -46,6 +46,18 @@ suggested fixes, is shown on that page in Proofread.
   train the book's line model from the confirmed lines, and read the pages
   nobody has saved (docs/coordinator-guide.md, "Manuscripts: a model for the scribe's hand").
 
+- **Corrections** lists every change made to the book's text, newest first: the
+  line before and after (removed letters struck through, added ones marked),
+  the page and line, who made it, when, and how: typed in Proofread, a rule's
+  fix accepted (with the rule), or a fix proposed in the chat by Claude or the
+  local AI and applied (with who proposed it). Marking a page proofread or
+  validated is listed too. A page's first saved version is compared with the
+  machine reading it started from. Filter by kind of change, person or kind of
+  line, or show only this page; click a line to open it on the scan. **CSV**
+  and **JSON** download the whole log (or this page's). It is worked out from
+  every saved version of every page, so it is always complete; the rule or
+  proposer is known for changes made since it began to be recorded. Like the
+  texts, it stays with the team: members only.
 - **View** shows one reading of the page. Choose which one in the menu:
   - `claude-code-…`: Claude's reading, with verses, commentary and footnotes
     in labelled boxes, a list of what it changed from Tesseract, and the

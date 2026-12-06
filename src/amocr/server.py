@@ -540,6 +540,29 @@ class Handler(BaseHTTPRequestHandler):
 
                 return self._json(grid.pages(work) | {"busy": {str(k): v for k, v in presence.busy(work.id, members.who()).items()},
                                                       "ocr": {str(k): v for k, v in ocrqueue.book_pages(work.id).items()}})
+            if parts[0] == "api" and len(parts) == 3 and parts[2] in ("corrections", "corrections.csv", "corrections.json"):
+                from . import corrections                     # Corrections: every change to every line
+
+                work, _ = self._work_page(parts[1:2])
+                q = {k: v[0] for k, v in parse_qs(url.query).items() if v and v[0]}
+                if parts[2] != "corrections":                 # the whole log (or one page's), to download
+                    rows = corrections.entries(work, int(q["page"]) if q.get("page") else None)
+                    name = f"{work.id}-corrections"
+                    if parts[2].endswith(".csv"):
+                        body, ctype = corrections.to_csv(rows).encode("utf-8-sig"), "text/csv; charset=utf-8"
+                    else:
+                        body, ctype = json.dumps(rows, ensure_ascii=False, indent=1).encode(), "application/json; charset=utf-8"
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Content-Disposition", f'attachment; filename="{name}{parts[2][11:]}"')
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                return self._json(corrections.query(work, page=int(q["page"]) if q.get("page") else None, by=q.get("by"),
+                                                    how=q.get("how"), kind=q.get("kind"), rule=q.get("rule"),
+                                                    offset=max(0, int(q.get("offset", 0))), limit=min(500, max(1, int(q.get("limit", 200))))))
             if parts[0] == "api" and len(parts) == 3 and parts[2] == "htr":     # Pages → Manuscript models
                 from . import htrjobs
 
