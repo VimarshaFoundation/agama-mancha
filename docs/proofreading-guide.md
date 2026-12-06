@@ -136,6 +136,16 @@ Above the scan, beside **zoom** (up to 500%, for palm leaves photographed two to
 **Image** menu shows the scan with more contrast, brighter, with strong contrast, or inverted, for faded
 or dark pages. It changes only what you see, never the scan, and stays as you set it.
 
+**Lines** (beside the Image menu) shows a box around every written line the machine found on the scan,
+numbered top to bottom, to check against the page: click a box to select it; drag its top or bottom
+edge (or its ends) to fit the line, or the middle to move it; **Add** and drag across a missed line;
+**Split** (S) a box that holds two lines, **Join next** (J) a line cut in two, **Delete** a box that
+isn't a line (a leaf edge, a stain); **Undo** (⌘/Ctrl Z); then **Confirm lines**. Confirmed lines are
+saved with the page (with who confirmed them, every earlier version kept) and backed up like the text.
+The box beside the text follows them, and a manuscript's line and reading models learn from them, so
+one box per written line of the main text, not for folio numbers or marginal notes. Readers can look
+but not change them.
+
 ### Manuscripts
 
 A manuscript (a palm leaf or paper manuscript photographed from a microfilm, such as the NGMPP's) is

@@ -160,3 +160,63 @@ def test_check_measures_the_base_model_and_read_can_use_it(book, monkeypatch, tm
     assert (book.page_dir(3) / "ocr" / "htr-base.json").exists()
     with pytest.raises(SystemExit, match="no trained model yet"):
         main(["htr", book.id, "read"])                        # no book model: says how to use the base one
+
+
+def test_confirmed_lines_are_checked_kept_and_used_first(book, monkeypatch, tmp_path):
+    from amocr import pagelines
+
+    with pytest.raises(ValueError):
+        pagelines.save(book, 1, [[0, 0, 2, 2]], "Test")                 # no width or height
+    with pytest.raises(ValueError):
+        pagelines.save(book, 1, "not a list", "Test")
+    rec = pagelines.save(book, 1, [[10, 60, 900, 110], [10, 5, 900, 50.4]], "Test")
+    assert rec["lines"] == [[10, 5, 900, 50], [10, 60, 900, 110]] and rec["by"] == "Test"   # top to bottom
+    pagelines.save(book, 1, [[10, 5, 900, 50]], "Other")
+    assert len((book.page_dir(1) / "lines-history.jsonl").read_text(encoding="utf-8").splitlines()) == 1
+    assert pagelines.pages_with_lines(book) == [1]
+    image_of = lambda p: tmp_path / f"p{p}.png"                          # noqa: E731
+    assert htr.page_job(book, 1, image_of) == {"image": str(tmp_path / "p1.png"), "lines": [[10, 5, 900, 50]]}
+    assert htr.page_job(book, 2, image_of) == {"image": str(tmp_path / "p2.png")}      # the ink profile
+    v = htr.line_models_dir(book) / "v001"
+    v.mkdir(parents=True)
+    (v / "model.safetensors").write_bytes(b"x")
+    assert htr.page_job(book, 2, image_of)["segmodel"].endswith("model.safetensors")  # the book's line model
+    assert "segmodel" not in htr.page_job(book, 1, image_of)                          # confirmed lines still first
+    with pytest.raises(SystemExit, match="confirm at least 5"):
+        htr.segtrain(book, image_of)
+
+
+def test_confirmed_lines_travel_with_the_book(book, tmp_path):
+    from amocr import pagelines
+    from amocr.book import export, merge_in
+    from amocr.sync import fingerprint
+
+    before = fingerprint(book)
+    pagelines.save(book, 2, [[0, 0, 100, 20]], "Test")
+    assert fingerprint(book) != before                                   # the sync pushes it
+    out = export(book)
+    assert (out / "lines" / "p0002.json").exists()
+    (book.page_dir(2) / "lines.json").unlink()
+    assert merge_in(book, out)["lines"] == 1 and pagelines.confirmed(book, 2) == [[0, 0, 100, 20]]
+
+
+def test_the_server_saves_confirmed_lines(book):
+    import threading
+    import urllib.request
+
+    from amocr import server
+    from amocr.catalog import load_works
+
+    server.Handler.works = load_works()
+    srv = server.Server(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{srv.server_address[1]}/api/{book.id}/3"
+        body = json.dumps({"lines": [[5, 40, 300, 70], [5, 5, 300, 35]]}).encode()
+        req = urllib.request.Request(url + "/lines", data=body, headers={"Content-Type": "application/json"}, method="POST")
+        rec = json.loads(urllib.request.urlopen(req).read())
+        assert rec["lines"][0] == [5, 5, 300, 35]
+        got = json.loads(urllib.request.urlopen(url).read())
+        assert got["lines"]["lines"] == rec["lines"]
+    finally:
+        srv.shutdown()
