@@ -138,9 +138,14 @@ or dark pages. It changes only what you see, never the scan, and stays as you se
 
 **Lines** (beside the Image menu) shows a box around every written line the machine found on the scan,
 numbered top to bottom, to check against the page: click a box to select it; drag its top or bottom
-edge (or its ends) to fit the line, or the middle to move it; **Add** and drag across a missed line;
-**Split** (S) a box that holds two lines, **Join next** (J) a line cut in two, **Delete** a box that
-isn't a line (a leaf edge, a stain); **Undo** (⌘/Ctrl Z); then **Confirm lines**. Confirmed lines are
+edge (or its ends) to fit the line, or the middle to move it; a line written or photographed at a
+slant gets a slanted box: drag the round handle at the selected box's right end up or down (or press
+**[** and **]**, with Shift for bigger steps) until the box runs along its line; **Add** and drag
+across a missed line; **Split** (S) a box that holds two lines, **Join next** (J) a line cut in two,
+**Delete** a box that isn't a line (a leaf edge, a stain); **Undo** (⌘/Ctrl Z); then **Confirm lines**.
+On a manuscript, Lines may open with boxes **proposed by Claude** (it counted the lines on each leaf,
+and the machine placed them): the note under the toolbar says so. They are only a starting point:
+nothing uses them until you check each box and confirm. Confirmed lines are
 saved with the page (with who confirmed them, every earlier version kept) and backed up like the text.
 The box beside the text follows them, and a manuscript's line and reading models learn from them, so
 one box per written line of the main text, not for folio numbers or marginal notes. Readers can look

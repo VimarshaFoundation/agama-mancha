@@ -220,3 +220,92 @@ def test_the_server_saves_confirmed_lines(book):
         assert got["lines"]["lines"] == rec["lines"]
     finally:
         srv.shutdown()
+
+
+def _slanted_leaves(counts=(5, 4), slope=0.03, w=2400):
+    """Like _leaves, but each leaf's lines drift down to the right (a leaf lying askew on the film)."""
+    np = pytest.importorskip("numpy")
+    rng = np.random.default_rng(2)
+    im = np.full((1000, w), 60, np.uint8)
+    truth = []
+    for top, n in zip((60, 540), counts):
+        for x in range(w):                                   # the leaf, slanted like its lines
+            y = top + int(slope * x)
+            im[y:y + 360, x] = 215
+        for k in range(n):
+            y0 = top + 40 + k * 60
+            truth.append(y0 + 17)                             # the line's middle at x = 0
+            x = 150
+            while x < w - 150:
+                cw = int(rng.integers(18, 34))
+                for xx in range(x, x + cw):
+                    y = y0 + int(slope * xx)
+                    im[y:y + 34, xx] = 40
+                x += cw + int(rng.integers(6, 16))
+    return im, truth
+
+
+def test_counted_lines_are_ruled_along_the_slant():
+    w = pytest.importorskip("amocr.htr_worker")
+    im, truth = _slanted_leaves()
+    boxes = w.rule_lines(im, [5, 4])
+    assert len(boxes) == 9
+    for b, mid in zip(boxes, truth):
+        assert len(b) == 5 and abs(b[4] - 0.03 * (b[2] - b[0])) < 0.012 * (b[2] - b[0])   # slanted with the leaf
+        at = (b[1] + b[3]) / 2 - 0.03 * b[0]                                              # its middle, back at x = 0
+        assert abs(at - mid) < 20, (b, mid)
+    level = w.rule_lines(_leaves(5, 4), [5, 4])
+    assert len(level) == 9 and all(len(b) == 4 for b in level)                            # level leaves, level boxes
+
+
+def test_a_slanted_line_is_cut_out_level():
+    w = pytest.importorskip("amocr.htr_worker")
+    np = pytest.importorskip("numpy")
+    from PIL import Image, ImageDraw
+
+    im = Image.new("L", (400, 200), 255)
+    ImageDraw.Draw(im).line((20, 60, 380, 120), fill=0, width=6)
+    li = np.asarray(w.line_image(im, [20, 40, 380, 80, 60]))
+    assert li.shape == (40, 360)
+    dark_rows = {int(np.argmin(li[:, x])) for x in range(10, 350, 20)}
+    assert max(dark_rows) - min(dark_rows) <= 2                          # the line runs level in its image
+    xml = w._pagexml("p.png", (400, 200), [[20, 40, 380, 80, 60], [20, 100, 380, 140]])
+    assert 'points="20,40 380,100 380,140 20,80"' in xml and 'Baseline points="20,70 380,130"' in xml
+
+
+def test_slanted_and_proposed_lines(book, tmp_path, monkeypatch):
+    from amocr import pagelines
+    from amocr.book import export, merge_in
+
+    rec = pagelines.save(book, 1, [[10, 60, 900, 110, 0], [10, 5, 900, 50, 40]], "Test")
+    assert rec["lines"] == [[10, 5, 900, 50, 40], [10, 60, 900, 110]]          # a slant of 0 is left out
+    assert pagelines.enclosing([10, 5, 900, 50, -40]) == [10, -35, 900, 50]
+    with pytest.raises(ValueError, match="45"):
+        pagelines.save(book, 1, [[10, 500, 100, 550, 200]], "Test")
+    with pytest.raises(ValueError):
+        pagelines.save(book, 1, [[10, 5, 900, 50, True]], "Test")
+
+    assert htr.parse_counts("3-5:5+5, 4:5+4 9:1+0") == {3: [5, 5], 4: [5, 4], 5: [5, 5], 9: [1, 0]}
+    for bad in ("3-1:5+5", "3:0+0", "3:5,5", "x:1"):
+        with pytest.raises(ValueError):
+            htr.parse_counts(bad)
+    jobs = []
+
+    def fake_worker(cmd, path):
+        assert cmd == "rule"
+        js = json.loads(open(path, encoding="utf-8").read())
+        jobs.extend(js)
+        return {"pages": [{"image": j["image"], "lines": [[0, 10 * k, 100, 10 * k + 8, 4] for k in range(sum(j["counts"]))]} for j in js]}
+
+    monkeypatch.setattr(htr, "worker", fake_worker)
+    r = htr.propose(book, lambda p: tmp_path / f"p{p}.png", {1: [5, 5], 2: [1, 2]}, log=lambda *_: None)
+    assert r == {"proposed": {2: 3}, "skipped_confirmed": [1]}             # confirmed lines are left alone
+    assert [j["counts"] for j in jobs] == [[1, 2]]
+    prop = pagelines.load_proposed(book, 2)
+    assert prop["by"] == "Claude" and len(prop["lines"]) == 3 and "1+2" in prop["note"]
+    assert pagelines.confirmed(book, 2) is None and htr.page_job(book, 2, lambda p: "x") == {"image": "x"}   # never used as confirmed
+    out = export(book)
+    assert (out / "lines" / "p0002.proposed.json").exists()
+    (book.page_dir(2) / "lines-proposed.json").unlink()
+    merge_in(book, out)
+    assert pagelines.load_proposed(book, 2)["lines"] == prop["lines"] and not (book.page_dir(2) / "lines.json").exists()

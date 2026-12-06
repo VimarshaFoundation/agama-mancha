@@ -578,6 +578,7 @@ class Handler(BaseHTTPRequestHandler):
 
                 return self._json({"page": page, "results": res, "rev": _rev(work, page),
                                    "lines": pagelines.load(work, page),
+                                   "proposed": pagelines.load_proposed(work, page),
                                    "others": presence.others(work.id, page, me),
                                    "ladder": {"status": ladder.of(meta) if GT in res else "none", "me": me,
                                               "can_validate": ok, "why_not": why,

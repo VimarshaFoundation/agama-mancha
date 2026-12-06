@@ -129,7 +129,11 @@ correct instead of typing from nothing (docs/engines.md, "Manuscripts").
 1. **Once per machine** (hours; downloads 500 MB): `uv run amocr htr-base` trains the base model for
    Nepalese hands from the Pracalit ground truth (CC BY 4.0).
 2. **Lines first.** In Proofread, **Lines** shows the boxes found on each exposure; people correct and
-   confirm them (docs/proofreading-guide.md). After 5 or more exposures (10 to 20 is better; an
+   confirm them (docs/proofreading-guide.md). To give them a better start, Claude can count the lines
+   on each leaf from contact sheets, and `uv run amocr htr <book> propose --counts '3-22:5+5,23:5+4'`
+   (pages, then each leaf's count, top to bottom) places that many lines per leaf by even ruling, slanted
+   with the leaf, as *proposed* lines that Lines opens with until someone confirms them. Leave out odd
+   leaves (title cards, colophons, a later hand): people draw those. After 5 or more exposures (10 to 20 is better; an
    exposure takes a minute or two), `uv run amocr htr <book> segtrain` trains the book's own **line
    model** (Kraken's, fine-tuned; about 6 minutes for 7 pages) and prints how many lines it finds on
    confirmed pages it never saw. From then on every page without confirmed lines gets its lines from
