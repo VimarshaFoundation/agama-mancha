@@ -65,7 +65,7 @@ The **Librarian** page (in the title band, next to Library and Proofreading) has
   verses; unnumbered verses get placeholder ids (`q7`).
 - **Search** finds passages in any language or script, filtered by work or layer, each with its work,
   id, status (`edition` or `draft`), printed pages and how it was found. *Context* opens the commentary
-  on it and its neighbours; *Copy citation* copies it with its id.
+  on it and its neighbours; *Cite* gives its citation, pinned to its build (below).
 - **Evaluation** is the yardstick for search: questions across the kinds people ask (lookup, concept,
   cross-language, commentary, not in the library), each with the passages that answer it. The owner
   corrects and approves the expected passages and runs the evaluation after each rebuild. The first

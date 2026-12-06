@@ -95,16 +95,19 @@ footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line);
 
   <h2 id="how">How a text is made</h2>
   <ol class="steps">
-    <li><strong>The scan.</strong> Each printed edition starts as a scan in the Foundation's library.</li>
-    <li><strong>Machine reading (OCR).</strong> Text-recognition engines read every page on members'
-    computers. Their reading is only a first draft.</li>
+    <li><strong>The scan.</strong> Each printed edition starts as a scan in the Foundation's library;
+    a manuscript, as photographs of its leaves.</li>
+    <li><strong>Machine reading (OCR).</strong> Text-recognition engines read every page, on members'
+    computers and the server. Their reading is only a first draft. No engine reads an old manuscript
+    hand, so its first pages are typed by people, and a model trained on them reads the rest.</li>
     <li><strong>Pointers for people.</strong> Lines likely to be misread are marked, likely fixes are
     suggested, and a member's own Claude can check lines against the scan. These only say where to look:
     they never change the text by themselves.</li>
     <li><strong>Proofread, then validated.</strong> A proofreader reads every line against the scan; a
     second person validates the page. Only then does it count as done.</li>
-    <li><strong>Citable units.</strong> Validated verses and passages become units with stable ids, each
-    linked back to its page, ready to read, search and cite.</li>
+    <li><strong>Citable units.</strong> The pages are assembled into verses and passages with stable ids,
+    each marked draft, proofread or validated and linked back to its page and lines, ready to read,
+    search and cite. A citation names the build it was read in, and its link opens exactly that text.</li>
   </ol>
   <p class="muted">The rule throughout: transcribe what is printed, never what the text "should" say.
   Misprints stay as printed and are noted; variant readings in footnotes are kept as data.</p>
@@ -116,7 +119,8 @@ footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line);
     <div class="card"><h3>Library</h3><p>Every book: its pages, how far each has come
     (<em>draft → proofread → validated</em>), who is working on it, and its place in the reading queue. <strong>Projects</strong> (the first menu on its bar) group books, such as the Haṭha Yoga texts, to follow their progress together.</p></div>
     <div class="card"><h3>Proofreading</h3><p>A page's scan beside its text: read, correct and save,
-    line by line. The same view for every book.</p></div>
+    line by line. The same view for every book. <strong>Corrections</strong> lists every change made to
+    a book, with who made it, when and how.</p></div>
     <div class="card"><h3>Librarian</h3><p>Search and read the texts in context, study a verse word by
     word, listen to it, and ask questions that are answered from the library with citations.</p></div>
   </div>

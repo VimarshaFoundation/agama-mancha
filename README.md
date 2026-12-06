@@ -11,13 +11,16 @@ For the Vimarsha Foundation's internal use. See [the plan](docs/plan.md) for the
   (Haṭha Yoga, the Trika tantras …) group books to follow their progress together.
 - **Reading the scans:** Tesseract and Surya read every page, free, on members' machines; Claude, in a
   member's own Claude Code session, checks every line of Surya's reading against its image.
+- **Manuscripts** (palm leaf and paper, from microfilm) are transcribed by people; a model for the
+  scribe's hand, trained on their pages, then gives a first reading of the rest.
 - **Proofreading:** in the browser, the scan beside the text, one standard view for every book. A page
   counts as done only when a second person has validated it. Free checks point at likely mistakes;
   fixes learned from corrections are suggested on every page; members can ask Claude, the Local AI or a
-  named person about a line.
-- **Assembly** turns validated pages into citable units (work/chapter/verse/layer), with each
-  commentary linked to its verses, and every unit traceable to its place on the scan.
-- **The Librarian** reads and searches the team's books and published e-texts (GRETIL) in context.
+  named person about a line. Every change to every line is logged: who made it, when and how.
+- **Assembly** turns the pages into citable units (work/chapter/verse/layer), each marked draft,
+  proofread or validated, with each commentary linked to its verses and every unit traceable to its place
+  on the scan. Builds never change, so a citation names its build and opens exactly that text.
+- **The Librarian** reads and searches the team's books and published e-texts (GRETIL, Muktabodha) in context.
   For slow study, every verse has its scansion, a word-by-word reading (roots, forms, meaning, prose
   order) and a recitation by a local AI voice; *Study with Claude* answers only from the library, with
   every passage cited.

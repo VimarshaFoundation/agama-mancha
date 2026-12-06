@@ -143,7 +143,7 @@ def make_lines(work: Work, image_of, log=print) -> dict:
     jobs, paired, mismatched, skipped = [], [], {}, 0
     for p in pages:
         gt, meta = gt_paths(work, p)
-        if meta.exists() and json.loads(meta.read_text(encoding="utf-8")).get("status") in ("problem", "notext"):
+        if meta.exists() and json.loads(meta.read_text(encoding="utf-8")).get("status") in ("problem", "blank"):
             continue
         texts = text_lines(gt.read_text(encoding="utf-8"))
         boxes = found[images[p]]

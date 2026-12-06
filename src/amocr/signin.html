@@ -82,7 +82,7 @@ async function account() {
         Keep its window open while you work. Downloading it again replaces the old file.</p>
       <button id="helper" type="button">Download my Claude helper (Windows)</button><div id="hout"></div></section>
     <section><label>For Claude Code users: a listener token</label>
-      <p>A new token replaces the old one. It is shown once: put it in <code>~/.config/agama-mancha/hosted.env</code> on your machine, nowhere else.</p>
+      <p>A new token replaces the old one. It is shown once: put it in <code>~/.config/agama-mancha/hosted.env</code> on your machine, nowhere else, as <code>AGAMA_TOKEN=…</code>, with this server's address on the line before: <code>AGAMA_SERVER=${esc(location.origin)}</code>.</p>
       <button class="quiet" id="tok" type="button">Issue a new listener token</button><div id="tout"></div></section>
     <section><button class="quiet" id="out" type="button">Sign out</button></section></div>`;
   $("pw").onsubmit = async (ev) => { ev.preventDefault(); $("pe").className = "err"; $("pe").textContent = "";

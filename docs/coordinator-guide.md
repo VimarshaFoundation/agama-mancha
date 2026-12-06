@@ -35,9 +35,12 @@ Most of the team works in the browser on the server. On the server:
 | Who's there; remove someone (signs them out) | `uv run amocr member list` / `uv run amocr member remove "Name"` |
 
 Roles: **reader** (reads and studies), **proofreader**, **validator** (checks someone else's proofread
-pages), **coordinator** (also queues books for OCR), **admin** (everything). Over the network only a
-coordinator or admin can queue books; the commands here run on the server itself, so whoever can sign
-in to that machine can run them.
+pages), **coordinator** (also queues books for OCR and works to be read aloud, edits projects, rebuilds
+the search index, and trains and runs a manuscript's models), **admin** (everything). Over the network
+only a coordinator or admin can do those; the commands here run on the server itself, so whoever can
+sign in to that machine can run them. On the team's Mac, run them as its account with
+`uv run --no-sync amocr …` (a plain `uv run` removes the extras the server runs with;
+[deploy-mac.md](deploy-mac.md), "Day to day").
 
 Members who also OCR on their own computer need a Proton invitation: **Viewer** on the library and
 **Editor** on the material folder (Share → invite by email in the web app, or

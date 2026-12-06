@@ -59,7 +59,7 @@ not in a chat):
 
 ```sh
 mkdir -p ~/.config/agama-mancha
-nano ~/.config/agama-mancha/hosted.env     # AGAMA_SERVER=http://<server>:8770  and  AGAMA_TOKEN=am_…
+nano ~/.config/agama-mancha/hosted.env     # AGAMA_SERVER=https://agamamancha.org  and  AGAMA_TOKEN=am_…
 chmod 600 ~/.config/agama-mancha/hosted.env
 uv run librarian hosted check              # "connected to … as <your name>"
 ```

@@ -189,7 +189,9 @@ isn't restored automatically: run the workflow with the last good commit.
 | is it up? | GitHub checks the site every 15 minutes (`.github/workflows/uptime.yml`) and emails a failed check; Actions -> uptime shows the history |
 | revoke GitHub's access | delete the service token in Cloudflare, or the key's line in `~/.ssh/authorized_keys` |
 | restart | `scripts/macos/deploy.sh --force` (or `sudo launchctl kickstart -k system/org.agamamancha.server`) |
-| members | `uv run amocr member add "Name" --role proofreader` (prints an invite link) |
+| commands | as the account, always `uv run --no-sync amocr …`: a plain `uv run` re-syncs the environment and removes the extras (Librarian, Surya) the server runs with |
+| members | `uv run --no-sync amocr member add "Name" --role proofreader` (prints an invite link) |
+| a book's record changed by hand | (`amocr manuscript`, `amocr add`, a title): restart, since the server reads the books when it starts |
 | backups | what only the server has (members, projects, chats, questions, rules): four a day, encrypted, by sync (Backups, below); the books, study readings and recordings through sync itself; the Library warns if it fails |
 
 ## OCR on the server's Mac

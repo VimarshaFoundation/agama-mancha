@@ -42,7 +42,11 @@ Agama Mancha/
         ├── groundtruth/
         │   ├── p0231.txt, .meta.json   the proofread text, its status (draft / proofread /
         │   │                           validated / problem / no text), who proofread and validated it
-        │   └── p0231.history.jsonl     every earlier save: text, status, who, when
+        │   └── p0231.history.jsonl     every earlier save: text, status, who, when, how
+        ├── lines/                 where each written line is on the image (manuscripts):
+        │   ├── p0012.json             confirmed by a person in Proofread → Lines
+        │   ├── p0012.history.jsonl    every earlier version
+        │   └── p0012.proposed.json    proposed (counted by Claude, placed by machine), not confirmed
         └── units/
             └── v002/              one build of the units, never changed after it's written
                 ├── units.jsonl    one unit per line (below)
