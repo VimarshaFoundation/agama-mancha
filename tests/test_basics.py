@@ -1937,7 +1937,7 @@ def test_rebuild_search_index_in_the_background(monkeypatch):
 
     go = threading.Event()
 
-    def slow_build(log=print):
+    def slow_build(log=print, **kw):
         log("  embedded 64/100 (3 s)")
         go.wait(5)
         return {"units": 100, "seconds": 3, "build": "build-x"}
@@ -1956,7 +1956,7 @@ def test_rebuild_search_index_in_the_background(monkeypatch):
     j = index.status()["job"]
     assert not j["running"] and j["result"]["units"] == 100 and "embedded" in j["progress"]
 
-    def broken(log=print):
+    def broken(log=print, **kw):
         raise RuntimeError("Ollama isn't answering")
 
     monkeypatch.setattr(index, "build", broken)
@@ -2163,3 +2163,35 @@ def test_restricted_books_stay_out_of_the_librarian(tmp_path, monkeypatch):
     store.reload()
     _, _, _, works = store._load()
     assert w.id not in works and load_works()[w.id].restricted
+
+
+def test_one_index_rebuild_at_a_time_however_started(tmp_path, monkeypatch):
+    """A rebuild from the command line holds a lock the Librarian's button respects (and the reverse);
+    the status shows a rebuild started elsewhere; a lock left by a stopped process is cleared."""
+    import json
+    import os
+    import subprocess
+    import sys
+
+    import pytest
+
+    from librarian import index
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    index._acquire("Vijay", cli=True)                                     # as `librarian build` would
+    index._progress("  embedded 64/100 (3 s)")
+    with pytest.raises(ValueError, match="already being rebuilt.*Vijay from the command line.*64/100"):
+        index.rebuild_async("Anna")
+    with pytest.raises(ValueError, match="already being rebuilt"):
+        index.build(who="Anna")
+    job = index.status()["job"]
+    assert job["running"] and job["by"] == "Vijay (command line)" and "64/100" in job["progress"]
+
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    lk = json.loads(index._lock_path().read_text()) | {"pid": dead.pid}
+    index._lock_path().write_text(json.dumps(lk))
+    assert index.building() is None and not index._lock_path().exists()   # stale: cleared
+    monkeypatch.setattr(index, "_build", lambda batch, log: {"build": "b", "units": 0, "seconds": 0})
+    assert index.build(who="Anna")["build"] == "b" and not index._lock_path().exists()   # released when done
+    assert os.getpid()                                                    # (the lock was this process's)

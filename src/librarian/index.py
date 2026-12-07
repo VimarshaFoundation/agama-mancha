@@ -10,6 +10,7 @@ folder under data/library/index/ and swapped in only when complete; build.json r
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import time
@@ -76,9 +77,82 @@ def all_units() -> list[dict]:
     return out
 
 
-def build(batch: int = 64, log=print) -> dict:
+# One rebuild at a time, however it was started (the Librarian's button runs it inside the server, the
+# command line `librarian build` in a process of its own): a lock file beside the index says who is
+# rebuilding, since when, and how far it has got. A lock whose process is gone is stale and cleared.
+
+def _lock_path() -> Path:
+    return index_dir() / "building.json"
+
+
+def building() -> dict | None:
+    """The rebuild in progress (its lock), or None."""
+    from amocr.htrjobs import _alive
+
+    p = _lock_path()
+    try:
+        lk = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not _alive(lk.get("pid")):
+        p.unlink(missing_ok=True)                    # its process stopped without finishing: stale
+        return None
+    return lk
+
+
+def _busy(lk: dict) -> str:
+    return (f"the search index is already being rebuilt (started by {lk.get('by') or 'someone'}"
+            f"{' from the command line' if lk.get('cli') else ''} at {lk.get('started', '?')}; "
+            f"{lk.get('progress') or 'starting'}): wait for it to finish")
+
+
+def _acquire(who: str | None, cli: bool) -> None:
+    index_dir().mkdir(parents=True, exist_ok=True)
+    rec = {"pid": os.getpid(), "by": who, "cli": cli, "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+           "progress": "starting"}
+    for _ in range(2):
+        try:
+            fd = os.open(_lock_path(), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        except FileExistsError:
+            lk = building()
+            if lk:
+                raise ValueError(_busy(lk))
+            continue                                 # it was stale and is gone: try again
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(rec, fh)
+        return
+    raise ValueError("couldn't take the index lock (data/library/index/building.json)")
+
+
+def _progress(msg: str) -> None:
+    p = _lock_path()
+    try:
+        lk = json.loads(p.read_text(encoding="utf-8"))
+        if lk.get("pid") == os.getpid():
+            p.write_text(json.dumps(lk | {"progress": msg.strip()}), encoding="utf-8")
+    except (OSError, ValueError):
+        pass
+
+
+def build(batch: int = 64, log=print, who: str | None = None, cli: bool = False) -> dict:
+    """The whole index again, from every unit in the library: a new build, swapped in when complete.
+    Refuses while another rebuild is running (anywhere on this machine)."""
+    _acquire(who, cli)
+    try:
+        return _build(batch, log)
+    finally:
+        lk = building()
+        if lk and lk.get("pid") == os.getpid():
+            _lock_path().unlink(missing_ok=True)
+
+
+def _build(batch: int, log) -> dict:
     import lancedb
     import pyarrow as pa
+
+    def say(msg: str) -> None:
+        log(msg)
+        _progress(msg)
 
     units = [u for u in all_units() if (u.get("text") or "").strip()]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -89,7 +163,7 @@ def build(batch: int = 64, log=print) -> dict:
     for k in range(0, len(units), batch):
         vecs += embed([u["text"][:4000] for u in units[k:k + batch]])
         if (k // batch) % 20 == 0:
-            log(f"  embedded {min(k + batch, len(units))}/{len(units)} ({time.time() - t0:.0f} s)")
+            say(f"  embedded {min(k + batch, len(units))}/{len(units)} ({time.time() - t0:.0f} s)")
     rows = [{"id": u["id"], "work": u["work"], "layer": u["layer"], "lang": u.get("lang", "san"),
              "status": u.get("status", ""), "search": fold(u.get("iast") or u["text"]), "vector": v}
             for u, v in zip(units, vecs)]
@@ -179,7 +253,12 @@ def current() -> dict:
 
 
 def status() -> dict:
-    return {"current": current(), "job": dict(_JOB)}
+    job = dict(_JOB)
+    lk = building()
+    if lk and not job.get("running"):                # a rebuild started elsewhere (the command line)
+        job = {"running": True, "by": (lk.get("by") or "someone") + (" (command line)" if lk.get("cli") else ""),
+               "started": lk.get("started"), "progress": lk.get("progress")}
+    return {"current": current(), "job": job}
 
 
 def rebuild_async(who: str | None) -> dict:
@@ -187,12 +266,15 @@ def rebuild_async(who: str | None) -> dict:
 
     if _JOB.get("running"):
         raise ValueError("the search index is already being rebuilt")
+    lk = building()
+    if lk:
+        raise ValueError(_busy(lk))
     _JOB.clear()
     _JOB.update(running=True, by=who, started=datetime.now(timezone.utc).isoformat(timespec="seconds"), progress="starting")
 
     def run():
         try:
-            info = build(log=lambda m: _JOB.update(progress=m.strip()))
+            info = build(log=lambda m: _JOB.update(progress=m.strip()), who=who)
             _JOB.update(result={"units": info["units"], "seconds": info["seconds"], "build": info["build"]})
         except Exception as e:  # noqa: BLE001 - shown on the page (Ollama not running, say)
             _JOB.update(error=str(e)[:300])
