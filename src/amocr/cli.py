@@ -1178,7 +1178,10 @@ def cmd_fix_worker(args) -> None:
     if not srv:
         raise SystemExit("which server? --server, --local, or AGAMA_SERVER in ~/.config/agama-mancha/hosted.env")
     # A local viewer has no members: any token will do (and the hosted one stays out of local requests).
-    fixer.run(srv, (args.token or "local") if args.local else args.token, args.model or fixer.MODEL, args.once,
+    model = args.model or fixer.choose(fixer.installed())
+    if not model:
+        raise SystemExit(f"no local AI model in Ollama here: {fixer.PULL_HINT}")
+    fixer.run(srv, (args.token or "local") if args.local else args.token, model, args.once,
               log=lambda m: print(m, flush=True))
 
 
@@ -1205,16 +1208,14 @@ def cmd_helpers(args) -> None:
         else:
             print("[ocr] no OCR engine here (Tesseract: amocr setup-models; Surya: uv sync --extra surya): not offered")
     if not args.no_local_ai:
-        model = args.model or fixer.MODEL
-        try:
-            tags = json.load(urllib.request.urlopen(f"{OLLAMA.rstrip('/')}/api/tags", timeout=5))
-            have = {m["name"] for m in tags.get("models", [])}
-        except OSError as e:
-            have = None
-            print(f"[local AI] Ollama isn't answering at {OLLAMA} ({e}): not offered")
-        if have is not None and model not in have:
-            print(f"[local AI] the model {model} isn't in Ollama (ollama pull {model}): not offered")
-        elif have is not None:
+        have = fixer.installed()
+        model = (args.model if have and args.model in have else None) if args.model else fixer.choose(have)
+        if have is None:
+            print(f"[local AI] Ollama isn't answering at {OLLAMA}: not offered")
+        elif not model:
+            print(f"[local AI] the model {args.model} isn't in Ollama (ollama pull {args.model}): not offered" if args.model
+                  else f"[local AI] no local AI model in Ollama ({fixer.PULL_HINT}): not offered")
+        else:
             jobs.append(("local AI", lambda stop: fixer.run(srv, args.token, model, log=say("local AI"), stop=stop)))
     if not jobs:
         raise SystemExit("nothing to offer on this machine")
@@ -1536,14 +1537,14 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--local", action="store_true", help="this machine's own viewer instead of a hosted server")
     p.add_argument("--port", type=int, default=8770, help="with --local: the viewer's port")
     p.add_argument("--token", help="your listener token (default: AGAMA_TOKEN in that file)")
-    p.add_argument("--model", default=None, help="the Ollama model (default: qwen3.8:27b-mlx, or AMOCR_FIX_MODEL)")
+    p.add_argument("--model", default=None, help="the Ollama model (default: the first of qwen4:35b-a3b-nvfp4, qwen3.8:27b-mlx that Ollama has, or AMOCR_FIX_MODEL)")
     p.add_argument("--once", action="store_true", help="stop when nothing is waiting")
     p = plain_cmd("helpers", cmd_helpers, "on a helping machine: the OCR worker and the local AI together, whichever it can run")
     p.add_argument("--server", help="the hosted server (default: AGAMA_SERVER in ~/.config/agama-mancha/hosted.env)")
     p.add_argument("--token", help="your listener token (default: AGAMA_TOKEN in that file)")
     p.add_argument("--engines", help="OCR engines to offer, e.g. surya (default: all installed)")
     p.add_argument("--batch", type=int, default=10, help="pages leased at a time")
-    p.add_argument("--model", default=None, help="the local AI's Ollama model (default: qwen3.8:27b-mlx, or AMOCR_FIX_MODEL)")
+    p.add_argument("--model", default=None, help="the local AI's Ollama model (default: the first of qwen4:35b-a3b-nvfp4, qwen3.8:27b-mlx that Ollama has, or AMOCR_FIX_MODEL)")
     p.add_argument("--no-ocr", action="store_true", help="only the local AI")
     p.add_argument("--no-local-ai", action="store_true", help="only the OCR worker")
     p = plain_cmd("listen", cmd_listen, "for Claude: wait for your next question from either chat (proofreading or study)")

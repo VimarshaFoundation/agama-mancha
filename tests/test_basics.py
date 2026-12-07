@@ -1508,7 +1508,8 @@ def test_helpers_offers_what_this_machine_can_run(monkeypatch, capsys):
     ran.clear()
     tags = {"models": []}                                 # the model isn't pulled: only OCR
     main(["helpers"])
-    assert ran == ["ocr"] and "isn't in Ollama" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert ran == ["ocr"] and "no local AI model in Ollama (ollama pull qwen4" in out
 
 
 def test_help_requests(tmp_path, monkeypatch):
@@ -1695,12 +1696,25 @@ def test_server_makes_local_ai_edits_itself(monkeypatch):
     stop, sent = threading.Event(), []
     task = {"work": "B-x", "id": "m1", "page": 3, "instruction": "२ not 2", "lines": [{"n": 1, "text": "योगी 2"}]}
     tasks = [task]
-    monkeypatch.setattr(fixer, "ollama_has", lambda model=None, ollama=None: True)
+    monkeypatch.setattr(fixer, "installed", lambda ollama=None: {"qwen3.8:27b-mlx", "bge-m3:latest"})   # a smaller machine
     monkeypatch.setattr(fixer, "next_task", lambda works, timeout=25: tasks.pop() if tasks else stop.set())
     monkeypatch.setattr(fixer, "edit", lambda t, model=None: {"edits": [{"line": 1, "to": "योगी २"}], "note": ""})
     monkeypatch.setattr(fixer, "submit", lambda works, body: sent.append(body))
     fixer.serve_locally({}, stop=stop, log=lambda m: None)
     assert sent and sent[0]["id"] == "m1" and sent[0]["edits"][0]["to"] == "योगी २"
+    assert sent[0]["model"] == "qwen3.8:27b-mlx"                           # Qwen4 isn't here: the fallback
+
+
+def test_local_ai_takes_the_best_model_ollama_has(monkeypatch):
+    from amocr import fixer
+
+    monkeypatch.setattr(fixer, "PINNED", None)
+    assert fixer.choose({"qwen4:35b-a3b-nvfp4", "qwen3.8:27b-mlx"}) == "qwen4:35b-a3b-nvfp4"
+    assert fixer.choose({"qwen3.8:27b-mlx", "bge-m3:latest"}) == "qwen3.8:27b-mlx"
+    assert fixer.choose({"bge-m3:latest"}) is None and fixer.choose(None) is None
+    monkeypatch.setattr(fixer, "PINNED", "gemma4:31b-mlx")                 # AMOCR_FIX_MODEL pins one
+    assert fixer.choose({"gemma4:31b-mlx", "qwen4:35b-a3b-nvfp4"}) == "gemma4:31b-mlx"
+    assert fixer.choose({"qwen4:35b-a3b-nvfp4"}) is None
 
 
 def test_helpers_ride_out_a_restart_behind_cloudflare(monkeypatch):
