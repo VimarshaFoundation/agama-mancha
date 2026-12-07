@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 
@@ -96,7 +97,7 @@ def main(argv=None) -> None:
     elif a.cmd == "build":
         from . import index
 
-        print(json.dumps(index.build(), indent=1))
+        print(json.dumps(index.build(who=os.environ.get("USER") or "someone", cli=True), indent=1))
     elif a.cmd == "search":
         from . import index, store
 
