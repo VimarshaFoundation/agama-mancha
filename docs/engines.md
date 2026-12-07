@@ -13,7 +13,7 @@ commentary edition) unless they say otherwise. Why each job is done by the tool 
 | **Claude** (review) | a member's own Claude Code session | the member's Claude plan | minutes a page, in batches of ~10 | checks every line of Surya's reading against its image |
 | **Free checks** | the server | free | instant | suspect lines, learned fixes, another edition |
 | **Kraken** (HTR) | the server's Mac, or a member's computer | free | | a manuscript's own models: where its lines are, and a first reading |
-| **Local AI** (`qwen3.8:27b-mlx`) | a member's computer (Ollama) | free | 2–8 s an edit | makes the edits a proofreader describes |
+| **Local AI** (`qwen4:35b-a3b-nvfp4`, else `qwen3.8:27b-mlx`) | the server's Mac, or a member's computer (Ollama) | free | ~1 s an edit | makes the edits a proofreader describes |
 | **Claude** (words, study) | a member's own session | the member's plan | | word-by-word readings; study answers |
 | **Local voice** (Indic Parler-TTS) | a member's computer | free | ~8 s a verse | reads verses aloud |
 
@@ -301,10 +301,20 @@ are verified.
 ## Local AI: what it does, and what it doesn't
 
 **It makes edits a person describes.** In Proofread, a proofreader selects lines and says what to change
-("the marker after योगी is २", "remove the quotes"); `qwen3.8:27b-mlx` (through Ollama on a member's computer,
-shared by everyone through `amocr helpers`) returns the edited lines as proposals. On 7 instructions,
-Hindi ones included, it made every edit exactly and touched nothing else, in 2–8 s. It never looks at
-the scan or decides what's right; Claude never receives these requests.
+("the marker after योगी is २", "remove the quotes"); a local model (through Ollama on the server's Mac, or
+on a member's computer shared through `amocr helpers`) returns the edited lines as proposals. It never
+looks at the scan or decides what's right; Claude never receives these requests.
+
+It uses the first of these that Ollama has (`AMOCR_FIX_MODEL` pins another), measured on 12
+instructions (December 2026: footnote marker, quotes, a line to delete, a word, a Hindi instruction,
+daṇḍas, Devanagari verse number, a line cut short, two lines at once, a printed misprint and an
+anusvara to leave alone, and "fix it", which should change nothing), scored as exactly the expected
+edits and nothing else:
+
+| Model | Exact | Median per edit | Memory loaded | Licence |
+|---|---|---|---|---|
+| `qwen4:35b-a3b-nvfp4` (Qwen4-35B-A3B, 3B active; NVFP4 runs on Apple Silicon through Ollama's MLX engine, Ollama 0.40.21 or newer) | 12 / 12 | 1.1 s | 24–26 GB | Apache 2.0 |
+| `qwen3.8:27b-mlx` (for machines with less memory) | 12 / 12 | 1.8 s | 18 GB | Apache 2.0 |
 
 **It doesn't read the scans.** As a checker of lines against their images, local vision models make the
 text worse, replacing correct Sanskrit with plausible-looking wrong Sanskrit, the error proofreaders are

@@ -19,7 +19,14 @@ import os
 import time
 import urllib.request
 
-MODEL = os.environ.get("AMOCR_FIX_MODEL", "qwen3.8:27b-mlx")
+# The local AI's model: the first of these that Ollama has (AMOCR_FIX_MODEL pins one instead). Both
+# made all 12 test edits exactly (docs/engines.md, "Local AI"); Qwen4 in 1.1 s an edit against 1.8 s,
+# but it needs 24–26 GB of memory (Qwen 3.8: 18 GB), so a smaller machine keeps Qwen 3.8.
+PREFERRED = ("qwen4:35b-a3b-nvfp4", "qwen3.8:27b-mlx")
+PINNED = os.environ.get("AMOCR_FIX_MODEL") or None
+MODEL = PINNED or PREFERRED[0]
+PULL_HINT = ("ollama pull qwen4:35b-a3b-nvfp4 (Ollama 0.40.21 or newer; 24–26 GB of memory), "
+             "or ollama pull qwen3.8:27b-mlx (18 GB)")
 CLAIM_SECONDS = 180
 _CLAIMS: dict[str, float] = {}           # message id -> when a worker took it
 _LAST_POLL = [0.0]                       # when a worker last asked for work
@@ -115,38 +122,55 @@ def submit(works: dict, b: dict) -> dict:
 
 # ---- on the server itself ---------------------------------------------------------------------------
 
-def ollama_has(model: str = MODEL, ollama: str | None = None) -> bool:
-    """Does Ollama answer here, with the model?"""
+def installed(ollama: str | None = None) -> set[str] | None:
+    """The models Ollama has here, or None if it isn't answering."""
     from librarian.index import OLLAMA
 
     try:
         tags = json.load(urllib.request.urlopen(f"{(ollama or OLLAMA).rstrip('/')}/api/tags", timeout=5))
     except Exception:  # noqa: BLE001 - not running, not reachable: simply not available
-        return False
-    return any(m.get("name") == model for m in tags.get("models", []))
+        return None
+    return {m.get("name") for m in tags.get("models", [])}
 
 
-def serve_locally(works: dict, model: str = MODEL, stop=None, log=print) -> None:
+def choose(have: set[str] | None) -> str | None:
+    """The model to use: the pinned one if it's there, else the first preferred one Ollama has."""
+    if have is None:
+        return None
+    if PINNED:
+        return PINNED if PINNED in have else None
+    return next((m for m in PREFERRED if m in have), None)
+
+
+def ollama_has(model: str = MODEL, ollama: str | None = None) -> bool:
+    """Does Ollama answer here, with the model?"""
+    have = installed(ollama)
+    return bool(have) and model in have
+
+
+def serve_locally(works: dict, model: str | None = None, stop=None, log=print) -> None:
     """The server makes the edits itself when Ollama runs on its own machine (the Mac Studio): no
     helper in between. While Ollama isn't answering it doesn't poll, so the panel truthfully says the
     local AI isn't running, and a member's helper elsewhere can still take the requests."""
     told = None
     while not (stop and stop.is_set()):
-        up = ollama_has(model)
-        if up != told:
-            log(f"local AI on this machine ({model}): {'on' if up else 'not answering; waiting'}")
-            told = up
-        if not up:
+        have = installed()
+        m = (model if have and model in have else None) if model else choose(have)   # rechecked: a model pulled later is used
+        if (m, have is not None) != told:
+            log(f"local AI on this machine: {m if m else 'not available'}"
+                + ("" if m else " (Ollama isn't answering; waiting)" if have is None else f" (no model: {PULL_HINT})"))
+            told = (m, have is not None)
+        if not m:
             time.sleep(30)
             continue
         t = next_task(works, timeout=25)
         if not t:
             continue
         try:
-            out = edit(t, model)
-            body = {"work": t["work"], "id": t["id"], "edits": out.get("edits") or [], "note": out.get("note", ""), "model": model}
+            out = edit(t, m)
+            body = {"work": t["work"], "id": t["id"], "edits": out.get("edits") or [], "note": out.get("note", ""), "model": m}
         except Exception as e:  # noqa: BLE001 - a model failure becomes an answer the person sees
-            body = {"work": t["work"], "id": t["id"], "edits": [], "model": model,
+            body = {"work": t["work"], "id": t["id"], "edits": [], "model": m,
                     "note": f"The local AI couldn't make this change ({str(e)[:160]}). Try rewording it, or make it by hand."}
         try:
             submit(works, body)
