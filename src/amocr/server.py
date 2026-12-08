@@ -860,18 +860,28 @@ class Handler(BaseHTTPRequestHandler):
                 u = store.get(str(b.get("unit", "")), context=0)
                 if not u:
                     raise LookupError("no such passage")
-                if parts[3:] == ["mark"]:
+                reviewer = not Handler.hosted or self._role() in ("validator", "coordinator", "admin")
+                if parts[3:] == ["mark"]:                     # "Sounds right" (validators and up) or "Flag" (anyone but readers)
+                    if str(b.get("status")) == "checked" and not reviewer:
+                        raise PermissionError("validators, coordinators and admins approve recordings; you can flag one")
                     return self._json(audio.mark(u["id"], str(b.get("status", "")), members.who() or "someone", str(b.get("note", ""))))
+                if parts[3:] == ["rerecord"]:                 # "Record again": a new take, read with the work's next run
+                    if not reviewer:
+                        raise PermissionError("validators, coordinators and admins ask for a new take")
+                    m = audio.rerecord(u["id"], members.who() or "someone", str(b.get("note", "")))
+                    return self._json(m | {"queue": audio.queue_add(u["work"], members.who() or "someone")})
                 if parts[3:] == []:
                     import base64
 
                     have, m = audio.meta(u["id"]), b.get("meta") or {}
-                    if have and have.get("status") != "ai" and m.get("status", "ai") == "ai":
+                    if have and have.get("status") not in ("ai", "redo") and m.get("status", "ai") == "ai":
                         return self._json(have | {"kept": True})   # listened to here: an AI-only copy doesn't replace it
                     return self._json(audio.put(u, base64.b64decode(str(b.get("data", ""))), m))
                 raise LookupError("not found")
             except LookupError as e:
                 return self._err(str(e), HTTPStatus.NOT_FOUND)
+            except PermissionError as e:
+                return self._err(str(e), HTTPStatus.FORBIDDEN)
             except (ValueError, RuntimeError, json.JSONDecodeError) as e:
                 return self._err(str(e))
         if parts[:3] == ["api", "librarian", "words"]:          # store a reading (from a volunteer's Claude), or check one
@@ -891,14 +901,26 @@ class Handler(BaseHTTPRequestHandler):
                 u = store.get(str(b.get("unit", "")), context=0)
                 if not u:
                     raise LookupError("no such passage")
-                if parts[3:] == ["check"]:
-                    return self._json(words.check(u["work"], u["id"], members.who() or "someone"))
+                who = members.who() or "someone"
+                if parts[3:] == ["comment"]:                 # anyone but readers: a remark, or a redraft asked of Claude
+                    w = b.get("word")
+                    return self._json(words.comment(u["work"], u["id"], who, str(b.get("text", "")),
+                                                    int(w) if w is not None else None, bool(b.get("redraft"))))
+                if parts[3:] in (["check"], ["review"], ["approve"], ["edit"]):
+                    if Handler.hosted and self._role() not in ("validator", "coordinator", "admin"):
+                        raise PermissionError("validators, coordinators and admins review, edit and approve readings")
+                    if parts[3:] == ["edit"]:
+                        return self._json(words.edit(u, b.get("reading") or {}, who))
+                    fn = {"check": words.check, "review": words.review, "approve": words.approve}[parts[3]]
+                    return self._json(fn(u["work"], u["id"], who))
                 if parts[3:] == []:
                     by = str(b.get("by") or "")[:120] or f"Claude (AI reading, for {members.who()})"
                     return self._json(words.put(u, b.get("reading") or {}, by))
                 raise LookupError("not found")
             except LookupError as e:
                 return self._err(str(e), HTTPStatus.NOT_FOUND)
+            except PermissionError as e:
+                return self._err(str(e), HTTPStatus.FORBIDDEN)
             except (ValueError, RuntimeError, json.JSONDecodeError) as e:
                 return self._err(str(e))
         if parts == ["api", "librarian", "study"]:
@@ -1097,13 +1119,27 @@ def _librarian_get(parts: list[str], q: dict) -> object:
         from librarian import words
 
         if one("work"):                                # which verses of a work have a reading, and how far checked
-            return {uid: {"status": r.get("status")} for uid, r in words.of_work(one("work")).items()}
+            return {uid: {"status": r.get("status"), **({"redo": True} if r.get("redo") else {}),
+                          **({"comments": len(r["comments"])} if r.get("comments") else {})}
+                    for uid, r in words.of_work(one("work")).items()}
         u = store.get(one("id"), context=0)
         if not u:
             raise LookupError("no such passage")
         rec = words.get(u["work"], u["id"])
         return {"unit": u["id"], "iast": u.get("iast"), "scan": words.scan(u.get("iast") or ""), "reading": rec,
-                "stale": bool(rec and words.stale(rec, u)), "dictionary": _dictionary_for(rec)}
+                "stale": bool(rec and words.stale(rec, u)), "dictionary": _dictionary_for(rec),
+                "history": [{"at": h["at"], "why": h["why"], "status": h["reading"].get("status")} for h in words.history(u["work"], u["id"])]}
+    if parts == ["review"]:                            # Review: per work, how far its AI readings and recordings are checked
+        from librarian import audio, words
+
+        out = []
+        for w in sorted(set(words.works_read()) | set(audio.works_recorded())):
+            rs, ms = words.of_work(w), audio.of_work(w)
+            r = {k: sum(1 for x in rs.values() if x.get("status") == k) for k in words.STATUSES}
+            r["redraft"] = sum(1 for x in rs.values() if x.get("redo"))
+            m = {k: sum(1 for x in ms.values() if x.get("status") == k) for k in audio.STATUSES}
+            out.append({"work": w, "title": store.work(w).get("title") or w, "readings": r, "recordings": m})
+        return out
     if parts == ["audio"]:                             # which verses of a work have a recording, and their state
         from librarian import audio
 

@@ -28,7 +28,7 @@ VOICE = "Aryan, slow"
 MODEL = "ai4bharat/indic-parler-tts"
 DESCRIPTION = ("Aryan speaks in a slow, calm and clear voice, reciting with a steady rhythm. "
                "The recording is very close, with no background noise.")
-STATUSES = ("ai", "checked", "flagged")
+STATUSES = ("ai", "checked", "flagged", "redo")      # redo: a new take asked for (Record again)
 
 
 def audio_dir() -> Path:
@@ -109,6 +109,19 @@ def mark(uid: str, status: str, who: str, note: str = "") -> dict:
     return m
 
 
+def rerecord(uid: str, who: str, note: str = "") -> dict:
+    """Ask the voice for a new take of a verse (a recording can't be edited): it is read again with the
+    next "Read aloud" run, and the new take waits to be listened to like any other."""
+    m = meta(uid)
+    if not m:
+        raise LookupError("no recording for that verse")
+    m.update(status="redo", redo_by=who, redo_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    if note:
+        m["note"] = note[:300]
+    paths(uid)[1].write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
+    return m
+
+
 def stale(m: dict, unit: dict) -> bool:
     """The verse's text changed after it was recorded."""
     return letters(m.get("text", "")) != letters(unit.get("iast", ""))
@@ -145,8 +158,9 @@ def verses(work: str) -> list[dict]:
 
 
 def to_read(work: str) -> list[dict]:
+    """Verses to record: none yet, the text changed, or a new take was asked for."""
     have = of_work(work)
-    return [u for u in verses(work) if u["id"] not in have or stale(have[u["id"]], u)]
+    return [u for u in verses(work) if u["id"] not in have or stale(have[u["id"]], u) or have[u["id"]].get("status") == "redo"]
 
 
 def _queue_path() -> Path:

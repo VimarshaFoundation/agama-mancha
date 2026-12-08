@@ -57,6 +57,17 @@ th { color: var(--muted); font-weight: 600; font-family: Raleway, sans-serif; }
 .wordsbox .banner { font-size: 12px; padding: 3px 8px; border-radius: 5px; margin: 6px 0; display: inline-block; }
 .wordsbox .banner.ai { background: color-mix(in srgb, #d9a400 22%, transparent); }
 .wordsbox .banner.checked { background: color-mix(in srgb, #2e8b57 22%, transparent); }
+.wordsbox .banner.reviewed { background: color-mix(in srgb, #2563eb 18%, transparent); }
+.wordsbox .acts2 button { font-size: 12px; padding: 1px 8px; margin: 0 4px 0 0; }
+.wordsbox .cmts { margin: 8px 0 4px; font-size: 13px; } .wordsbox .cmt { margin: 3px 0; padding: 3px 8px; border-left: 3px solid var(--line); }
+.wordsbox .cmtform { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.wordsbox .cmtform textarea { flex: 1 1 320px; min-height: 38px; font: inherit; font-size: 13px; }
+.wordsbox table.ed input { width: 100%; min-width: 60px; font: inherit; font-size: 13px; padding: 1px 3px; }
+.wordsbox table.ed td { padding: 1px 2px; } .wordsbox .edprose textarea { width: 100%; font: inherit; font-size: 13px; min-height: 36px; }
+.emph b.ws { font-weight: 700; } .emph .deva, .emph .iast, .emph .prose { font-weight: 400; }
+button.on { outline: 2px solid var(--accent); }
+.review table { border-collapse: collapse; width: 100%; font-size: 14px; } .review td, .review th { border-top: 1px solid var(--line); padding: 5px 8px; text-align: left; }
+.review .n { font-variant-numeric: tabular-nums; } .review .todo { font-weight: 600; }
 .wordsbox table { border-collapse: collapse; width: 100%; margin: 4px 0; }
 .wordsbox td, .wordsbox th { text-align: left; vertical-align: top; padding: 3px 6px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .wordsbox th { color: var(--muted); font-weight: 500; font-size: 12px; }
@@ -122,7 +133,7 @@ body.study-open main { margin-right: 444px; max-width: none; }
   <nav aria-label="Sections"><a href="/about">About</a><a href="/library">Library</a><a href="/proofread">Proofreading</a><a href="/librarian" aria-current="page">Librarian</a></nav>
 </div>
 <header>
-  <div class="tabs"><button id="t-works">Works</button><button id="t-search" class="on">Search</button><button id="t-eval">Evaluation</button></div>
+  <div class="tabs"><button id="t-works">Works</button><button id="t-search" class="on">Search</button><button id="t-review" title="AI word-by-word readings and recordings waiting to be reviewed, approved or listened to">Review</button><button id="t-eval">Evaluation</button></div>
   <span class="grow"></span>
   <span class="muted" id="hint"></span>
 </header>
@@ -478,6 +489,7 @@ async function renderReader(id, chapter, build) {
       <button id="prev" ${c.prev ? "" : "disabled"}>◀ ${esc(c.prev || "")}</button>
       <select id="ch">${c.chapters.map((x) => `<option ${x === c.chapter ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
       <button id="next" ${c.next ? "" : "disabled"}>${esc(c.next || "")} ▶</button>
+      <button id="emphbtn" title="Word-start emphasis: the first part of each word in bold, as an anchor for the eye (only how it looks; the text is unchanged)">Word starts</button>
       <button id="studybtn" title="Ask Claude about what you're reading; answers cite the library">Study with Claude</button></div>
     ${build && c.build && c.latest_build && c.build.name !== c.latest_build ? `<div class="pinned">You are reading <b>build ${esc(c.build.name)}</b>${c.build.date ? ` (${esc(c.build.date.slice(0, 10))})` : ""}, the text as it was cited. The current build is ${esc(c.latest_build)}: <a href="#read=${encodeURIComponent(id)}">read the current text</a>.</div>` : ""}
     <div class="aloud" id="aloud"></div>
@@ -505,6 +517,8 @@ async function renderReader(id, chapter, build) {
     setFocus(el.id.slice(2));
   }));
   $("studybtn").onclick = () => studyToggle(true);
+  $("emphbtn").onclick = () => { store.set("emph", store.get("emph") ? "" : "1"); emphApply(); };
+  emphApply();
   wordsWire(c);
   aloudWire(c.work.id);
 }
@@ -628,7 +642,7 @@ async function wordsWire(c) {
   btns.forEach((b) => (b.onclick = (e) => { e.stopPropagation(); wordsToggle(b.dataset.words); }));
   try {
     const have = await api(`/api/librarian/words?work=${encodeURIComponent(c.work.id)}`);
-    btns.forEach((b) => { const r = have[b.dataset.words]; b.querySelector(".wst").textContent = r ? (r.status === "checked" ? "✓ checked" : "AI") : ""; });
+    btns.forEach((b) => { const r = have[b.dataset.words]; b.querySelector(".wst").textContent = !r ? "" : r.redo ? "redraft" : r.status === "checked" ? "✓ checked" : r.status === "reviewed" ? "reviewed" : "AI"; });
   } catch {}
 }
 async function wordsToggle(uid) {
@@ -638,39 +652,106 @@ async function wordsToggle(uid) {
   box.className = "wordsbox"; box.textContent = "…";
   el.appendChild(box);
   let d;
+  try { ME = ME || await api("/api/me"); } catch { ME = {}; }
   try { d = await api(`/api/librarian/words?id=${encodeURIComponent(uid)}`); } catch (e) { box.textContent = e.message; return; }
   box.innerHTML = recHtml(uid) + wordsHtml(d);
+  emphApply(box);
   box.querySelectorAll("[data-recmark]").forEach((b) => (b.onclick = async () => {
     const note = b.dataset.recmark === "flagged" ? prompt("What sounds wrong? (a word, a syllable)") : "";
     if (note === null) return;
+    const re = b.dataset.recmark === "rerecord";
     try {
-      AUDIO[uid] = await api("/api/librarian/audio/mark", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ unit: uid, status: b.dataset.recmark, note }) });
+      AUDIO[uid] = await api(`/api/librarian/audio/${re ? "rerecord" : "mark"}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(re ? { unit: uid } : { unit: uid, status: b.dataset.recmark, note }) });
       box.querySelector(".rec").outerHTML = recHtml(uid);
     } catch (e) { b.insertAdjacentText("afterend", " " + e.message); }
   }));
-  const chk = box.querySelector("[data-check]");
-  if (chk) chk.onclick = async () => {
-    try { await api("/api/librarian/words/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ unit: uid }) }); }
-    catch (e) { chk.insertAdjacentText("afterend", " " + e.message); return; }
-    box.remove(); wordsToggle(uid); const b = el.querySelector("[data-words] .wst"); if (b) b.textContent = "✓ checked";
+  wordsActions(box, uid, d);
+}
+// Reviewing an AI reading: two pairs of eyes, as for pages. A validator (coordinator, admin) reviews it,
+// correcting it if need be (Edit), and a second one approves it; anyone but readers comments, and a
+// comment can ask Claude for a redraft. The server enforces who may do what; the buttons only follow it.
+const reviewer = () => !(ME && ME.hosted) || ["validator", "coordinator", "admin"].includes(ME.role);
+const commenter = () => !(ME && ME.hosted) || (ME.role && ME.role !== "reader");
+async function wordsPost(what, body) {
+  return api(`/api/librarian/words/${what}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+function wordsActions(box, uid, d) {
+  const redo = () => { box.remove(); wordsToggle(uid); wordsWire({ work: { id: uid.split("/")[0] } }); };
+  const err = (el, e) => { el.insertAdjacentText("afterend", " " + e.message); };
+  box.querySelectorAll("[data-wact]").forEach((b) => (b.onclick = async () => {
+    if (b.dataset.wact === "edit") return wordsEditor(box, uid, d);
+    try { await wordsPost(b.dataset.wact, { unit: uid }); redo(); } catch (e) { err(b, e); }
+  }));
+  const f = box.querySelector(".cmtform");
+  if (f) f.querySelector("button").onclick = async () => {
+    const text = f.querySelector("textarea").value.trim(); if (!text) return;
+    const w = f.querySelector("select").value;
+    try { await wordsPost("comment", { unit: uid, text, word: w === "" ? null : +w, redraft: f.querySelector("input[type=checkbox]").checked }); redo(); }
+    catch (e) { err(f.querySelector("button"), e); }
+  };
+}
+function wordsEditor(box, uid, d) {
+  const r = d.reading, F = ["surface", "word", "lemma", "root", "root_sense", "pos", "form", "gloss"], P = ["word", "lemma", "root", "root_sense", "gloss"];
+  const inp = (k, v) => `<input data-k="${k}" value="${esc(v || "")}" placeholder="${k.replace("_", " ")}">`;
+  const wordRow = (w) => `<tr class="w">${F.map((k) => `<td>${inp(k, w[k])}</td>`).join("")}<td><button data-del title="Remove this word">✕</button> <button data-addpart title="Add a compound member">+ part</button></td></tr>`
+    + (w.parts || []).map(partRow).join("");
+  const partRow = (p) => `<tr class="p"><td class="muted">member</td>${P.map((k) => `<td>${inp(k, p[k])}</td>`).join("")}<td></td><td></td><td><button data-del title="Remove this member">✕</button></td></tr>`;
+  const ed = box.querySelector("table:not(.ed)") ;
+  const holder = document.createElement("div");
+  holder.innerHTML = `<div class="muted" style="font-size:12px;margin:6px 0">Editing: the words, joined, must still spell the verse letter for letter. Saving makes it <b>reviewed by you</b>; a second person approves it.</div>
+    <table class="ed"><tr>${F.map((k) => `<th>${k.replace("_", " ")}</th>`).join("")}<th></th></tr>${r.words.map(wordRow).join("")}</table>
+    <div class="edprose">${["anvaya", "literal", "notes"].map((k) => `<div><b>${k}</b><textarea data-k="${k}">${esc(r[k] || "")}</textarea></div>`).join("")}
+      <div><b>not sure</b> <span class="muted">(one per line)</span><textarea data-k="uncertain">${esc((r.uncertain || []).join("\n"))}</textarea></div></div>
+    <div class="acts2" style="margin-top:6px"><button data-save>Save as reviewed</button><button data-cancel>Cancel</button></div>`;
+  if (ed) ed.replaceWith(holder); else box.appendChild(holder);
+  box.querySelectorAll(".prose").forEach((x) => x.remove());
+  const table = holder.querySelector("table.ed");
+  const wire = () => {
+    table.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => b.closest("tr").remove()));
+    table.querySelectorAll("[data-addpart]").forEach((b) => (b.onclick = () => { b.closest("tr").insertAdjacentHTML("afterend", partRow({})); wire(); }));
+  };
+  wire();
+  holder.querySelector("[data-cancel]").onclick = () => { box.remove(); wordsToggle(uid); };
+  holder.querySelector("[data-save]").onclick = async (ev) => {
+    const words = [];
+    table.querySelectorAll("tr.w, tr.p").forEach((tr) => {
+      const o = {}; tr.querySelectorAll("input").forEach((i) => { if (i.value.trim()) o[i.dataset.k] = i.value.trim(); });
+      if (tr.classList.contains("w")) words.push(o);
+      else if (words.length && Object.keys(o).length) (words[words.length - 1].parts = words[words.length - 1].parts || []).push(o);
+    });
+    const reading = { words };
+    holder.querySelectorAll(".edprose textarea").forEach((t) => {
+      const v = t.value.trim(); if (!v) return;
+      reading[t.dataset.k] = t.dataset.k === "uncertain" ? v.split("\n").map((x) => x.trim()).filter(Boolean) : v;
+    });
+    try { await wordsPost("edit", { unit: uid, reading }); box.remove(); wordsToggle(uid); wordsWire({ work: { id: uid.split("/")[0] } }); }
+    catch (e) { ev.target.insertAdjacentText("afterend", " " + e.message); }
   };
 }
 function recHtml(uid) {
   const m = AUDIO[uid];
   if (!m) return `<div class="rec muted">No recording yet (made on a member's machine: <code>uv run scripts/voice/read_aloud.py</code>).</div>`;
   const state = m.status === "checked" ? `listened to and right (${esc(m.checked_by || "")})`
-    : m.status === "flagged" ? `flagged by ${esc(m.checked_by || "")}: ${esc(m.note || "")}` : "not listened to by a person yet";
+    : m.status === "flagged" ? `flagged by ${esc(m.checked_by || "")}: ${esc(m.note || "")}`
+    : m.status === "redo" ? `a new take asked for by ${esc(m.redo_by || "")}: it is read again with the next run${m.note ? " (" + esc(m.note) + ")" : ""}`
+    : "not listened to by a person yet";
+  const rv = reviewer();
   return `<div class="rec muted">Recording: AI voice (${esc(m.voice || "")}, ${esc(m.model || "")}), not a teacher's recitation · ${state}
-    ${m.status !== "checked" ? `<button data-recmark="checked" title="You listened: every syllable is right">Sounds right</button>` : ""}<button data-recmark="flagged" title="Something is mispronounced: say where">Flag</button></div>`;
+    ${m.status !== "checked" && m.status !== "redo" && rv ? `<button data-recmark="checked" title="You listened: every syllable is right">Sounds right</button>` : ""}${m.status !== "redo" && commenter() ? `<button data-recmark="flagged" title="Something is mispronounced: say where">Flag</button>` : ""}${m.status === "flagged" && rv ? `<button data-recmark="rerecord" title="Have the voice read it again: a new take, to listen to again">Record again</button>` : ""}</div>`;
 }
 function wordsHtml(d) {
   const sc = d.scan, r = d.reading;
   let h = sc.lines.map((ln) => `<div class="scan" title="${esc(ln.text)}">${ln.syllables.map((x) => `<span class="syl"><b>${x.heavy ? "–" : "⏑"}</b><span>${esc(x.text || "")}</span></span>`).join("")}</div>`).join("");
   h += `<div class="scanmeta">${sc.counts.map((n) => n + " syllables").join(" · ")}${sc.metre ? " · " + esc(sc.metre) : ""} · ⏑ light, – heavy (worked out from the text; the last syllable of a line may be either)</div>`;
   if (!r) return h + `<div class="muted">No word-by-word reading yet. A volunteer's Claude drafts them: <code>uv run librarian words next ${esc(d.unit.split("/")[0])}</code>.</div>`;
+  const rv = reviewer(), who = (x) => esc(x || "someone");
   h += r.status === "checked"
-    ? `<span class="banner checked">Checked by ${esc(r.checked_by || "someone")}${r.checked_at ? " on " + esc(r.checked_at.slice(0, 10)) : ""}</span>`
-    : `<span class="banner ai">AI reading, unchecked: ${esc(r.by || "Claude")}. Check each word against the verse before relying on it.</span> <button data-check="1" title="You went through it word by word and agree">Mark checked</button>`;
+    ? `<span class="banner checked">Checked: reviewed by ${who(r.reviewed_by)}${r.edited_by ? " (edited)" : ""}, approved by ${who(r.checked_by)}${r.checked_at ? " on " + esc(r.checked_at.slice(0, 10)) : ""}</span>`
+    : r.status === "reviewed"
+    ? `<span class="banner reviewed">Reviewed by ${who(r.reviewed_by)}${r.edited_by ? `, edited by ${who(r.edited_by)}` : ""}: waiting for a second person to approve it</span>`
+    : `<span class="banner ai">AI reading, unreviewed: ${esc(r.by || "Claude")}. Check each word against the verse before relying on it.</span>`;
+  if (r.redo) h += ` <span class="banner ai">Redraft asked of Claude by ${who(r.redo.by)}</span>`;
+  if (rv) h += `<div class="acts2">${r.status === "ai" ? `<button data-wact="review" title="You went through it word by word and agree as it stands">Reviewed: right as it is</button>` : ""}${r.status === "reviewed" ? `<button data-wact="approve" title="The second pair of eyes: you went through it again and agree (not if you reviewed or edited it)">Approve</button>` : ""}<button data-wact="edit" title="Correct words, roots, forms, meanings or the prose; it must still spell the verse">Edit</button></div>`;
   if (d.stale) h += ` <span class="banner ai">The verse's text has changed since this reading was made.</span>`;
   const MW = (d.dictionary && d.dictionary.entries) || {};
   const mwKey = (x) => String(x.lemma || x.word || "").split(" ")[0].replace(/[()]/g, "");
@@ -683,8 +764,79 @@ function wordsHtml(d) {
   if (r.literal) h += `<div class="prose"><b>Literally</b>${esc(r.literal)}</div>`;
   if (r.notes) h += `<div class="prose"><b>Notes</b>${esc(r.notes)}</div>`;
   if (r.uncertain && r.uncertain.length) h += `<div class="prose"><b>Not sure</b>${r.uncertain.map(esc).join("; ")}</div>`;
+  const cm = r.comments || [];
+  h += `<div class="cmts">${cm.length ? `<b>Comments</b>${cm.map((c) => `<div class="cmt"><span class="muted">${esc(c.by)}, ${esc((c.at || "").slice(0, 10))}${c.word != null && r.words[c.word] ? ` · on <i>${esc(r.words[c.word].surface)}</i>` : ""}:</span> ${esc(c.text)}</div>`).join("")}` : ""}
+    ${d.history && d.history.length ? `<div class="muted" style="font-size:12px">${d.history.length} earlier version${d.history.length === 1 ? "" : "s"} kept (${d.history.map((x) => esc(x.why)).join("; ")})</div>` : ""}
+    ${commenter() ? `<div class="cmtform"><textarea placeholder="A comment on this reading (e.g. devy: say it is devī before a vowel)"></textarea>
+      <select title="About"><option value="">the whole reading</option>${r.words.map((w, i) => `<option value="${i}">${esc(w.surface)}</option>`).join("")}</select>
+      <label title="Claude reads the verse again with the comments; the new draft goes through review again"><input type="checkbox"> ask Claude to redraft</label><button>Comment</button></div>` : ""}</div>`;
   return h;
 }
+// Review: what's waiting, per work: AI readings to review, reviewed ones to approve, redrafts asked of
+// Claude; recordings nobody has listened to, flagged ones, new takes asked for. A work opens its list.
+async function renderReview(work) {
+  $("hint").textContent = "AI word-by-word readings and AI recordings, waiting for people: review, approve, listen.";
+  const all = await api("/api/librarian/review");
+  if (!work) {
+    $("main").innerHTML = `<div class="review"><p class="muted" style="font-size:13px">Readings take two pairs of eyes: one person reviews (and corrects) a reading, a second approves it. Validators, coordinators and admins review, edit and approve; proofreaders comment and flag.</p>
+      <table><tr><th>Work</th><th>Readings: to review</th><th>to approve</th><th>redraft asked</th><th>checked</th><th>Recordings: to listen to</th><th>flagged</th><th>new take asked</th><th>right</th></tr>
+      ${all.map((x) => `<tr><td><a href="#" data-rw="${esc(x.work)}">${esc(x.title)}</a> <span class="muted">${esc(x.work)}</span></td>
+        <td class="n todo">${x.readings.ai || ""}</td><td class="n todo">${x.readings.reviewed || ""}</td><td class="n">${x.readings.redraft || ""}</td><td class="n">${x.readings.checked || ""}</td>
+        <td class="n todo">${x.recordings.ai || ""}</td><td class="n todo">${x.recordings.flagged || ""}</td><td class="n">${x.recordings.redo || ""}</td><td class="n">${x.recordings.checked || ""}</td></tr>`).join("")
+      || `<tr><td colspan="9" class="muted">No AI readings or recordings yet.</td></tr>`}</table></div>`;
+    $("main").querySelectorAll("[data-rw]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); renderReview(a.dataset.rw); }));
+    return;
+  }
+  const [rs, ms] = await Promise.all([api(`/api/librarian/words?work=${encodeURIComponent(work)}`), api(`/api/librarian/audio?work=${encodeURIComponent(work)}`)]);
+  const ids = [...new Set([...Object.keys(rs), ...Object.keys(ms)])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const rWant = (r) => r && (r.redo ? "" : r.status === "ai" ? "review" : r.status === "reviewed" ? "approve" : "");
+  const mWant = (m) => m && (m.status === "ai" ? "listen" : m.status === "flagged" ? "flagged" : "");
+  const rows = ids.map((id) => ({ id, r: rs[id], m: ms[id], want: [rWant(rs[id]), mWant(ms[id])].filter(Boolean) })).filter((x) => x.want.length);
+  const t = all.find((x) => x.work === work) || { title: work };
+  $("main").innerHTML = `<div class="review"><p><button id="rvback">◀ All works</button> <b>${esc(t.title)}</b> · ${rows.length} verse(s) waiting
+      ${rows.length ? `<button id="rvnext" title="Open the first waiting verse with its words and recording">Next to review ▶</button>` : ""}</p>
+    <table><tr><th>Verse</th><th>Reading</th><th>Recording</th><th>Waiting for</th></tr>
+    ${rows.map((x) => `<tr><td><a href="#read=${encodeURIComponent(x.id)}&words">${esc(x.id.split("/").slice(1, 3).join("."))}</a></td>
+      <td>${x.r ? esc(x.r.redo ? "redraft asked" : x.r.status) + (x.r.comments ? ` · ${x.r.comments} comment(s)` : "") : ""}</td>
+      <td>${x.m ? esc(x.m.status === "ai" ? "not listened to" : x.m.status) : ""}</td><td class="todo">${x.want.join(", ")}</td></tr>`).join("")
+    || `<tr><td colspan="4" class="muted">Nothing waiting in this work.</td></tr>`}</table></div>`;
+  $("rvback").onclick = () => renderReview();
+  if ($("rvnext")) $("rvnext").onclick = () => { location.hash = "read=" + encodeURIComponent(rows[0].id) + "&words"; };
+}
+
+// Word-start emphasis (a personal choice, kept in this browser): the first part of each word in bold, as an
+// anchor for the eye. Latin script (IAST, English): about 40% of a word's letters; Devanagari: its first
+// syllable (a consonant cluster with its vowel sign). Only the display changes: the text, copying, citing
+// and selecting words for Study with Claude stay exactly as they are.
+const DEVA_SYL = /^(?:[\u0915-\u0939\u0958-\u095F](?:\u094D[\u0915-\u0939\u0958-\u095F])*\u093C?[\u093E-\u094C\u0962\u0963]?|[\u0904-\u0914\u0960\u0961])[\u0900-\u0903]?/;
+function emphWord(w) {
+  const m = w.match(/^([^\p{L}\p{M}]*)([\p{L}\p{M}][\s\S]*)$/u);
+  if (!m) return esc(w);
+  const [, pre, rest] = m;
+  if (/^[\u0900-\u097F]/.test(rest)) {
+    const d = rest.match(DEVA_SYL);
+    return d && d[0].length < rest.length ? `${esc(pre)}<b class="ws">${esc(d[0])}</b>${esc(rest.slice(d[0].length))}` : esc(w);
+  }
+  const letters = [...rest.matchAll(/\p{L}\p{M}*/gu)];
+  if (letters.length < 2) return esc(w);
+  const n = Math.max(1, Math.ceil(letters.length * 0.4)), cut = letters[n - 1].index + letters[n - 1][0].length;
+  return `${esc(pre)}<b class="ws">${esc(rest.slice(0, cut))}</b>${esc(rest.slice(cut))}`;
+}
+function emphApply(root = document) {
+  const on = !!store.get("emph");
+  document.body.classList.toggle("emph", on);
+  if ($("emphbtn")) $("emphbtn").classList.toggle("on", on);
+  root.querySelectorAll(".reader .unit .deva, .reader .unit .iast, .wordsbox .prose").forEach((el) => {
+    if (el.dataset.plain == null) { if (!on) return; el.dataset.plain = el.innerHTML; }
+    if (!on) { el.innerHTML = el.dataset.plain; delete el.dataset.plain; return; }
+    const tmp = document.createElement("div"); tmp.innerHTML = el.dataset.plain;
+    const walk = (n) => { for (const c of [...n.childNodes]) {
+      if (c.nodeType === 3) { const span = document.createElement("span"); span.innerHTML = c.textContent.split(/(\s+)/).map((t) => (/^\s+$/.test(t) ? t : emphWord(t))).join(""); c.replaceWith(...span.childNodes); }
+      else if (c.nodeType === 1 && c.tagName !== "B") walk(c); } };
+    walk(tmp); el.innerHTML = tmp.innerHTML;
+  });
+}
+
 async function renderRoot(root) {
   const d = await api(`/api/librarian/root?r=${encodeURIComponent(root)}`);
   const byWork = {};
@@ -775,11 +927,11 @@ function route() {
     WK.view = "import"; store.set("wview", "import"); $("t-works").click(); return true;
   }
   const rt = location.hash.match(/^#root=(.+)$/);
-  if (rt) { ["t-works", "t-search", "t-eval"].forEach((t) => $(t).classList.remove("on")); renderRoot(decodeURIComponent(rt[1])).catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`)); return true; }
+  if (rt) { ["t-works", "t-search", "t-review", "t-eval"].forEach((t) => $(t).classList.remove("on")); renderRoot(decodeURIComponent(rt[1])).catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`)); return true; }
   // #read=<passage id>[@vNNN]: @vNNN, the build a citation pinned (that exact text); &words: open the verse's Words layer too
   const m = location.hash.match(/^#read=([^&@]+)(?:@(v\d{3}))?(&words)?$/);
   if (m) {
-    ["t-works", "t-search", "t-eval"].forEach((t) => $(t).classList.remove("on"));
+    ["t-works", "t-search", "t-review", "t-eval"].forEach((t) => $(t).classList.remove("on"));
     const id = decodeURIComponent(m[1]);
     renderReader(id, undefined, m[2]).then(() => { if (m[3]) wordsToggle(id); }).catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`));
     return true;
@@ -796,11 +948,13 @@ async function init() {
   try { WORKS = await api("/api/librarian/works"); }
   catch (e) { $("main").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   const tab = store.get("tab") || "search";
-  const go = (t) => { store.set("tab", t); ["works", "search", "eval"].forEach((x) => $("t-" + x).classList.toggle("on", x === t));
-    if (t === "works") renderWorks(); else if (t === "search") renderSearch(); else renderEval().catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`)); };
+  const go = (t) => { store.set("tab", t); ["works", "search", "review", "eval"].forEach((x) => $("t-" + x).classList.toggle("on", x === t));
+    const fail = (e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`);
+    if (t === "works") renderWorks(); else if (t === "search") renderSearch(); else if (t === "review") renderReview().catch(fail); else renderEval().catch(fail); };
   $("t-works").onclick = () => { if (location.hash) history.replaceState(null, "", location.pathname); go("works"); };
   $("t-search").onclick = () => { if (location.hash) history.replaceState(null, "", location.pathname); go("search"); };
   $("t-eval").onclick = () => { if (location.hash) history.replaceState(null, "", location.pathname); go("eval"); };
+  $("t-review").onclick = () => { if (location.hash) history.replaceState(null, "", location.pathname); go("review"); };
   if (!route()) go(tab);
   if (store.get("study") && location.hash.startsWith("#read=")) setTimeout(() => studyToggle(true), 400);
 }

@@ -13,8 +13,13 @@ For each verse of a text, a reading:
 
 A reading never changes the text, and it must account for every letter: the surfaces, joined,
 spell the verse exactly (spaces and punctuation aside). Claude drafts readings in a volunteer's
-own session (`librarian words next/import`); each is marked an AI reading, unchecked, until a
-person checks it.
+own session (`librarian words next/import`); each is marked an AI reading until people check it, with
+two pairs of eyes as for pages: one person goes through it word by word, correcting what needs it
+(`reviewed`), and a second approves it (`checked`; never the one who reviewed or last edited it).
+Validators, coordinators and admins review, edit and approve; proofreaders comment, and a comment can
+ask Claude for a redraft (`redo`), which `words next` offers again with the comments. Every earlier
+version is kept in <work>.history.jsonl; an AI draft never replaces a reading a person has reviewed,
+unless a redraft was asked for.
 
 The verse's scansion (light and heavy syllables, and so its metre) is worked out by the code from
 the text itself, never by the AI.
@@ -35,7 +40,8 @@ from pathlib import Path
 from amocr.catalog import data_dir
 
 _LOCK = threading.Lock()
-STATUSES = ("ai", "checked")
+STATUSES = ("ai", "reviewed", "checked")
+RANK = {"ai": 0, "reviewed": 1, "checked": 2}
 
 
 def _now() -> str:
@@ -188,27 +194,130 @@ def validate(unit: dict, r: dict) -> dict:
     return out
 
 
+def _history(work: str) -> Path:
+    return _path(work).with_suffix(".history.jsonl")
+
+
+def _archive(work: str, rec: dict, why: str) -> None:
+    """Keep the version being replaced (every earlier version of every reading is kept)."""
+    h = _history(work)
+    h.parent.mkdir(parents=True, exist_ok=True)
+    with h.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"at": _now(), "why": why, "reading": rec}, ensure_ascii=False) + "\n")
+
+
+def history(work: str, uid: str) -> list[dict]:
+    """Earlier versions of a verse's reading, oldest first."""
+    h = _history(work)
+    if not h.exists():
+        return []
+    out = []
+    for ln in h.read_text(encoding="utf-8").splitlines():
+        try:
+            x = json.loads(ln)
+        except json.JSONDecodeError:
+            continue
+        if x.get("reading", {}).get("unit") == uid:
+            out.append(x)
+    return out
+
+
 def put(unit: dict, reading: dict, by: str, status: str = "ai") -> dict:
-    """Store a reading for a verse (replacing an older one). AI readings start unchecked."""
-    if status not in STATUSES:
-        raise ValueError(f"status must be one of {', '.join(STATUSES)}")
-    rec = validate(unit, reading) | {"unit": unit["id"], "text": unit.get("iast", ""), "by": by, "at": _now(), "status": status}
+    """Store an AI-drafted reading for a verse. It never replaces one a person has reviewed or checked,
+    unless a redraft was asked for (a comment with redo); the comments stay with the verse."""
+    if status != "ai":
+        raise ValueError("drafts are AI readings; people review, edit and approve them")
+    rec = validate(unit, reading) | {"unit": unit["id"], "text": unit.get("iast", ""), "by": by, "at": _now(), "status": "ai"}
     with _LOCK:
         d = _load(unit["work"])
+        cur = d.get(unit["id"])
+        if cur and cur.get("status") != "ai" and not cur.get("redo") and not stale(cur, unit):
+            raise ValueError(f"{unit['id']}: a person has {cur['status']} this reading; ask for a redraft first")
+        if cur:
+            _archive(unit["work"], cur, "redrafted")
+            if cur.get("comments"):
+                rec["comments"] = cur["comments"]
         d[unit["id"]] = rec
         _save(unit["work"], d)
     return rec
 
 
-def check(work: str, uid: str, who: str) -> dict:
-    """A person has gone through the reading word by word and agrees with it (or corrected it first)."""
+def _rec(d: dict, uid: str) -> dict:
+    if uid not in d:
+        raise LookupError("no reading for that verse yet")
+    return d[uid]
+
+
+def edit(unit: dict, reading: dict, who: str) -> dict:
+    """A person corrects a reading (it must still spell the verse): it becomes reviewed by them, and
+    waits for a second person's approval."""
+    clean = validate(unit, reading)
+    with _LOCK:
+        d = _load(unit["work"])
+        cur = _rec(d, unit["id"])
+        _archive(unit["work"], cur, f"edited by {who}")
+        keep = {k: cur[k] for k in ("by", "at", "comments") if cur.get(k)}
+        d[unit["id"]] = clean | keep | {"unit": unit["id"], "text": unit.get("iast", ""), "status": "reviewed",
+                                        "edited_by": who, "edited_at": _now(), "reviewed_by": who, "reviewed_at": _now()}
+        _save(unit["work"], d)
+        return d[unit["id"]]
+
+
+def review(work: str, uid: str, who: str) -> dict:
+    """A person went through an AI reading word by word and agrees with it as it stands."""
     with _LOCK:
         d = _load(work)
-        if uid not in d:
-            raise LookupError("no reading for that verse yet")
-        d[uid].update(status="checked", checked_by=who, checked_at=_now())
+        r = _rec(d, uid)
+        if r.get("status") != "ai":
+            raise ValueError(f"already {r.get('status')}" + (f" by {r.get('reviewed_by')}" if r.get("reviewed_by") else "")
+                             + ("; a second person approves it" if r.get("status") == "reviewed" else ""))
+        r.update(status="reviewed", reviewed_by=who, reviewed_at=_now())
+        r.pop("redo", None)
         _save(work, d)
-        return d[uid]
+        return r
+
+
+def approve(work: str, uid: str, who: str) -> dict:
+    """The second pair of eyes: someone other than the reviewer and the last editor approves it."""
+    with _LOCK:
+        d = _load(work)
+        r = _rec(d, uid)
+        if r.get("status") != "reviewed":
+            raise ValueError("only a reviewed reading can be approved" if r.get("status") == "ai" else "already checked")
+        if who in (r.get("reviewed_by"), r.get("edited_by")):
+            raise ValueError("a second person approves it: not the one who reviewed or edited it")
+        r.update(status="checked", checked_by=who, checked_at=_now())
+        _save(work, d)
+        return r
+
+
+def check(work: str, uid: str, who: str) -> dict:
+    """The next step for this person: review an AI reading, or approve one someone else reviewed."""
+    r = get(work, uid)
+    if not r:
+        raise LookupError("no reading for that verse yet")
+    return review(work, uid, who) if r.get("status") == "ai" else approve(work, uid, who)
+
+
+def comment(work: str, uid: str, who: str, text: str, word: int | None = None, redraft: bool = False) -> dict:
+    """A remark on a reading (or one of its words); with redraft, Claude is asked to read the verse again,
+    with the comments, and the reading goes back to being an AI reading when it does."""
+    text = (text or "").strip()
+    if not text or len(text) > 2000:
+        raise ValueError("a comment is 1 to 2,000 characters")
+    with _LOCK:
+        d = _load(work)
+        r = _rec(d, uid)
+        c = {"by": who, "at": _now(), "text": text}
+        if word is not None:
+            if not 0 <= int(word) < len(r.get("words", [])):
+                raise ValueError("no such word in this reading")
+            c["word"] = int(word)
+        r.setdefault("comments", []).append(c)
+        if redraft:
+            r["redo"] = {"by": who, "at": c["at"]}
+        _save(work, d)
+        return r
 
 
 def get(work: str, uid: str) -> dict | None:
@@ -249,10 +358,10 @@ def _same(a: dict, b: dict) -> bool:
 def merge(work: str, incoming: dict, units: dict | None = None) -> dict:
     """Bring readings of a work made elsewhere into this machine's, verse by verse:
     - a verse with no reading here takes the incoming one;
-    - a checked reading is never replaced by an unchecked one; an incoming checked one replaces an
-      unchecked one here;
-    - two unchecked readings: the newer wins;
-    - two different checked readings: this machine's stays, and the verse is reported as a conflict.
+    - the more checked reading wins (checked > reviewed > AI); the one it replaces is kept in history;
+    - two AI readings: the newer wins;
+    - two different readings at the same reviewed or checked level: this machine's stays, and the verse
+      is reported as a conflict.
     With `units` ({id: unit}), every incoming reading must still spell its verse; one that doesn't is
     left out and reported. Returns {added, updated, kept, conflicts: [ids], invalid: [ids]}."""
     out = {"added": 0, "updated": 0, "kept": 0, "conflicts": [], "invalid": []}
@@ -277,12 +386,13 @@ def merge(work: str, incoming: dict, units: dict | None = None) -> dict:
                 out["added"] += 1
             elif _same(cur, rec):
                 continue
-            elif cur.get("status") == "checked" and rec.get("status") != "checked":
-                out["kept"] += 1
-            elif rec.get("status") == "checked" and cur.get("status") != "checked":
+            elif RANK[cur.get("status", "ai")] > RANK[rec["status"]]:
+                out["kept"] += 1                          # more checked here: kept
+            elif RANK[rec["status"]] > RANK[cur.get("status", "ai")]:
+                _archive(work, cur, "replaced by a more checked reading from another machine")
                 d[uid] = rec
                 out["updated"] += 1
-            elif cur.get("status") == "checked":
+            elif cur.get("status") != "ai":               # both reviewed, or both checked
                 out["kept"] += 1
                 if not _same({k: cur.get(k) for k in ("words", "anvaya", "literal")}, {k: rec.get(k) for k in ("words", "anvaya", "literal")}):
                     out["conflicts"].append(uid)

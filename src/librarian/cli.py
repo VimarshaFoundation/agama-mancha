@@ -226,6 +226,9 @@ Rules:
 - Never correct the text. A likely misprint or variant goes in `uncertain`, never into a surface.
 - `literal` stays close to the Sanskrit; technical terms (śakti, bhairava, dhāraṇā …) are kept, with the sense
   in `notes`. Interpretation beyond the words belongs to the commentaries, not here.
+- A verse.json with `redraft` is a reading a reviewer sent back: read their `comments` (a `word` number is the
+  word's place in `previous.words`, from 0), and write the whole reading again, taking each comment into
+  account where the verse supports it; say in `notes` what changed and why, and if you disagree, say why.
 Then: uv run librarian words import {work}"""
 
 
@@ -241,9 +244,12 @@ def _words(a, srv: str | None) -> None:
             raise SystemExit("which work? e.g. uv run librarian words next ET-0002")
         c = store.context(_first_unit(a.what))
         units = [u for ch in c["chapters"] for u in store.context(c["units"][0]["id"], ch)["units"]] if c else []
-        done = words.of_work(a.what)
+        # what the readings stand at (on the team's server with --hosted): a verse is read again when it has
+        # no reading, its text changed, or a reviewer asked for a redraft (with their comments)
+        done = remote.call(srv, "/api/librarian/words", a.token, query={"work": a.what}) if srv else words.of_work(a.what)
         verses = [u for u in units if u["layer"] == "mula" and u.get("iast") and words.letters(u["iast"])
-                  and (u["id"] not in done or words.stale(done[u["id"]], u))]
+                  and (u["id"] not in done or done[u["id"]].get("redo") or (not srv and words.stale(done[u["id"]], u)))]
+        verses.sort(key=lambda u: not done.get(u["id"], {}).get("redo"))      # redrafts asked for come first
         if not verses:
             print(f"every verse of {a.what} has a reading")
             return
@@ -252,11 +258,17 @@ def _words(a, srv: str | None) -> None:
             k = units.index(u)
             d = out / u["id"].replace("/", "_")
             d.mkdir(parents=True, exist_ok=True)
-            (d / "verse.json").write_text(json.dumps({
+            packet = {
                 "id": u["id"], "work": u["work"], "title": u["title"], "iast": u["iast"], "devanagari": u["text"],
                 "before": [x["iast"] for x in units[max(0, k - 2):k] if x.get("iast")],
                 "after": [x["iast"] for x in units[k + 1:k + 2] if x.get("iast")],
-                "scan": words.scan(u["iast"])}, ensure_ascii=False, indent=1), encoding="utf-8")
+                "scan": words.scan(u["iast"])}
+            if done.get(u["id"], {}).get("redo"):           # a redraft: the reading it replaces, and why
+                prev = (remote.call(srv, "/api/librarian/words", a.token, query={"id": u["id"]}).get("reading") if srv
+                        else words.get(u["work"], u["id"])) or {}
+                packet["redraft"] = {"previous": {k: prev.get(k) for k in ("words", "anvaya", "literal", "notes") if prev.get(k)},
+                                     "comments": prev.get("comments") or []}
+            (d / "verse.json").write_text(json.dumps(packet, ensure_ascii=False, indent=1), encoding="utf-8")
             print(d)
         print(f"\n{min(a.n, len(verses))} verse(s) to read now; {len(verses)} in {a.what} still without a reading.\n")
         print(WORDS_HOWTO.replace("{work}", a.what))
