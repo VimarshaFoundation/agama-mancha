@@ -202,6 +202,12 @@ imported e-text is added to the index by itself; a rebuild is for after proofrea
 change of model. Only one rebuild runs at a time, however it was started: while `librarian build` runs on
 the server, the line shows it (with who started it and how far it has got) and the button refuses.
 
+**Changing the embedding model** (meaning search; bge-m3 today): vectors from two models can't be compared,
+so a new model takes effect only through a full rebuild. Set `AMOCR_EMBED_MODEL=<model>` in the server's
+`server.env`, pull the model into Ollama, restart, and rebuild the index. Until the new build is swapped in,
+searches and imported e-texts keep using the model the index in use was built with (its `build.json`
+records it), so search keeps working; keep the old model in Ollama until then.
+
 `librarian gretil search|import` imports from the command line. In Claude Code in this folder, the
 `agama-librarian` MCP tool (`.mcp.json`) gives Claude `search`, `get_unit` and `list_works`; approve it
 once when asked.

@@ -1168,6 +1168,34 @@ def cmd_worker(args) -> None:
     run(srv, args.token, [e.strip() for e in args.engines.split(",")] if args.engines else None, args.batch, args.once)
 
 
+def cmd_local_ai(args) -> None:
+    """The Local AI's test: each instruction with its exact expected edit, through the Local AI's own prompt.
+    A model joins the list (fixer.PREFERRED) only if it makes every edit exactly."""
+    from . import fixer, local_ai_test
+
+    have = fixer.installed()
+    if have is None:
+        raise SystemExit("Ollama isn't answering here (AMOCR_OLLAMA)")
+    models = args.model or [m for m in (*fixer.PREFERRED, fixer.PINNED) if m and m in have]
+    if not models:
+        raise SystemExit(f"no model to test: --model <name>, or {fixer.PULL_HINT}")
+    missing = [m for m in models if m not in have]
+    if missing:
+        raise SystemExit(f"not in Ollama here: {', '.join(missing)} (ollama pull …)")
+    results = []
+    for m in models:
+        print(f"{m}:")
+        results.append(local_ai_test.run(m))
+    print()
+    for r in results:
+        verdict = "every edit exact: fit for the list" if r["exact"] == r["cases"] else "not every edit exact: keep it off the list"
+        print(f"{r['model']:28} {r['exact']}/{r['cases']} exact, median {r['median_seconds']} s an edit: {verdict}")
+    used = fixer.choose(have)
+    print(f"\nthe Local AI here uses {used}" + (" (pinned by AMOCR_FIX_MODEL)" if fixer.PINNED else f" (the first of {', '.join(fixer.PREFERRED)} that Ollama has)"))
+    if any(r["exact"] < r["cases"] for r in results):
+        raise SystemExit(1)
+
+
 def cmd_fix_worker(args) -> None:
     """The local AI that makes proofreaders' instructed fixes, for a hosted server or this machine's viewer."""
     from librarian import remote
@@ -1532,6 +1560,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--engines", help="which engines to offer, e.g. surya or tesseract,surya (default: all installed)")
     p.add_argument("--batch", type=int, default=10, help="pages leased at a time")
     p.add_argument("--once", action="store_true", help="stop when the queue is empty instead of waiting")
+    p = plain_cmd("local-ai", cmd_local_ai, "the Local AI's models: test one (or several) on the proofreaders' instructions")
+    p.add_argument("action", choices=["test"])
+    p.add_argument("--model", action="append", help="a model in Ollama (repeat to compare); default: the listed ones installed here")
     p = plain_cmd("fix-worker", cmd_fix_worker, "local AI for 'Fix with local AI': makes the edits proofreaders describe")
     p.add_argument("--server", help="the hosted server (default: AGAMA_SERVER in ~/.config/agama-mancha/hosted.env)")
     p.add_argument("--local", action="store_true", help="this machine's own viewer instead of a hosted server")
