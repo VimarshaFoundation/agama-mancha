@@ -316,6 +316,13 @@ edits and nothing else:
 | `qwen4:35b-a3b-nvfp4` (Qwen4-35B-A3B, 3B active; NVFP4 runs on Apple Silicon through Ollama's MLX engine, Ollama 0.40.21 or newer) | 12 / 12 | 1.1 s | 24–26 GB | Apache 2.0 |
 | `qwen3.8:27b-mlx` (for machines with less memory) | 12 / 12 | 1.8 s | 18 GB | Apache 2.0 |
 
+**Trying a new model** (models change often): `ollama pull <model>`, then
+`uv run amocr local-ai test --model <model>` (repeat `--model` to compare; with none, it tests the listed
+ones installed). It runs the 12 instructions (`amocr/local_ai_test.py`) through the Local AI's own prompt
+and prints, per model, how many edits were exact and the median time. Only a model that makes every edit
+exactly goes on the list (`fixer.PREFERRED`, in order of preference, by a pull request, with this table
+updated); a machine then uses the first one on the list that its Ollama has.
+
 **It doesn't read the scans.** As a checker of lines against their images, local vision models make the
 text worse, replacing correct Sanskrit with plausible-looking wrong Sanskrit, the error proofreaders are
 least likely to catch:

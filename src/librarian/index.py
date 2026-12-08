@@ -23,7 +23,10 @@ from pathlib import Path
 from amocr.catalog import data_dir
 
 OLLAMA = __import__("os").environ.get("AMOCR_OLLAMA", "http://127.0.0.1:11435")   # Ollama's own default is 11434
-MODEL = "bge-m3"
+# The embedding model new builds use. Vectors from different models can't be compared, so a change takes
+# effect only through a full rebuild: until the new build is swapped in, searches and imports keep using
+# the model the index in use was built with (built_with()), never this one.
+MODEL = __import__("os").environ.get("AMOCR_EMBED_MODEL", "bge-m3")
 RRF_K = 60
 
 
@@ -43,9 +46,9 @@ def fold(text: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
-def embed(texts: list[str]) -> list[list[float]]:
+def embed(texts: list[str], model: str | None = None) -> list[list[float]]:
     # Only the model and input: never num_ctx or keep_alive (they reload the model).
-    req = urllib.request.Request(f"{OLLAMA}/api/embed", json.dumps({"model": MODEL, "input": texts}).encode(),
+    req = urllib.request.Request(f"{OLLAMA}/api/embed", json.dumps({"model": model or MODEL, "input": texts}).encode(),
                                  {"Content-Type": "application/json"})
     return json.load(urllib.request.urlopen(req, timeout=900))["embeddings"]
 
@@ -186,10 +189,11 @@ def add_work(wid: str, batch: int = 64, log=print) -> dict:
     from . import etext
 
     tbl = _table()
+    model = built_with()                          # the index's own model, so the new vectors match it
     units = [u for u in etext.units(wid) if (u.get("text") or "").strip()]
     vecs: list[list[float]] = []
     for k in range(0, len(units), batch):
-        vecs += embed([u["text"][:4000] for u in units[k:k + batch]])
+        vecs += embed([u["text"][:4000] for u in units[k:k + batch]], model)
         log(f"  embedded {min(k + batch, len(units))}/{len(units)}")
     if re.fullmatch(r"[\w.-]+", wid):
         tbl.delete(f"work = '{wid}'")
@@ -223,7 +227,7 @@ def search(query: str, k: int = 10, work: str | None = None, layer: str | None =
     if folded:
         q = tbl.search(folded, query_type="fts").limit(pool)
         kw = [r["id"] for r in (q.where(where, prefilter=True) if where else q).to_list()]
-    qv = tbl.search(embed([query])[0], vector_column_name="vector").limit(pool)
+    qv = tbl.search(embed([query], built_with())[0], vector_column_name="vector").limit(pool)
     vec = [r["id"] for r in (qv.where(where, prefilter=True) if where else qv).to_list()]
     scores: dict[str, dict] = {}
     for name, ids in (("keyword", kw), ("meaning", vec)):
@@ -239,6 +243,11 @@ def search(query: str, k: int = 10, work: str | None = None, layer: str | None =
 # working on the old index meanwhile. One at a time, in a thread of the server.
 
 _JOB: dict = {"running": False}
+
+
+def built_with() -> str:
+    """The embedding model the index in use was built with (bge-m3 for builds that didn't record one)."""
+    return current().get("model") or "bge-m3"
 
 
 def current() -> dict:

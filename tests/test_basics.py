@@ -2209,3 +2209,61 @@ def test_one_index_rebuild_at_a_time_however_started(tmp_path, monkeypatch):
     monkeypatch.setattr(index, "_build", lambda batch, log: {"build": "b", "units": 0, "seconds": 0})
     assert index.build(who="Anna")["build"] == "b" and not index._lock_path().exists()   # released when done
     assert os.getpid()                                                    # (the lock was this process's)
+
+
+def test_local_ai_test_scores_exact_edits_only():
+    """`amocr local-ai test`: a model that makes every expected edit passes; one that also touches a line
+    it was not asked to, or acts on "fix it", fails those cases."""
+    from amocr import local_ai_test as t
+
+    right = {c[0]: c for c in t.CASES}
+
+    def perfect(task, model):
+        c = next(c for c in t.CASES if c[2] == task["instruction"]) if task["instruction"] != "change nothing" else None
+        if not c:
+            return {"edits": [], "note": ""}
+        exp = c[3] if c[3] is not None else {1: "अथ वक्ष्ये परं"}
+        return {"edits": [{"line": k, "to": "" if v is None else v, **({"delete": True} if v is None else {})} for k, v in exp.items()], "note": ""}
+
+    r = t.run("fake", edit=perfect, log=lambda m: None)
+    assert r["exact"] == r["cases"] == len(t.CASES) == 12
+
+    def eager(task, model):                       # also "improves" a line nobody mentioned
+        out = perfect(task, model)
+        out["edits"].append({"line": 99, "to": "x"})
+        return out
+
+    assert t.run("eager", edit=eager, log=lambda m: None)["exact"] == 0
+    assert not t.score(right["too vague"][3], {"edits": [{"line": 1, "to": "तत्त्वं वेत्ति सः योगवित् ।"}]})
+    assert t.score(right["delete a line"][3], {"edits": [{"line": 2, "to": "", "delete": True}]})
+
+
+def test_search_and_imports_embed_with_the_index_s_own_model(tmp_path, monkeypatch):
+    """A new embedding model (AMOCR_EMBED_MODEL) takes effect only through a rebuild: until then queries
+    and imports use the model the index in use was built with, so vectors always match."""
+    import json
+
+    from librarian import index
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    d = index.index_dir() / "build-1"
+    d.mkdir(parents=True)
+    (d / "build.json").write_text(json.dumps({"model": "bge-m3", "units": 1}))
+    (index.index_dir() / "current").write_text("build-1")
+    monkeypatch.setattr(index, "MODEL", "new-embedder")               # configured, not yet built with
+    used = []
+    monkeypatch.setattr(index, "embed", lambda texts, model=None: used.append(model) or [[0.0, 1.0]] * len(texts))
+
+    class Q:
+        def limit(self, n): return self
+        def where(self, *a, **k): return self
+        def to_list(self): return [{"id": "ET-1/1/1/mula"}]
+
+    class T:
+        def search(self, *a, **k): return Q()
+
+    monkeypatch.setattr(index, "_table", lambda: T())
+    assert index.built_with() == "bge-m3"
+    assert index.search("spanda")[0]["id"] == "ET-1/1/1/mula" and used == ["bge-m3"]
+    (d / "build.json").write_text(json.dumps({"units": 1}))           # an older build that didn't record it
+    assert index.built_with() == "bge-m3"
