@@ -73,6 +73,12 @@ The **Librarian** page (in the title band, next to Library and Proofreading) has
 - **Search** finds passages in any language or script, filtered by work or layer, each with its work,
   id, status (`edition` or `draft`), printed pages and how it was found. *Context* opens the commentary
   on it and its neighbours; *Cite* gives its citation, pinned to its build (below).
+  With hundreds of works, results show **at most 2 passages from one work**, so a few very large works
+  (the Merutantra has 15,868 passages) don't fill the list; a search within one work has no limit. A
+  question that **names a work** by title or author ("the Mālinīvijayottara", "Utpaladeva's vṛtti") is
+  also searched within that work, whose passages may then take up to 5 places. On the 18 scored
+  evaluation questions (drafts, December 2026): 11 found before the big import (14 works), 10 after it
+  (513 works), 12 with these two changes.
 - **Evaluation** is the yardstick for search: questions across the kinds people ask (lookup, concept,
   cross-language, commentary, not in the library), each with the passages that answer it. The owner
   corrects and approves the expected passages and runs the evaluation after each rebuild. The first

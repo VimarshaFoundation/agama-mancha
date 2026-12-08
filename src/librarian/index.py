@@ -217,25 +217,87 @@ def _table():
     return lancedb.connect(str(index_dir() / cur.read_text().strip())).open_table("units")
 
 
-def search(query: str, k: int = 10, work: str | None = None, layer: str | None = None) -> list[dict]:
-    """Hybrid search: ids with their rank in each list and the fused score."""
+# At most this many results from one work (unless the search is within one work): with hundreds of works,
+# a few very large ones (the Merutantra, 15,868 passages) otherwise fill every list. A work the question
+# names may show more (a verse and its commentary, neighbouring verses).
+PER_WORK = 2
+PER_NAMED_WORK = 5
+
+
+# Words too general to name a work ("the tantra", "a commentary"): never matched as a work's name.
+GENERIC = {"tantra", "tantram", "agama", "agamah", "sutra", "sutram", "samhita", "commentary", "commentaries", "edited",
+           "vrtti", "vrttih", "karika", "karikah", "stotra", "stotram", "paddhati", "volume", "chapters", "kalpa",
+           "upanisad", "upanisat", "sastra", "sastram", "vyakhya", "tika", "bhasya", "vivarana", "prakasa", "sangraha",
+           "samgraha", "with", "called", "text", "version", "rescension", "recension", "purvabhaga", "uttarabhaga"}
+
+
+def works_named(query: str, limit: int = 4) -> list[str]:
+    """The works a question names, by title or author ("the Mālinīvijayottara", "Utpaladeva's vṛtti"):
+    a word of the question (7 letters or more) that begins, or is begun by, a distinctive word of a
+    work's title or its author's name. Title matches come first; at most `limit` works."""
+    from . import store
+
+    words = [w for w in fold(query).split() if len(w) >= 7 and w not in GENERIC]
+    if not words:
+        return []
+    by_title, by_author = [], []
+    for wid, w in store._load()[3].items():
+        tw = [x for x in fold(w.get("title") or "").split() if len(x) >= 7 and x not in GENERIC]
+        aw = [x for x in fold(w.get("author") or "").split() if len(x) >= 7 and x not in GENERIC]
+        hit = lambda xs: any(x.startswith(q) or q.startswith(x) for x in xs for q in words)    # noqa: E731
+        if hit(tw):
+            by_title.append(wid)
+        elif hit(aw):
+            by_author.append(wid)
+    return (by_title + by_author)[:limit]
+
+
+def search(query: str, k: int = 10, work: str | None = None, layer: str | None = None, per_work: int | None = PER_WORK,
+           named: bool = True) -> list[dict]:
+    """Hybrid search: ids with their rank in each list and the fused score; no more than `per_work`
+    results from any one work (None: no limit; a search within one work has none). A question that names
+    works (works_named) also searches within each of them, and those ranks count too, so the passage in
+    the work asked about can outrank look-alikes elsewhere."""
     tbl = _table()
     where = " AND ".join(f"{c} = '{v}'" for c, v in (("work", work), ("layer", layer)) if v and re.fullmatch(r"[\w.-]+", v))
     pool = max(50, k * 5)
-    kw, vec = [], []
     folded = fold(query)
-    if folded:
-        q = tbl.search(folded, query_type="fts").limit(pool)
-        kw = [r["id"] for r in (q.where(where, prefilter=True) if where else q).to_list()]
-    qv = tbl.search(embed([query], built_with())[0], vector_column_name="vector").limit(pool)
-    vec = [r["id"] for r in (qv.where(where, prefilter=True) if where else qv).to_list()]
+    qvec = embed([query], built_with())[0]
+
+    def lists(cond: str, n: int) -> list[list[str]]:
+        out = []
+        if folded:
+            q = tbl.search(folded, query_type="fts").limit(n)
+            out.append([r["id"] for r in (q.where(cond, prefilter=True) if cond else q).to_list()])
+        qv = tbl.search(qvec, vector_column_name="vector").limit(n)
+        out.append([r["id"] for r in (qv.where(cond, prefilter=True) if cond else qv).to_list()])
+        return out
+
+    runs = list(zip(("keyword", "meaning"), lists(where, pool))) if folded else [("meaning", lists(where, pool)[0])]
+    asked = works_named(query) if named and not work else []
+    if asked:
+        for wid in asked:
+            if re.fullmatch(r"[\w.-]+", wid):
+                cond = f"work = '{wid}'" + (f" AND layer = '{layer}'" if layer and re.fullmatch(r"[\w.-]+", layer) else "")
+                runs += [("named", ids) for ids in lists(cond, 20)]
     scores: dict[str, dict] = {}
-    for name, ids in (("keyword", kw), ("meaning", vec)):
+    for name, ids in runs:
         for rank, uid in enumerate(ids, 1):
             s = scores.setdefault(uid, {"id": uid, "score": 0.0})
             s["score"] += 1 / (RRF_K + rank)
-            s[name] = rank
-    return sorted(scores.values(), key=lambda x: -x["score"])[:k]
+            s[name] = min(s.get(name, rank), rank)
+    ranked = sorted(scores.values(), key=lambda x: -x["score"])
+    if not per_work or work:
+        return ranked[:k]
+    out, seen = [], {}
+    for x in ranked:
+        w = x["id"].split("/", 1)[0]
+        if seen.get(w, 0) < (max(per_work, PER_NAMED_WORK) if w in asked else per_work):
+            seen[w] = seen.get(w, 0) + 1
+            out.append(x)
+            if len(out) == k:
+                break
+    return out
 
 
 # ---- rebuilding from the app (Librarian -> Works: "Rebuild search index", coordinators and admins) ----

@@ -2427,3 +2427,39 @@ def test_only_validators_and_up_approve_readings_and_recordings(tmp_path, monkey
     finally:
         srv.shutdown()
         store.reload()
+
+
+def test_search_caps_each_work_and_searches_within_works_a_question_names(tmp_path, monkeypatch):
+    """With hundreds of works: at most 2 results from a work, unless the question names it (title or
+    author), when the passages of that work are searched too and may take up to 5 places."""
+    from librarian import index, store
+
+    works = {"ET-0001": {"title": "Mālinīvijayottaratantra", "author": ""},
+             "ET-0008": {"title": "Īśvarapratyabhijñākārikā with Vṛtti", "author": "Utpaladeva"},
+             "ET-0369": {"title": "Merutantra with ṭippani", "author": ""}}
+    monkeypatch.setattr(store, "_load", lambda: ({}, {}, {}, works))
+    assert index.works_named("How does the Mālinīvijayottara define samāveśa?") == ["ET-0001"]
+    assert index.works_named("How does Utpaladeva's vṛtti explain it?") == ["ET-0008"]
+    assert index.works_named("What does the tantra say about the commentary?") == []          # generic words
+
+    big = [f"ET-0369/1/{i}/mula" for i in range(1, 30)]
+    mal = [f"ET-0001/2/{i}/mula" for i in range(1, 8)]
+
+    class Q:
+        def __init__(self, ids): self.ids = ids
+        def limit(self, n): return Q(self.ids[:n])
+        def where(self, cond, prefilter=True): return Q([i for i in self.ids if i.startswith(cond.split("'")[1])])
+        def to_list(self): return [{"id": i} for i in self.ids]
+
+    class T:
+        def search(self, *a, **k): return Q(big + mal)
+
+    monkeypatch.setattr(index, "_table", lambda: T())
+    monkeypatch.setattr(index, "embed", lambda texts, model=None: [[0.0]])
+    monkeypatch.setattr(index, "built_with", lambda: "bge-m3")
+    plain = [h["id"].split("/")[0] for h in index.search("samāveśa", k=10)]
+    assert plain.count("ET-0369") == 2                                              # capped
+    named = [h["id"].split("/")[0] for h in index.search("samāveśa in the Mālinīvijayottara", k=10)]
+    assert named.count("ET-0369") == 2 and named.count("ET-0001") == 5             # the work asked about: up to 5
+    assert len(index.search("samāveśa", k=10, per_work=None)) == 10 and \
+        {h["id"].split("/")[0] for h in index.search("samāveśa", k=10, per_work=None)} == {"ET-0369"}
