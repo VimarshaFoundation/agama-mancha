@@ -1621,7 +1621,8 @@ def test_word_study_readings(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="don't spell the verse"):
         words.put(unit, {"words": [{"surface": "śrī", "gloss": "x"}, {"surface": "uvāca", "gloss": "x"}]}, "Claude")  # a word dropped
     assert words.get("ET-0099", unit["id"])["words"][0]["surface"] == "śrī"     # the refused ones didn't replace it
-    assert words.check("ET-0099", unit["id"], "Anna")["status"] == "checked"
+    assert words.check("ET-0099", unit["id"], "Anna")["status"] == "reviewed"       # one pair of eyes
+    assert words.check("ET-0099", unit["id"], "Bala")["status"] == "checked"        # the second
     assert [o["unit"] for o in words.root_index()["vac"]] == [unit["id"]]
     assert words.stale(rec, unit | {"iast": "śrī devī uvāca |"})                 # the text changed after the reading
 
@@ -2267,3 +2268,162 @@ def test_search_and_imports_embed_with_the_index_s_own_model(tmp_path, monkeypat
     assert index.search("spanda")[0]["id"] == "ET-1/1/1/mula" and used == ["bge-m3"]
     (d / "build.json").write_text(json.dumps({"units": 1}))           # an older build that didn't record it
     assert index.built_with() == "bge-m3"
+
+
+def test_readings_take_two_pairs_of_eyes_and_keep_their_history(tmp_path, monkeypatch):
+    """AI reading → reviewed (one person, who may correct it) → checked (a second person, not the reviewer
+    or the last editor). Every version is kept; comments can send it back to Claude; an AI draft never
+    replaces a reviewed reading unless a redraft was asked for."""
+    import pytest
+
+    from librarian import words
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    unit = {"id": "ET-0099/1/1/mula", "work": "ET-0099", "iast": "śrī devy uvāca |"}
+    draft = {"words": [{"surface": "śrī", "gloss": "revered"}, {"surface": "devy", "gloss": "the Goddess"},
+                       {"surface": "uvāca", "root": "vid", "gloss": "said"}]}
+    words.put(unit, draft, "Claude")
+    with pytest.raises(ValueError, match="only a reviewed reading"):
+        words.approve("ET-0099", unit["id"], "Bala")
+    fixed = {"words": draft["words"][:2] + [{"surface": "uvāca", "root": "vac", "gloss": "said"}]}
+    with pytest.raises(ValueError, match="don't spell the verse"):
+        words.edit(unit, {"words": draft["words"][:2]}, "Anna")                 # an edit must still spell the verse
+    r = words.edit(unit, fixed, "Anna")
+    assert r["status"] == "reviewed" and r["edited_by"] == "Anna" and r["words"][2]["root"] == "vac" and r["by"] == "Claude"
+    with pytest.raises(ValueError, match="second person"):
+        words.approve("ET-0099", unit["id"], "Anna")
+    with pytest.raises(ValueError, match="redraft"):
+        words.put(unit, draft, "Claude")                                       # no silent overwrite
+    assert words.approve("ET-0099", unit["id"], "Bala")["status"] == "checked"
+    assert [h["why"] for h in words.history("ET-0099", unit["id"])] == ["edited by Anna"]
+
+    r = words.comment("ET-0099", unit["id"], "Chitra", "devy: say it is devī before a vowel", word=1, redraft=True)
+    assert r["redo"]["by"] == "Chitra" and r["comments"][0]["word"] == 1
+    with pytest.raises(ValueError):
+        words.comment("ET-0099", unit["id"], "Chitra", "x", word=9)
+    r = words.put(unit, fixed, "Claude")                                       # the redraft is allowed
+    assert r["status"] == "ai" and not r.get("redo") and r["comments"][0]["by"] == "Chitra"
+    assert [h["why"] for h in words.history("ET-0099", unit["id"])] == ["edited by Anna", "redrafted"]
+
+    out = words.merge("ET-0099", {unit["id"]: r | {"status": "reviewed", "reviewed_by": "Dev", "at": "2000"}})
+    assert out["updated"] == 1 and words.get("ET-0099", unit["id"])["status"] == "reviewed"   # the more checked wins
+    assert words.merge("ET-0099", {unit["id"]: r | {"at": "2999"}})["kept"] == 1             # a newer AI copy doesn't
+
+
+def test_flagged_recordings_can_be_recorded_again(tmp_path, monkeypatch):
+    from librarian import audio
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    unit = {"id": "ET-0002/1/1/mula", "work": "ET-0002", "iast": "śrī devy uvāca |"}
+    audio.put(unit, b"\x00\x00\x00\x20ftypM4A " + bytes(64), {})
+    audio.mark(unit["id"], "flagged", "Anna", "uvāca sounds like uvāci")
+    monkeypatch.setattr(audio, "verses", lambda work: [unit])
+    assert audio.to_read("ET-0002") == []                                        # flagged alone: not read again
+    m = audio.rerecord(unit["id"], "Bala", "please read again")
+    assert m["status"] == "redo" and m["redo_by"] == "Bala"
+    assert [u["id"] for u in audio.to_read("ET-0002")] == [unit["id"]]          # Record again: on the next run
+
+
+def test_reviewing_readings_through_the_server(tmp_path, monkeypatch):
+    """The Librarian's Review: the routes for review, edit, approve, comment, Record again, and the summary."""
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+
+    import pytest
+
+    pytest.importorskip("lancedb")
+    from amocr import members, server
+    from amocr.catalog import load_works
+    from librarian import audio, etext, store, words
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    src = tmp_path / "sa_test.xml"
+    src.write_text('<TEI><text><body><lg xml:id="T_1.1"><l>śrī devy uvāca</l></lg></body></text></TEI>', encoding="utf-8")
+    m = etext.ingest(src)
+    store.reload()
+    uid = f"{m['id']}/1/1/mula"
+    unit = store.get(uid, context=0)
+    words.put(unit, {"words": [{"surface": "śrī", "gloss": "revered"}, {"surface": "devy", "gloss": "Goddess"},
+                               {"surface": "uvāca", "gloss": "said"}]}, "Claude")
+    audio.put(unit, b"\x00\x00\x00\x20ftypM4A " + bytes(64), {})
+    who = iter(["Anna", "Anna", "Bala", "Bala", "Bala", "Bala"])
+    monkeypatch.setattr(members, "who", lambda: next(who, "Bala"))
+    server.Handler.works = load_works()
+    srv = server.Server(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}/api/librarian"
+
+    def post(path, body):
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}, method="POST")
+        return json.loads(urllib.request.urlopen(req).read())
+
+    try:
+        r = post("/words/edit", {"unit": uid, "reading": {"words": [{"surface": "śrī", "gloss": "revered"},
+                 {"surface": "devy", "word": "devī", "gloss": "the Goddess"}, {"surface": "uvāca", "root": "vac", "gloss": "said"}]}})
+        assert r["status"] == "reviewed" and r["edited_by"] == "Anna"
+        with pytest.raises(urllib.error.HTTPError) as e:
+            post("/words/approve", {"unit": uid})                     # Anna again: not the second pair of eyes
+        assert e.value.code == 400
+        assert post("/words/approve", {"unit": uid})["status"] == "checked"
+        r = post("/words/comment", {"unit": uid, "text": "a note on devy", "word": 1})
+        assert r["comments"][0]["word"] == 1
+        assert post("/audio/mark", {"unit": uid, "status": "flagged", "note": "uvāca"})["status"] == "flagged"
+        assert post("/audio/rerecord", {"unit": uid})["status"] == "redo"
+        summary = json.loads(urllib.request.urlopen(base + "/review").read())
+        row = next(x for x in summary if x["work"] == m["id"])
+        assert row["readings"]["checked"] == 1 and row["recordings"]["redo"] == 1
+        d = json.loads(urllib.request.urlopen(base + f"/words?id={uid}").read())
+        assert [h["why"] for h in d["history"]] == ["edited by Anna"]
+    finally:
+        srv.shutdown()
+        store.reload()
+
+
+def test_only_validators_and_up_approve_readings_and_recordings(tmp_path, monkeypatch):
+    """On the hosted server a proofreader comments and flags, but doesn't review, edit, approve or re-record."""
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+
+    import pytest
+
+    pytest.importorskip("lancedb")
+    from amocr import members, server
+    from amocr.catalog import load_works
+    from librarian import audio, etext, store, words
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    src = tmp_path / "sa_test.xml"
+    src.write_text('<TEI><text><body><lg xml:id="T_1.1"><l>śrī devy uvāca</l></lg></body></text></TEI>', encoding="utf-8")
+    m = etext.ingest(src)
+    store.reload()
+    uid = f"{m['id']}/1/1/mula"
+    unit = store.get(uid, context=0)
+    words.put(unit, {"words": [{"surface": "śrī", "gloss": "x"}, {"surface": "devy", "gloss": "x"}, {"surface": "uvāca", "gloss": "x"}]}, "Claude")
+    audio.put(unit, b"\x00\x00\x00\x20ftypM4A " + bytes(64), {})
+    monkeypatch.setattr(members, "who", lambda: "Pia")
+    monkeypatch.setattr(server.Handler, "hosted", True)
+    monkeypatch.setattr(server.Handler, "_gate", lambda self: setattr(self, "_member", ("Pia", "proofreader")) or True)
+    server.Handler.works = load_works()
+    srv = server.Server(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}/api/librarian"
+
+    def post(path, body):
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}, method="POST")
+        return json.loads(urllib.request.urlopen(req).read())
+
+    try:
+        for path, body in (("/words/review", {"unit": uid}), ("/words/approve", {"unit": uid}), ("/words/edit", {"unit": uid, "reading": {}}),
+                           ("/audio/mark", {"unit": uid, "status": "checked"}), ("/audio/rerecord", {"unit": uid})):
+            with pytest.raises(urllib.error.HTTPError) as e:
+                post(path, body)
+            assert e.value.code == 403, path
+        assert post("/words/comment", {"unit": uid, "text": "devy?", "redraft": True})["redo"]["by"] == "Pia"
+        assert post("/audio/mark", {"unit": uid, "status": "flagged", "note": "x"})["status"] == "flagged"
+    finally:
+        srv.shutdown()
+        store.reload()

@@ -132,8 +132,24 @@ Every Sanskrit verse has a **Words** button:
 **Who reads them.** Claude drafts readings in a member's own Claude Code session ("read the next verses
 of ET-0002 word by word"; `librarian words next`, then `import`). A reading must spell its verse letter
 for letter (spaces and punctuation aside), or it is refused: nothing can be dropped, added or
-"corrected". Every reading shows as **AI reading, unchecked** until a member goes through it word by
-word and presses **Mark checked**; readers can't. Local models and a rule-based analyser were measured
+"corrected". Every reading shows as an **AI reading** until people have checked it, with two pairs of
+eyes as for pages:
+
+- **Review** (validators, coordinators, admins): go through it word by word against the verse. If it's
+  right as it stands, press **Reviewed: right as it is**; if not, **Edit** it (each word's form, stem,
+  root and its sense, part of speech and form, meaning; a compound's members; the prose order, literal
+  rendering, notes): it must still spell the verse letter for letter, and saving makes it *reviewed by
+  you*.
+- **Approve**: a second person, not the one who reviewed or edited it, goes through it again and presses
+  **Approve**; it is then *checked*. Editing a checked reading sends it back to *reviewed*.
+- **Comments** (anyone but readers), on the whole reading or one word ("devy: say it is devī before a
+  vowel"); **ask Claude to redraft** sends the verse back to Claude with the comments (the next `words
+  next` offers it first), and the redraft goes through review again. An AI draft never replaces a reading
+  a person has reviewed unless a redraft was asked for, and every earlier version is kept.
+
+**Librarian → Review** lists, per work, readings to review and to approve, redrafts asked for, and
+recordings not yet listened to or flagged; a work opens its waiting verses, and **Next to review** opens
+the first with its words and recording. Local models and a rule-based analyser were measured
 for this and are not reliable enough ([engines](engines.md)).
 
 ### Listen: verses read aloud
@@ -145,7 +161,17 @@ Pause, Resume and Stop stay at the top while you scroll, and a verse's own ▶ L
 Parler-TTS** (Apache-2.0; Sanskrit is one of its languages), voice **"Aryan, slow"**, chosen by
 listening. It runs on a member's computer (on the Mac Studio about 8 s a verse, 60 KB as AAC); nothing
 is sent anywhere. It is an AI voice, not a teacher's recitation, and the reader says so. In the Words
-panel, a member who has listened presses **Sounds right**, or **Flag** and says what's wrong.
+panel, a validator (coordinator, admin) who has listened presses **Sounds right**; anyone but readers
+can **Flag** it and say what's wrong. A recording can't be edited, so a flagged one gets **Record again**
+(validators and up): the verse is read again with its work's next *Read aloud* run, and the new take
+waits to be listened to like any other.
+
+**Word starts** (in the reader's bar) puts the first part of each word in bold, as an anchor for the
+eye: about 40% of the letters in IAST and English, the first syllable in Devanagari. It is a personal
+choice, kept in your browser, and changes only how the text looks: copying, citing and selecting words
+for *Study with Claude* use the text as it is. Some readers find it helps (people with ADHD or dyslexia
+often say so); studies haven't found it makes reading faster on average, so it is off unless you turn
+it on.
 
 **From the app:** above a work in the Librarian, *Recorded by the AI voice: N of M verses*. Coordinators
 and admins press **Read aloud** to have every verse without a recording read by the server's voice service

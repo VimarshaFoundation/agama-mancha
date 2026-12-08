@@ -292,7 +292,8 @@ def test_study_readings_meet_through_proton(tmp_path, monkeypatch, drive, capsys
     volunteer(tmp_path, monkeypatch, "Server", fake)               # the server gets it, and someone checks it
     main(["sync"])
     assert words.get("ET-0002", unit["id"])["status"] == "ai"
-    words.check("ET-0002", unit["id"], "Bala")
+    words.check("ET-0002", unit["id"], "Bala")                    # reviewed by one person …
+    words.check("ET-0002", unit["id"], "Chitra")                  # … approved by a second
     main(["sync"])
     assert json.loads(shared.read_text(encoding="utf-8"))[unit["id"]]["status"] == "checked"
 
