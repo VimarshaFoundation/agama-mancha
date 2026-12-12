@@ -935,7 +935,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(str(e))
         if parts[:3] == ["api", "librarian", "eval"]:
             try:
-                return self._json(_librarian_eval_post(parts[3:], self._body()))
+                return self._json(_librarian_eval_post(parts[3:], self._body(), self._role() if Handler.hosted else "admin"))
+            except PermissionError as e:
+                return self._err(str(e), HTTPStatus.FORBIDDEN)
             except LookupError as e:
                 return self._err(str(e), HTTPStatus.NOT_FOUND)
             except (ValueError, RuntimeError, json.JSONDecodeError) as e:
@@ -1165,16 +1167,60 @@ def _librarian_get(parts: list[str], q: dict) -> object:
                 "credit": dictionary.CREDIT if dictionary.available() else None, "licence": dictionary.LICENCE_URL}
     if parts == ["eval"]:
         return {"questions": evals.load(), "types": evals.TYPES, "last_run": evals.last_run()}
+    if parts == ["eval", "builds"]:                    # the stored index builds that can be compared
+        return index.builds()
+    if parts == ["eval", "pool"]:                      # passages to judge for these builds (blind), with any AI draft
+        return _pool_items(evals, store, _builds_arg(one("builds")), limit=min(500, int(one("limit", "200") or 200)))
+    if parts == ["eval", "compare"]:                   # each build scored on all judgments so far, and who won where
+        return evals.compare(_builds_arg(one("builds")), include_ai=one("ai", "1") != "0")
     raise LookupError("not found")
 
 
-def _librarian_eval_post(parts: list[str], body: dict) -> object:
+def _librarian_eval_post(parts: list[str], body: dict, role: str) -> object:
+    """Evaluation: run it; the owner's corrections to a question; judging a passage. Validators and up
+    change questions and judge; anyone but readers may send an AI judgment (labelled, never over a person's)."""
     evals, _, _ = _librarian()
+    reviewer = role in ("validator", "coordinator", "admin")
     if parts == ["run"]:
         return evals.run(only_approved=bool(body.get("only_approved")))
+    if parts == ["judge"]:
+        ai = bool(body.get("ai"))
+        if (ai and role == "reader") or (not ai and not reviewer):
+            raise PermissionError("validators, coordinators and admins judge passages")
+        by = members.who() or "unknown"
+        if ai:
+            by = str(body.get("by") or "")[:120] or f"Claude (AI judgment, for {by})"
+        return evals.judge(str(body.get("question", "")), str(body.get("unit", "")), str(body.get("grade", "")), by, ai,
+                           str(body.get("why", "")))
     if len(parts) == 1:
+        if not reviewer:
+            raise PermissionError("validators, coordinators and admins change the evaluation questions")
         return evals.update(parts[0], body, members.who() or "unknown")
     raise LookupError("not found")
+
+
+def _builds_arg(v: str) -> list:
+    """?builds=current,build-2026… → [None, 'build-2026…'] (the one in use, and stored builds)."""
+    out = [None if b.strip() in ("", "current") else b.strip() for b in (v or "current").split(",")][:3]
+    return out or [None]
+
+
+def _pool_items(evals, store, builds: list, limit: int = 200) -> list[dict]:
+    """The pooled passages nobody has judged yet, with the question and the passage (never which build
+    found it), and any AI draft judgment."""
+    j, qs, out = evals.judgments(), {q["id"]: q for q in evals.load()}, []
+    for qid, uids in evals.pool(builds).items():
+        for uid in uids:
+            u = store.get(uid, context=0)
+            if not u:
+                continue
+            d = j.get(qid, {}).get(uid)
+            out.append({"question_id": qid, "question": qs[qid]["question"], "type": qs[qid].get("type"), "unit": uid,
+                        "work": store.work(u["work"]).get("title") or u["work"], "text": u.get("text"), "iast": u.get("iast"),
+                        "layer": u.get("layer"), "ai": {"grade": d["grade"], "why": d.get("why", "")} if d and d.get("ai") else None})
+            if len(out) >= limit:
+                return out
+    return out
 
 
 def _dictionary_for(rec: dict | None) -> dict:

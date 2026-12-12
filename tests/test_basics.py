@@ -2478,3 +2478,106 @@ def test_questions_and_passages_carry_what_their_embedding_model_expects(monkeyp
     assert sent[1][1] == ["five acts of the Lord"]                     # bge-m3: as it is
     assert sent[2][1] == ["pañcakṛtya"]                                # Qwen3: passages as they are
     assert sent[3][1] == ["title: none | text: pañcakṛtya"]
+
+
+def test_pooled_judgments_score_and_compare_builds(tmp_path, monkeypatch):
+    """Passages are judged once (answers / related / not); people's judgments win over AI drafts; any build
+    is scored on everything judged so far, and two builds are compared question by question."""
+    import pytest
+
+    from librarian import evals, index
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    evals.save([{"id": "Q1", "type": "concept", "question": "five acts", "expected": ["ET-1/1/1/mula"], "status": "draft"},
+                {"id": "Q2", "type": "cross", "question": "breath gap", "expected": [], "status": "draft"},
+                {"id": "Q3", "type": "absent", "question": "not here", "expected": [], "status": "draft"}])
+    results = {(None, "five acts"): ["ET-2/1/1/mula", "ET-1/1/1/mula"], ("build-new", "five acts"): ["ET-1/1/1/mula", "ET-3/1/1/mula"],
+               (None, "breath gap"): ["ET-4/1/1/mula", "ET-5/1/1/mula"], ("build-new", "breath gap"): ["ET-5/1/1/mula", "ET-4/1/1/mula"]}
+    monkeypatch.setattr(index, "search", lambda q, k=10, build=None, **kw: [{"id": u} for u in results[(build, q)][:k]])
+
+    p = evals.pool([None, "build-new"])
+    assert sorted(p["Q1"]) == ["ET-2/1/1/mula", "ET-3/1/1/mula"]            # the key's passage needs no judging
+    assert sorted(p["Q2"]) == ["ET-4/1/1/mula", "ET-5/1/1/mula"] and "Q3" not in p
+    evals.judge("Q2", "ET-5/1/1/mula", "answers", "Claude", ai=True)
+    evals.judge("Q2", "ET-4/1/1/mula", "related", "Anna")
+    assert evals.judge("Q2", "ET-4/1/1/mula", "answers", "Claude", ai=True)["by"] == "Anna"   # no AI over a person
+    r = evals.judge("Q2", "ET-5/1/1/mula", "answers", "Bala")
+    assert r["ai_grade"] == "answers" and not r["ai"]
+    evals.judge("Q1", "ET-2/1/1/mula", "not", "Anna")
+    with pytest.raises(ValueError):
+        evals.judge("Q1", "ET-2/1/1/mula", "maybe", "Anna")
+    assert evals.pool([None, "build-new"]) == {"Q1": ["ET-3/1/1/mula"]}       # only what nobody judged
+
+    old, new = evals.score(None), evals.score("build-new")
+    assert old["answered"] == 2 and new["answered"] == 2
+    assert new["ndcg"] > old["ndcg"]                                          # answers ranked higher
+    c = evals.compare([None, "build-new"])
+    assert c["wins"]["build-new"] == 2 and c["wins"]["current"] == 0
+
+
+def test_claude_drafts_judgments_blind_and_people_confirm(tmp_path, monkeypatch, capsys):
+    """`librarian judge next` writes blind packets (keys, never passage ids); `import` stores the drafts as AI
+    judgments; a person's later judgment replaces them."""
+    import json
+
+    from librarian import evals, store
+    from librarian.cli import main
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    evals.save([{"id": "Q1", "type": "concept", "question": "five acts", "expected": [], "status": "draft"}])
+    monkeypatch.setattr(evals, "pool", lambda builds, k=10: {"Q1": ["ET-1/1/1/mula", "ET-2/1/1/mula"]})
+    monkeypatch.setattr(store, "get", lambda uid, context=0: {"id": uid, "work": uid.split("/")[0], "text": "पञ्चकृत्य", "iast": "pañcakṛtya", "layer": "mula"})
+    monkeypatch.setattr(store, "work", lambda w: {"title": "A tantra"})
+    main(["judge", "next"])
+    d = evals.eval_dir() / "judge-todo" / "Q1"
+    packet = json.loads((d / "packet.json").read_text(encoding="utf-8"))
+    assert packet["question"] == "five acts" and len(packet["passages"]) == 2
+    assert "ET-1" not in (d / "packet.json").read_text(encoding="utf-8")          # blind: keys only
+    keys = [p["key"] for p in packet["passages"]]
+    (d / "result.json").write_text(json.dumps({"judgments": [{"key": keys[0], "grade": "answers", "why": "names them"},
+                                                             {"key": keys[1], "grade": "not"}]}), encoding="utf-8")
+    main(["judge", "import"])
+    j = evals.judgments()["Q1"]
+    assert {r["grade"] for r in j.values()} == {"answers", "not"} and all(r["ai"] for r in j.values())
+    assert not d.exists() and "2 AI judgment(s) imported" in capsys.readouterr().out
+
+
+def test_judging_on_the_server_follows_roles(tmp_path, monkeypatch):
+    """A proofreader can send an AI draft judgment but not judge or change questions; the pool and the
+    comparison are served."""
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+
+    import pytest
+
+    from amocr import members, server
+    from amocr.catalog import load_works
+    from librarian import evals, index
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    evals.save([{"id": "Q1", "type": "concept", "question": "five acts", "expected": [], "status": "draft"}])
+    monkeypatch.setattr(index, "search", lambda q, k=10, build=None, **kw: [{"id": "ET-1/1/1/mula"}])
+    monkeypatch.setattr(members, "who", lambda: "Pia")
+    monkeypatch.setattr(server.Handler, "hosted", True)
+    monkeypatch.setattr(server.Handler, "_gate", lambda self: setattr(self, "_member", ("Pia", "proofreader")) or True)
+    server.Handler.works = load_works()
+    srv = server.Server(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}/api/librarian/eval"
+
+    def post(path, body):
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}, method="POST")
+        return json.loads(urllib.request.urlopen(req).read())
+
+    try:
+        for path, body in (("/judge", {"question": "Q1", "unit": "ET-1/1/1/mula", "grade": "answers"}), ("/Q1", {"status": "approved"})):
+            with pytest.raises(urllib.error.HTTPError) as e:
+                post(path, body)
+            assert e.value.code == 403
+        assert post("/judge", {"question": "Q1", "unit": "ET-1/1/1/mula", "grade": "related", "ai": True})["ai"] is True
+        c = json.loads(urllib.request.urlopen(base + "/compare?builds=current").read())
+        assert c["scores"][0]["build"] == "current" and c["scores"][0]["questions"] == 1
+    finally:
+        srv.shutdown()

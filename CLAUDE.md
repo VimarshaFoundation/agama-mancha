@@ -114,6 +114,16 @@ Answer with `uv run librarian [--hosted] study reply <id> --text "..." --cite <u
 - Say when you rely on a `draft` passage (unproofread OCR) and when sources disagree; show each.
 - Explaining is not an authoritative translation or a ruling on practice.
 
+## Judging search results (the evaluation)
+
+When asked to "draft judgments for the evaluation": `uv run librarian [--hosted] judge next --builds
+current,build-…` writes blind packets (a question and passages, under keys, never ids or which build found
+them); write `result.json` per packet (schema printed by `next`), then `uv run librarian [--hosted] judge import`.
+- `answers`: the passage itself answers the question, in any edition or work; `related`: on the topic but
+  doesn't answer it; `not`: neither. Judge only from the passage as given, never from what you know of the
+  text elsewhere; when unsure, say so in `why` and lean to `related`.
+- These are drafts: they show as AI, a person confirms or changes each, and never replace a person's judgment.
+
 ## Reading verses word by word (the study layer)
 
 When asked to "read the next verses of <work> word by word": `uv run librarian words next <work> -n 10`,
