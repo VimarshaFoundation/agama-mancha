@@ -66,6 +66,11 @@ th { color: var(--muted); font-weight: 600; font-family: Raleway, sans-serif; }
 .wordsbox table.ed td { padding: 1px 2px; } .wordsbox .edprose textarea { width: 100%; font: inherit; font-size: 13px; min-height: 36px; }
 .emph b.ws { font-weight: 700; } .emph .deva, .emph .iast, .emph .prose { font-weight: 400; }
 button.on { outline: 2px solid var(--accent); }
+.judge { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; }
+.judge .jcard { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 8px; }
+.judge .banner { font-size: 12px; padding: 3px 8px; border-radius: 5px; display: inline-block; }
+.judge .banner.ai { background: color-mix(in srgb, #d9a400 22%, transparent); }
+.judge .acts2 button { font-size: 13px; padding: 3px 10px; margin-right: 6px; }
 .review table { border-collapse: collapse; width: 100%; font-size: 14px; } .review td, .review th { border-top: 1px solid var(--line); padding: 5px 8px; text-align: left; }
 .review .n { font-variant-numeric: tabular-nums; } .review .todo { font-weight: 600; }
 .wordsbox table { border-collapse: collapse; width: 100%; margin: 4px 0; }
@@ -229,12 +234,14 @@ async function renderEval() {
   const sum = run ? `<span><b>${run.hits}/${run.scored}</b> questions with a correct passage in the top ${run.k}</span>
       ${Object.entries(run.by_type).map(([t, v]) => `<span>${esc(E.types[t] || t)}: <b>${v.hits}/${v.n}</b></span>`).join("")}
       <span class="muted">build ${esc(run.build)} · ${esc(run.at.replace("T", " ").slice(0, 16))}${run.only_approved ? " · approved only" : ""}</span>` : `<span class="muted">Not run yet.</span>`;
-  $("main").innerHTML = `
+  $("main").innerHTML = `<div id="judge" class="judge"></div>
+    <h3 style="font-family:Raleway,sans-serif;font-size:15px;margin:18px 0 6px">The questions</h3>
     <div class="note">Claude drafted these questions and the passages it thinks answer them. They count as the yardstick only once you approve them: correct the expected unit ids (one per line), add better passages from <i>top results</i>, or drop a question.</div>
     <div class="sum">${sum}<span class="grow"></span>
       <label class="muted"><input type="checkbox" id="onlyok"> approved only</label><button id="run">Run evaluation</button></div>
     <table><thead><tr><th style="width:44%">Question</th><th>Expected passages</th><th style="width:22%">Top results (last run)</th></tr></thead>
     <tbody>${E.questions.map((q) => qrow(q, E)).join("")}</tbody></table>`;
+  judgePanel().catch((e) => ($("judge").innerHTML = `<p class="err">${esc(e.message)}</p>`));
   $("run").onclick = async () => {
     $("run").disabled = true; $("run").textContent = "Running…";
     try { const r = await api("/api/librarian/eval/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ only_approved: $("onlyok").checked }) });
@@ -250,6 +257,62 @@ async function renderEval() {
     tr.querySelectorAll("[data-peek]").forEach((a) => (a.onclick = async (e) => { e.preventDefault(); const u = await api(`/api/librarian/unit?id=${encodeURIComponent(a.dataset.peek)}`); alert(`${u.title} · ${u.id}\n\n${u.text}\n\n${u.iast || ""}`); }));
   });
 }
+// Judging passages (pooled relevance): the top results of the builds being compared, each passage judged
+// once, blind (never which build found it): it answers the question, is related, or not. Builds are scored
+// on everything judged so far. People judge (validators and up); Claude's drafts show as AI, to confirm.
+const JG = { builds: null, queue: [], i: 0, ai: true };
+async function judgePanel() {
+  const el = $("judge"); if (!el) return;
+  try { ME = ME || await api("/api/me"); } catch { ME = {}; }
+  const all = await api("/api/librarian/eval/builds");
+  if (!JG.builds) JG.builds = all.filter((b) => b.current).concat(all.filter((b) => !b.current).slice(0, 1)).map((b) => b.current ? "current" : b.build);
+  const label = (b) => b.current ? `in use (${b.model})` : `${b.build.replace("build-", "")} (${b.model})`;
+  el.innerHTML = `<h3 style="font-family:Raleway,sans-serif;font-size:15px;margin:0 0 6px">Judge and compare</h3>
+    <div class="note">Instead of fixing answers in advance, the passages search actually returns are judged, once each: does it <b>answer</b> the question, is it <b>related</b>, or <b>not</b>? Any edition or work counts. Builds are then scored on everything judged so far. You never see which build found a passage.</div>
+    <div class="sum">${all.map((b) => `<label><input type="checkbox" data-build="${esc(b.current ? "current" : b.build)}"${JG.builds.includes(b.current ? "current" : b.build) ? " checked" : ""}> ${esc(label(b))}, ${b.units ? b.units.toLocaleString() + " passages" : ""}</label>`).join("")}
+      <span class="grow"></span><label class="muted"><input type="checkbox" id="jgai"${JG.ai ? " checked" : ""}> count AI drafts</label><button id="jgcmp">Compare</button>${reviewer() ? `<button id="jgstart">Judge passages</button>` : ""}</div>
+    <div id="jgout"></div>`;
+  el.querySelectorAll("[data-build]").forEach((c) => (c.onchange = () => { JG.builds = [...el.querySelectorAll("[data-build]:checked")].map((x) => x.dataset.build).slice(0, 3); JG.queue = []; }));
+  $("jgai").onchange = (e) => { JG.ai = e.target.checked; };
+  $("jgcmp").onclick = async () => {
+    $("jgout").innerHTML = `<p class="muted">Searching every question with each build…</p>`;
+    const c = await api(`/api/librarian/eval/compare?builds=${encodeURIComponent(JG.builds.join(","))}&ai=${JG.ai ? 1 : 0}`);
+    $("jgout").innerHTML = `<table><tr><th>Build</th><th>Questions answered (top ${c.scores[0].k})</th><th>nDCG</th><th>Its top results judged</th><th>Questions won</th></tr>
+      ${c.scores.map((s) => `<tr><td>${esc(s.build)}</td><td><b>${s.answered}/${s.questions}</b></td><td>${s.ndcg ?? "–"}</td><td>${Math.round(100 * s.judged_share)}%</td><td>${c.wins[s.build] ?? 0}</td></tr>`).join("")}
+      <tr><td colspan="5" class="muted">ties: ${c.wins.tie}. nDCG: 1 is the best order of everything judged (answers count 2, related 1). Below about 80% judged, judge more before trusting the difference.</td></tr></table>`;
+  };
+  if ($("jgstart")) $("jgstart").onclick = async () => {
+    $("jgout").innerHTML = `<p class="muted">Pooling the top results of each build…</p>`;
+    JG.queue = await api(`/api/librarian/eval/pool?builds=${encodeURIComponent(JG.builds.join(","))}&limit=200`); JG.i = 0;
+    judgeShow();
+  };
+}
+function judgeShow() {
+  const out = $("jgout"); if (!out) return;
+  const x = JG.queue[JG.i];
+  if (!x) { out.innerHTML = `<p>Nothing left to judge for these builds. <b>Compare</b> shows the scores.</p>`; return; }
+  out.innerHTML = `<div class="jcard"><div class="muted" style="font-size:12px">${JG.i + 1} of ${JG.queue.length} · question ${esc(x.question_id)} (${esc(x.type || "")})</div>
+    <div style="font-size:16px;margin:4px 0 10px"><b>${esc(x.question)}</b></div>
+    <div class="muted" style="font-size:12px">${esc(x.work)} · ${esc(x.layer || "")}</div>
+    <div class="deva" style="font-size:18px;margin:4px 0">${esc(x.text || "")}</div>${x.iast ? `<div class="iast">${esc(x.iast)}</div>` : ""}
+    ${x.ai ? `<div class="banner ai" style="margin-top:6px">AI draft: <b>${esc(x.ai.grade)}</b>${x.ai.why ? ` (${esc(x.ai.why)})` : ""}. Confirm it or choose otherwise.</div>` : ""}
+    <div class="acts2" style="margin-top:10px"><button data-g="answers" title="It answers the question (1)">1 · Answers it</button><button data-g="related" title="On the topic, but doesn't answer it (2)">2 · Related</button><button data-g="not" title="Neither (3)">3 · Not relevant</button><button data-g="" title="Leave it for someone else">Skip</button></div></div>`;
+  out.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => judgeSave(b.dataset.g)));
+}
+async function judgeSave(g) {
+  const x = JG.queue[JG.i];
+  if (g) {
+    try { await api("/api/librarian/eval/judge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: x.question_id, unit: x.unit, grade: g }) }); }
+    catch (e) { alert(e.message); return; }
+  }
+  JG.i++; judgeShow();
+}
+document.addEventListener("keydown", (e) => {
+  if (!$("jgout") || !JG.queue.length || /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+  const g = { 1: "answers", 2: "related", 3: "not" }[e.key];
+  if (g && JG.queue[JG.i]) { e.preventDefault(); judgeSave(g); }
+});
+
 let LAST = {};
 function qrow(q, E) {
   const r = LAST[q.id];

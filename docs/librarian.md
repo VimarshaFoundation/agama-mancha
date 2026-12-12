@@ -84,6 +84,18 @@ The **Librarian** page (in the title band, next to Library and Proofreading) has
   corrects and approves the expected passages and runs the evaluation after each rebuild. The first
   baseline, on draft answers: 11 of 18 scored questions had a correct passage in the top 10 (lookup
   5/5, concept 3/5, cross-language 2/5, commentary 1/3).
+  **Judge and compare** (at its top) evaluates without fixing answers in advance, as search engines are
+  evaluated: the top results of the builds being compared are pooled, and each passage is judged once,
+  blind (never which build found it): it **answers** the question (in any edition or work), is
+  **related**, or **not** (keys 1, 2, 3). Judgments accumulate, so a new build or search change only needs
+  its new passages judged. **Compare** scores each build on everything judged so far: questions with an
+  answering passage in the top 10, nDCG (1 is the best possible order; answers count 2, related 1), how
+  much of its top 10 is judged (below about 80%, judge more first), and which build did better on each
+  question. Validators, coordinators and admins judge; a member's Claude can draft judgments (`uv run
+  librarian [--hosted] judge next`, then `judge import`), shown as *AI draft* for a person to confirm or
+  change, and counted or not (the *count AI drafts* switch). A person's judgment always wins over an AI
+  one. A question's expected passages count as answering it. `librarian judge compare --builds
+  current,build-…` prints the comparison.
 
 ### Reading
 

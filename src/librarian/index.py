@@ -229,6 +229,29 @@ def add_work(wid: str, batch: int = 64, log=print) -> dict:
     return {"work": wid, "units": len(units)}
 
 
+@lru_cache(maxsize=4)
+def _open(build: str):
+    """A stored build's table, by name (build-…), for comparing builds (the evaluation)."""
+    import lancedb
+
+    if not re.fullmatch(r"build-[\w]+", build) or not (index_dir() / build / "build.json").exists():
+        raise LookupError(f"no complete index build {build!r}")
+    return lancedb.connect(str(index_dir() / build)).open_table("units")
+
+
+def builds() -> list[dict]:
+    """The complete builds on this machine, newest first, with their model and size; `current` marks the one in use."""
+    cur = (index_dir() / "current").read_text().strip() if (index_dir() / "current").exists() else None
+    out = []
+    for d in sorted(index_dir().glob("build-*"), reverse=True) if index_dir().exists() else []:
+        try:
+            info = json.loads((d / "build.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue                                   # still being built, or abandoned
+        out.append({"build": d.name, "model": info.get("model") or "bge-m3", "units": info.get("units"), "current": d.name == cur})
+    return out
+
+
 @lru_cache(maxsize=1)
 def _table():
     import lancedb
@@ -275,16 +298,20 @@ def works_named(query: str, limit: int = 4) -> list[str]:
 
 
 def search(query: str, k: int = 10, work: str | None = None, layer: str | None = None, per_work: int | None = PER_WORK,
-           named: bool = True) -> list[dict]:
+           named: bool = True, build: str | None = None) -> list[dict]:
     """Hybrid search: ids with their rank in each list and the fused score; no more than `per_work`
     results from any one work (None: no limit; a search within one work has none). A question that names
     works (works_named) also searches within each of them, and those ranks count too, so the passage in
     the work asked about can outrank look-alikes elsewhere."""
-    tbl = _table()
+    if build:                                          # a stored build, with the model it was built with
+        tbl = _open(build)
+        model = next((b["model"] for b in builds() if b["build"] == build), "bge-m3")
+    else:
+        tbl, model = _table(), built_with()
     where = " AND ".join(f"{c} = '{v}'" for c, v in (("work", work), ("layer", layer)) if v and re.fullmatch(r"[\w.-]+", v))
     pool = max(50, k * 5)
     folded = fold(query)
-    qvec = embed_query(query, built_with())
+    qvec = embed_query(query, model)
 
     def lists(cond: str, n: int) -> list[list[str]]:
         out = []

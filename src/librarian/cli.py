@@ -48,6 +48,10 @@ def main(argv=None) -> None:
     p.add_argument("action", choices=["next", "import", "push", "show", "check", "roots"])
     p.add_argument("what", nargs="?", help="next/import: a work id (ET-0002); show/check: a unit id; roots: a root (optional)")
     p.add_argument("-n", type=int, default=10, help="next: how many verses")
+    p = sub.add_parser("judge", help="the evaluation, by judging passages: next (packets for Claude to draft judgments), import, compare")
+    p.add_argument("action", choices=["next", "import", "compare"])
+    p.add_argument("--builds", default="current", help="the index builds to pool or compare: current,build-… (librarian judge compare lists them)")
+    p.add_argument("-n", type=int, default=40, help="next: how many passages")
     p = sub.add_parser("audio", help="verses read aloud by a local AI voice: todo (for scripts/voice/read_aloud.py), push, status")
     p.add_argument("action", choices=["todo", "push", "status", "serve"])
     p.add_argument("what", nargs="?", help="a work id (ET-0002); push: optional")
@@ -66,6 +70,8 @@ def main(argv=None) -> None:
         return _remote(a, srv)
     if a.cmd == "words":
         return _words(a, srv)
+    if a.cmd == "judge":
+        return _judge(a, srv)
     if a.cmd == "audio":
         return _audio(a, srv)
     if a.cmd == "dictionary":
@@ -230,6 +236,88 @@ Rules:
   word's place in `previous.words`, from 0), and write the whole reading again, taking each comment into
   account where the verse supports it; say in `notes` what changed and why, and if you disagree, say why.
 Then: uv run librarian words import {work}"""
+
+
+JUDGE_HOWTO = """For each packet.json, read the question and each passage, and write result.json beside it:
+  {"judgments": [{"key": "<the passage's key>", "grade": "answers" | "related" | "not", "why": "one short line"}]}
+- answers: the passage itself answers the question (says it, or is the verse or commentary asked about), in
+  whatever edition or work; related: on the topic and useful to a reader, but doesn't answer it; not: neither.
+- Judge only from the passage as given and the question; never from what you know the text says elsewhere.
+- Some passages are from texts you won't know well (manuscript editions, rare tantras): when unsure, say so in
+  `why` and lean to "related" rather than "answers". These are drafts: a person confirms or changes each one.
+Then: uv run librarian [--hosted] judge import"""
+
+
+def _judge(a, srv: str | None) -> None:
+    """The evaluation by judging passages, from Claude's side: blind packets of pooled passages nobody has
+    judged, the drafts' import (labelled AI), and the comparison of builds."""
+    import secrets
+
+    from amocr import config as cfgmod
+
+    from . import evals, remote, store
+
+    todo = evals.eval_dir() / "judge-todo"
+    if a.action == "compare":
+        r = remote.call(srv, "/api/librarian/eval/compare", a.token, query={"builds": a.builds}) if srv else \
+            evals.compare([None if b in ("", "current") else b for b in a.builds.split(",")])
+        for s in r["scores"]:
+            print(f"{s['build']:28} answered {s['answered']}/{s['questions']}, nDCG@{s['k']} {s['ndcg']}, "
+                  f"{round(100 * s['judged_share'])}% of its top {s['k']} judged")
+        print("questions won:", r["wins"])
+        return
+    if a.action == "next":
+        if srv:
+            items = remote.call(srv, "/api/librarian/eval/pool", a.token, query={"builds": a.builds, "limit": a.n})
+        else:
+            from amocr.server import _pool_items
+
+            items = _pool_items(evals, store, [None if b in ("", "current") else b for b in a.builds.split(",")], limit=a.n)
+        items = [i for i in items if not i.get("ai")][: a.n]          # drafted already: left for a person
+        if not items:
+            print("nothing left to judge for these builds")
+            return
+        by_q: dict = {}
+        for i in items:
+            by_q.setdefault(i["question_id"], []).append(i)
+        for qid, xs in by_q.items():
+            d = todo / qid
+            d.mkdir(parents=True, exist_ok=True)
+            keys = {}
+            passages = []
+            for i in xs:
+                k = secrets.token_hex(4)                        # never the passage id: the judgment stays blind
+                keys[k] = i["unit"]
+                passages.append({"key": k, "work": i["work"], "layer": i["layer"], "text": i["text"], "iast": i["iast"]})
+            (d / "packet.json").write_text(json.dumps({"question": xs[0]["question"], "type": xs[0]["type"], "passages": passages},
+                                                      ensure_ascii=False, indent=1), encoding="utf-8")
+            (d / "keys.json").write_text(json.dumps({"question_id": qid, "keys": keys}), encoding="utf-8")
+            print(d)
+        print(f"\n{len(items)} passage(s) for {len(by_q)} question(s).\n\n{JUDGE_HOWTO}")
+        return
+    by = f"Claude (AI judgment, in {cfgmod.load().operator or 'a volunteer'}'s session)"
+    ok = bad = 0
+    for d in sorted(todo.glob("*")) if todo.exists() else []:
+        res, kf = d / "result.json", d / "keys.json"
+        if not res.exists():
+            continue
+        keys = json.loads(kf.read_text(encoding="utf-8"))
+        try:
+            for x in json.loads(res.read_text(encoding="utf-8"))["judgments"]:
+                uid = keys["keys"][x["key"]]
+                body = {"question": keys["question_id"], "unit": uid, "grade": x["grade"], "ai": True, "by": by, "why": x.get("why", "")}
+                if srv:
+                    remote.call(srv, "/api/librarian/eval/judge", a.token, body=body)
+                else:
+                    evals.judge(keys["question_id"], uid, x["grade"], by, ai=True, why=x.get("why", ""))
+                ok += 1
+            for f in d.iterdir():
+                f.unlink()
+            d.rmdir()
+        except (KeyError, ValueError, json.JSONDecodeError, SystemExit) as e:
+            bad += 1
+            print(f"{d.name}: not imported: {e}")
+    print(f"{ok} AI judgment(s) imported{' to ' + srv if srv else ''}" + (f"; {bad} packet(s) refused (fix result.json)" if bad else ""))
 
 
 def _words(a, srv: str | None) -> None:
