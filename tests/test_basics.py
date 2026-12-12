@@ -2463,3 +2463,18 @@ def test_search_caps_each_work_and_searches_within_works_a_question_names(tmp_pa
     assert named.count("ET-0369") == 2 and named.count("ET-0001") == 5             # the work asked about: up to 5
     assert len(index.search("samāveśa", k=10, per_work=None)) == 10 and \
         {h["id"].split("/")[0] for h in index.search("samāveśa", k=10, per_work=None)} == {"ET-0369"}
+
+
+def test_questions_and_passages_carry_what_their_embedding_model_expects(monkeypatch):
+    from librarian import index
+
+    sent = []
+    monkeypatch.setattr(index, "embed", lambda texts, model=None: sent.append((model, texts)) or [[0.0]] * len(texts))
+    index.embed_query("five acts of the Lord", "qwen3-embedding:4b")
+    index.embed_query("five acts of the Lord", "bge-m3")
+    index.embed_passages(["pañcakṛtya"], "qwen3-embedding:4b")
+    index.embed_passages(["pañcakṛtya"], "embeddinggemma:latest")
+    assert sent[0][1][0].startswith("Instruct: ") and sent[0][1][0].endswith("\nQuery: five acts of the Lord")
+    assert sent[1][1] == ["five acts of the Lord"]                     # bge-m3: as it is
+    assert sent[2][1] == ["pañcakṛtya"]                                # Qwen3: passages as they are
+    assert sent[3][1] == ["title: none | text: pañcakṛtya"]

@@ -234,7 +234,14 @@ imported e-text is added to the index by itself; a rebuild is for after proofrea
 change of model. Only one rebuild runs at a time, however it was started: while `librarian build` runs on
 the server, the line shows it (with who started it and how far it has got) and the button refuses.
 
-**Changing the embedding model** (meaning search; bge-m3 today): vectors from two models can't be compared,
+**The embedding model** (meaning search). Measured in December 2026 on the evaluation questions, by
+meaning alone over 11,650 passages (the works holding the answers and 6,000 others), correct passage in
+the top 10 / top 50: bge-m3 6/18 / 9/18 (80 passages a second); EmbeddingGemma 7/18 / 7/18;
+Qwen3-Embedding 8B 10/18 / 12/18 (5 a second); **Qwen3-Embedding 4B 10/18 / 13/18 (8 a second, 2.5 GB)**,
+chosen. Qwen3-Embedding gets a one-line instruction before each question (`index.PREFIXES`); passages are
+embedded as they are. A full rebuild with it takes about 16 hours on the server.
+
+**Changing the embedding model**: vectors from two models can't be compared,
 so a new model takes effect only through a full rebuild. Set `AMOCR_EMBED_MODEL=<model>` in the server's
 `server.env`, pull the model into Ollama, restart, and rebuild the index. Until the new build is swapped in,
 searches and imported e-texts keep using the model the index in use was built with (its `build.json`
