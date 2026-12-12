@@ -46,6 +46,28 @@ def fold(text: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+# What a model wants before a question and before a passage (by the start of its name), as its makers
+# recommend: Qwen3-Embedding needs a one-line instruction on questions (measured: without it, it matches
+# worse); EmbeddingGemma prefixes both; bge-m3 takes the text as it is.
+PREFIXES = {
+    "qwen3-embedding": ("Instruct: Given a question about Sanskrit Śaiva and Śākta texts, retrieve the passages that answer it\nQuery: ", ""),
+    "embeddinggemma": ("task: search result | query: ", "title: none | text: "),
+}
+
+
+def _prefix(model: str, kind: int) -> str:
+    return next((v[kind] for k, v in PREFIXES.items() if model.startswith(k)), "")
+
+
+def embed_query(text: str, model: str) -> list[float]:
+    """A question's vector, with the instruction its model expects."""
+    return embed([_prefix(model, 0) + text], model)[0]
+
+
+def embed_passages(texts: list[str], model: str) -> list[list[float]]:
+    return embed([_prefix(model, 1) + t for t in texts], model)
+
+
 def embed(texts: list[str], model: str | None = None) -> list[list[float]]:
     # Only the model and input: never num_ctx or keep_alive (they reload the model).
     req = urllib.request.Request(f"{OLLAMA}/api/embed", json.dumps({"model": model or MODEL, "input": texts}).encode(),
@@ -164,7 +186,7 @@ def _build(batch: int, log) -> dict:
     t0 = time.time()
     vecs: list[list[float]] = []
     for k in range(0, len(units), batch):
-        vecs += embed([u["text"][:4000] for u in units[k:k + batch]])
+        vecs += embed_passages([u["text"][:4000] for u in units[k:k + batch]], MODEL)
         if (k // batch) % 20 == 0:
             say(f"  embedded {min(k + batch, len(units))}/{len(units)} ({time.time() - t0:.0f} s)")
     rows = [{"id": u["id"], "work": u["work"], "layer": u["layer"], "lang": u.get("lang", "san"),
@@ -193,7 +215,7 @@ def add_work(wid: str, batch: int = 64, log=print) -> dict:
     units = [u for u in etext.units(wid) if (u.get("text") or "").strip()]
     vecs: list[list[float]] = []
     for k in range(0, len(units), batch):
-        vecs += embed([u["text"][:4000] for u in units[k:k + batch]], model)
+        vecs += embed_passages([u["text"][:4000] for u in units[k:k + batch]], model)
         log(f"  embedded {min(k + batch, len(units))}/{len(units)}")
     if re.fullmatch(r"[\w.-]+", wid):
         tbl.delete(f"work = '{wid}'")
@@ -262,7 +284,7 @@ def search(query: str, k: int = 10, work: str | None = None, layer: str | None =
     where = " AND ".join(f"{c} = '{v}'" for c, v in (("work", work), ("layer", layer)) if v and re.fullmatch(r"[\w.-]+", v))
     pool = max(50, k * 5)
     folded = fold(query)
-    qvec = embed([query], built_with())[0]
+    qvec = embed_query(query, built_with())
 
     def lists(cond: str, n: int) -> list[list[str]]:
         out = []
