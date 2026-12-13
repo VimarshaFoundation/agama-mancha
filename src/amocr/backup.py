@@ -2,7 +2,7 @@
 
 data/hosted/ holds the members, their password and token hashes, their sessions, the projects and the
 OCR queue; beside it go each book's chat, questions to people, learned rules, brief and glossary, and the
-study chat and evaluation questions (_what). The material
+study chat, the evaluation questions and members' own notes (_what). The material
 folder is shared with the team, so the folder is never uploaded as it is: it is packed and encrypted
 with `age` (https://age-encryption.org) to a public key, AMOCR_BACKUP_RECIPIENT (in the server's
 ~/.config/agama-mancha/server.env). Only the matching private key opens a backup, and it is never on
@@ -36,7 +36,7 @@ EVERY = timedelta(hours=6)           # four a day: chats and questions change du
 # so they go to the shared folder only encrypted, like the members. (Books' pages, readings, study
 # readings and recordings reach Proton through amocr sync.)
 BOOK_FILES = ("chat.jsonl", "help.json", "patterns.json", "brief.md", "glossary.json")
-LIBRARY_DIRS = ("library/study", "library/eval")
+LIBRARY_DIRS = ("library/study", "library/eval", "library/notes")      # notes: members' own, only here
 
 
 def _what() -> list[str]:

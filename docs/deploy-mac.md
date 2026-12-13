@@ -237,8 +237,8 @@ runs offline (`HF_HUB_OFFLINE=1`). Then an administrator runs `install.sh` again
 
 What only the server has is backed up four times a day by the sync job: `data/hosted/` (members,
 password and token hashes, sessions, projects, the OCR queue), each book's proofreading chat, questions
-to people, learned fix rules and decisions, brief and glossary, and the study chat and evaluation
-questions. (The books' pages and readings, study readings and recordings go to Proton through the sync
+to people, learned fix rules and decisions, brief and glossary, the study chat, the evaluation
+questions and members' own notes (only ever here, never synced in the clear). (The books' pages and readings, study readings and recordings go to Proton through the sync
 itself.) It goes to `<material folder>/backups/hosted/` on Proton, **encrypted** with
 [age](https://age-encryption.org): the material folder is shared with the team, and only the admin's
 private key opens a backup. The server holds only the public key, so it can make backups but can't

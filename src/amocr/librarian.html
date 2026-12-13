@@ -71,6 +71,8 @@ button.on { outline: 2px solid var(--accent); }
 .judge .banner { font-size: 12px; padding: 3px 8px; border-radius: 5px; display: inline-block; }
 .judge .banner.ai { background: color-mix(in srgb, #d9a400 22%, transparent); }
 .judge .acts2 button { font-size: 13px; padding: 3px 10px; margin-right: 6px; }
+.notesbox { font-size: 14px; } .notesbox .cmt { margin: 5px 0; }
+button.nbtn .nst { font-weight: 600; }
 .review table { border-collapse: collapse; width: 100%; font-size: 14px; } .review td, .review th { border-top: 1px solid var(--line); padding: 5px 8px; text-align: left; }
 .review .n { font-variant-numeric: tabular-nums; } .review .todo { font-weight: 600; }
 .wordsbox table { border-collapse: collapse; width: 100%; margin: 4px 0; }
@@ -138,7 +140,7 @@ body.study-open main { margin-right: 444px; max-width: none; }
   <nav aria-label="Sections"><a href="/about">About</a><a href="/library">Library</a><a href="/proofread">Proofreading</a><a href="/librarian" aria-current="page">Librarian</a></nav>
 </div>
 <header>
-  <div class="tabs"><button id="t-works">Works</button><button id="t-search" class="on">Search</button><button id="t-review" title="AI word-by-word readings and recordings waiting to be reviewed, approved or listened to">Review</button><button id="t-eval">Evaluation</button></div>
+  <div class="tabs"><button id="t-works">Works</button><button id="t-search" class="on">Search</button><button id="t-review" title="AI word-by-word readings and recordings waiting to be reviewed, approved or listened to">Review</button><button id="t-notes" title="Your own notes and commentary on the works, and an export">My notes</button><button id="t-eval">Evaluation</button></div>
   <span class="grow"></span>
   <span class="muted" id="hint"></span>
 </header>
@@ -149,7 +151,7 @@ body.study-open main { margin-right: 444px; max-width: none; }
   <div class="sfoot">
     <span class="muted" style="font-size:12px">About: <span id="sabout">click a passage, or select words in it</span></span>
     <textarea id="sin" placeholder="Ask about this passage: a translation, a term, what the commentary says, where else the idea appears. ⌘/Ctrl ↵ sends."></textarea>
-    <div style="display:flex;gap:8px;align-items:center"><button id="ssend">Ask Claude</button><span class="muted" id="sinfo" style="font-size:12px"></span></div>
+    <div style="display:flex;gap:8px;align-items:center"><button id="ssend">Ask Claude</button><label class="muted" style="font-size:12px" title="Send your own notes on this passage with the question (only yours; otherwise Claude never sees them)"><input type="checkbox" id="snotes"> include my notes on it</label><span class="muted" id="sinfo" style="font-size:12px"></span></div>
   </div>
 </div>
 <script>
@@ -552,6 +554,7 @@ async function renderReader(id, chapter, build) {
       <button id="prev" ${c.prev ? "" : "disabled"}>◀ ${esc(c.prev || "")}</button>
       <select id="ch">${c.chapters.map((x) => `<option ${x === c.chapter ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
       <button id="next" ${c.next ? "" : "disabled"}>${esc(c.next || "")} ▶</button>
+      <button id="worknotes" title="Your notes on the whole work, and an export of all your notes on it">Notes on this work</button>
       <button id="emphbtn" title="Word-start emphasis: the first part of each word in bold, as an anchor for the eye (only how it looks; the text is unchanged)">Word starts</button>
       <button id="studybtn" title="Ask Claude about what you're reading; answers cite the library">Study with Claude</button></div>
     ${build && c.build && c.latest_build && c.build.name !== c.latest_build ? `<div class="pinned">You are reading <b>build ${esc(c.build.name)}</b>${c.build.date ? ` (${esc(c.build.date.slice(0, 10))})` : ""}, the text as it was cited. The current build is ${esc(c.latest_build)}: <a href="#read=${encodeURIComponent(id)}">read the current text</a>.</div>` : ""}
@@ -566,7 +569,7 @@ async function renderReader(id, chapter, build) {
       <div><div class="deva" lang="${esc(u.lang || "sa")}">${esc(u.text)}</div>
         ${u.iast && u.lang === "san" ? `<div class="iast">${esc(u.iast)}</div>` : ""}
         ${provLine(c, u)}
-        <div class="acts muted"><code>${esc(u.id)}</code> <button class="cbtn" data-citeu="${esc(u.id)}" title="How to cite this passage: pinned to this build, so the link opens exactly this text">Cite</button> ${scanLink(c.book, u)}${u.lang === "san" && u.layer === "mula" && u.iast ? `<button class="wbtn" data-words="${esc(u.id)}" title="The verse word by word: scansion, words, roots, forms, a literal reading">Words<span class="wst"></span></button><button class="lbtn" data-listen="${esc(u.id)}" hidden title="Hear the verse read aloud by an AI voice (Aryan, AI4Bharat Indic Parler-TTS): not a teacher's recitation">▶ Listen</button>` : ""}</div></div></div>`).join("")}</div>`;
+        <div class="acts muted"><code>${esc(u.id)}</code> <button class="nbtn" data-notes="${esc(u.id)}" title="Your own notes on this passage (private unless you share them), and notes others shared">✎ Notes<span class="nst"></span></button> <button class="cbtn" data-citeu="${esc(u.id)}" title="How to cite this passage: pinned to this build, so the link opens exactly this text">Cite</button> ${scanLink(c.book, u)}${u.lang === "san" && u.layer === "mula" && u.iast ? `<button class="wbtn" data-words="${esc(u.id)}" title="The verse word by word: scansion, words, roots, forms, a literal reading">Words<span class="wst"></span></button><button class="lbtn" data-listen="${esc(u.id)}" hidden title="Hear the verse read aloud by an AI voice (Aryan, AI4Bharat Indic Parler-TTS): not a teacher's recitation">▶ Listen</button>` : ""}</div></div></div>`).join("")}</div>`;
   $("back").onclick = () => history.length > 1 ? history.back() : (location.hash = "");
   const goCh = (x) => x && renderReader(id, x, build);
   document.querySelectorAll("[data-citeu]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); citeBox(b, b.dataset.citeu, c.build && c.build.name); }));
@@ -581,6 +584,8 @@ async function renderReader(id, chapter, build) {
   }));
   $("studybtn").onclick = () => studyToggle(true);
   $("emphbtn").onclick = () => { store.set("emph", store.get("emph") ? "" : "1"); emphApply(); };
+  notesWire(c.work.id);
+  $("worknotes").onclick = () => notesToggle(null, c.work.id, $("worknotes").closest(".rhead"));
   emphApply();
   wordsWire(c);
   aloudWire(c.work.id);
@@ -867,6 +872,87 @@ async function renderReview(work) {
   if ($("rvnext")) $("rvnext").onclick = () => { location.hash = "read=" + encodeURIComponent(rows[0].id) + "&words"; };
 }
 
+// Notes: a member's own notes and commentary, on a passage (with the words they selected, if any) or on
+// a whole work. Private unless the writer shares one; others' shared notes show with name and date. Never
+// library text: not searched, not cited; Claude sees one's own only when "include my notes" is ticked.
+async function notesWire(work) {
+  let cnt = {};
+  try { cnt = await api(`/api/librarian/notes/counts?work=${encodeURIComponent(work)}`); } catch {}
+  document.querySelectorAll("button[data-notes]").forEach((b) => {
+    const c = cnt[b.dataset.notes]; b.querySelector(".nst").textContent = c ? ` ${c.mine || ""}${c.shared ? (c.mine ? "+" : "") + c.shared : ""}` : "";
+    const host = () => document.getElementById("u-" + b.dataset.notes);
+    b.onmousedown = () => {               // the words selected in this passage, kept before the click can clear them
+      const sel = window.getSelection(), h = host();
+      b._quote = sel && !sel.isCollapsed && h && h.contains(sel.anchorNode) ? sel.toString().trim().slice(0, 2000) : "";
+    };
+    b.onclick = (e) => { e.stopPropagation(); notesToggle(b.dataset.notes, work, host(), b._quote || null); b._quote = ""; };
+  });
+}
+async function notesToggle(uid, work, host, quote = null) {
+  const open = host.querySelector(":scope > .notesbox, :scope .notesbox[data-for='" + (uid || work) + "']");
+  if (open) { open.remove(); return; }
+  const box = document.createElement("div");
+  box.className = "notesbox wordsbox"; box.dataset.for = uid || work; box.textContent = "…";
+  if (uid) host.appendChild(box); else host.after(box);
+  const q = uid ? `unit=${encodeURIComponent(uid)}` : `work=${encodeURIComponent(work)}`;
+  let d;
+  try { d = await api(`/api/librarian/notes?${q}`); } catch (e) { box.textContent = e.message; return; }
+  const mine = uid ? d.mine : d.mine.filter((n) => !n.unit), shared = uid ? d.shared : d.shared.filter((n) => !n.unit);
+  const when = (n) => esc((n.updated || n.created || "").slice(0, 10));
+  box.innerHTML = `<b>${uid ? "Notes on this passage" : "Notes on the whole work"}</b>
+    ${mine.map((n) => `<div class="cmt" data-nid="${esc(n.id)}">${n.quote ? `<div class="muted">on «${esc(n.quote)}»</div>` : ""}<div class="ntext" style="white-space:pre-wrap">${esc(n.text)}</div>
+      <div class="acts2 muted" style="font-size:12px">${n.shared ? "shared with the team" : "private"} · ${when(n)} <button data-nact="edit">Edit</button><button data-nact="share">${n.shared ? "Make private" : "Share with the team"}</button><button data-nact="del">Delete</button></div></div>`).join("")}
+    ${shared.length ? `<div class="muted" style="margin-top:6px">Shared by others:</div>` + shared.map((n) => `<div class="cmt">${n.quote ? `<div class="muted">on «${esc(n.quote)}»</div>` : ""}<div style="white-space:pre-wrap">${esc(n.text)}</div><div class="muted" style="font-size:12px">${esc(n.author)} · ${when(n)}</div></div>`).join("") : ""}
+    <div class="cmtform"><textarea placeholder="${uid ? "Your note on this passage" + (quote ? " (on the words you selected)" : "") : "Your note on the whole work"}: private unless you share it"></textarea>
+      <label title="Others can read it, with your name; you can make it private again"><input type="checkbox"> share with the team</label><button>Save note</button></div>
+    ${quote ? `<div class="muted" style="font-size:12px">on «${esc(quote)}»</div>` : ""}
+    ${uid ? "" : `<div style="margin-top:6px"><button data-export>Download all my notes on this work (Markdown)</button></div>`}`;
+  const again = () => { box.remove(); notesToggle(uid, work, host); notesWire(work); };
+  const send = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const f = box.querySelector(".cmtform");
+  f.querySelector("button").onclick = async (ev) => {
+    const text = f.querySelector("textarea").value.trim(); if (!text) return;
+    try { await send("/api/librarian/notes", { work, unit: uid, quote, text, shared: f.querySelector("input").checked }); again(); }
+    catch (e) { ev.target.insertAdjacentText("afterend", " " + e.message); }
+  };
+  box.querySelectorAll("[data-nid]").forEach((el) => {
+    const id = el.dataset.nid, n = mine.find((x) => x.id === id);
+    el.querySelectorAll("[data-nact]").forEach((b) => (b.onclick = async () => {
+      try {
+        if (b.dataset.nact === "del") { if (!confirm("Delete this note?")) return; await send(`/api/librarian/notes/${id}`, { delete: true }); }
+        else if (b.dataset.nact === "share") await send(`/api/librarian/notes/${id}`, { shared: !n.shared });
+        else {
+          const t = el.querySelector(".ntext"); const ta = document.createElement("textarea"); ta.value = n.text; ta.style.width = "100%"; ta.style.minHeight = "60px"; t.replaceWith(ta);
+          b.textContent = "Save"; b.dataset.nact = "save"; b.onclick = async () => { try { await send(`/api/librarian/notes/${id}`, { text: ta.value }); again(); } catch (e) { alert(e.message); } };
+          return;
+        }
+        again();
+      } catch (e) { alert(e.message); }
+    }));
+  });
+  const ex = box.querySelector("[data-export]");
+  if (ex) ex.onclick = () => notesDownload(work);
+}
+async function notesDownload(work) {
+  const r = await api(`/api/librarian/notes/export${work ? "?work=" + encodeURIComponent(work) : ""}`);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([r.markdown], { type: "text/markdown" }));
+  a.download = `my-notes${work ? "-" + work : ""}.md`; document.body.append(a); a.click(); a.remove();
+}
+async function renderMyNotes() {
+  $("hint").textContent = "Your own notes and commentary: private unless you share them.";
+  const d = await api("/api/librarian/notes");
+  const byWork = {};
+  for (const n of d.mine) (byWork[n.work] = byWork[n.work] || []).push(n);
+  const title = (w) => ((WORKS || []).find((x) => x.id === w) || {}).title || w;
+  $("main").innerHTML = `<div class="review"><p>${d.mine.length} note${d.mine.length === 1 ? "" : "s"} of yours · <button id="nall">Download all (Markdown)</button>
+      <span class="muted" style="font-size:12px">Write a note from the reader: <b>✎ Notes</b> under a passage (select words first to note on them), or <b>Notes on this work</b>.</span></p>
+    ${Object.entries(byWork).map(([w, ns]) => `<h3 style="font-family:Raleway,sans-serif;font-size:15px">${esc(title(w))} <span class="muted">${esc(w)}</span></h3>
+      ${ns.map((n) => `<div class="cmt"><div class="muted" style="font-size:12px">${n.unit ? `<a href="#read=${encodeURIComponent(n.unit)}">${esc(n.unit)}</a>` : `<a href="#read=${encodeURIComponent(((WORKS || []).find((x) => x.id === w) || {}).first || "")}">the whole work</a>`} · ${esc(n.created.slice(0, 10))} · ${n.shared ? "shared" : "private"}</div>
+        ${n.quote ? `<div class="muted">on «${esc(n.quote)}»</div>` : ""}<div style="white-space:pre-wrap">${esc(n.text)}</div></div>`).join("")}`).join("")
+      || `<p class="muted">No notes yet.</p>`}</div>`;
+  $("nall").onclick = () => notesDownload(null);
+}
+
 // Word-start emphasis (a personal choice, kept in this browser): the first part of each word in bold, as an
 // anchor for the eye. Latin script (IAST, English): about 40% of a word's letters; Devanagari: its first
 // syllable (a consonant cluster with its vowel sign). Only the display changes: the text, copying, citing
@@ -979,7 +1065,7 @@ async function studyLoad() {
 async function studySend() {
   const text = $("sin").value.trim(); if (!text) return;
   $("ssend").disabled = true;
-  try { await api("/api/librarian/study", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, unit: ST.focus, quote: ST.quote }) });
+  try { await api("/api/librarian/study", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, unit: ST.focus, quote: ST.quote, include_notes: $("snotes").checked }) });
     $("sin").value = ""; ST.seen = -1; await studyLoad(); }
   catch (e) { $("sinfo").textContent = e.message; }
   $("ssend").disabled = false;
@@ -990,11 +1076,11 @@ function route() {
     WK.view = "import"; store.set("wview", "import"); $("t-works").click(); return true;
   }
   const rt = location.hash.match(/^#root=(.+)$/);
-  if (rt) { ["t-works", "t-search", "t-review", "t-eval"].forEach((t) => $(t).classList.remove("on")); renderRoot(decodeURIComponent(rt[1])).catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`)); return true; }
+  if (rt) { ["t-works", "t-search", "t-review", "t-notes", "t-eval"].forEach((t) => $(t).classList.remove("on")); renderRoot(decodeURIComponent(rt[1])).catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`)); return true; }
   // #read=<passage id>[@vNNN]: @vNNN, the build a citation pinned (that exact text); &words: open the verse's Words layer too
   const m = location.hash.match(/^#read=([^&@]+)(?:@(v\d{3}))?(&words)?$/);
   if (m) {
-    ["t-works", "t-search", "t-review", "t-eval"].forEach((t) => $(t).classList.remove("on"));
+    ["t-works", "t-search", "t-review", "t-notes", "t-eval"].forEach((t) => $(t).classList.remove("on"));
     const id = decodeURIComponent(m[1]);
     renderReader(id, undefined, m[2]).then(() => { if (m[3]) wordsToggle(id); }).catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`));
     return true;
@@ -1011,13 +1097,14 @@ async function init() {
   try { WORKS = await api("/api/librarian/works"); }
   catch (e) { $("main").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   const tab = store.get("tab") || "search";
-  const go = (t) => { store.set("tab", t); ["works", "search", "review", "eval"].forEach((x) => $("t-" + x).classList.toggle("on", x === t));
+  const go = (t) => { store.set("tab", t); ["works", "search", "review", "notes", "eval"].forEach((x) => $("t-" + x).classList.toggle("on", x === t));
     const fail = (e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`);
-    if (t === "works") renderWorks(); else if (t === "search") renderSearch(); else if (t === "review") renderReview().catch(fail); else renderEval().catch(fail); };
+    if (t === "works") renderWorks(); else if (t === "search") renderSearch(); else if (t === "review") renderReview().catch(fail); else if (t === "notes") renderMyNotes().catch(fail); else renderEval().catch(fail); };
   $("t-works").onclick = () => { if (location.hash) history.replaceState(null, "", location.pathname); go("works"); };
   $("t-search").onclick = () => { if (location.hash) history.replaceState(null, "", location.pathname); go("search"); };
   $("t-eval").onclick = () => { if (location.hash) history.replaceState(null, "", location.pathname); go("eval"); };
   $("t-review").onclick = () => { if (location.hash) history.replaceState(null, "", location.pathname); go("review"); };
+  $("t-notes").onclick = () => { if (location.hash) history.replaceState(null, "", location.pathname); go("notes"); };
   if (!route()) go(tab);
   if (store.get("study") && location.hash.startsWith("#read=")) setTimeout(() => studyToggle(true), 400);
 }

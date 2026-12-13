@@ -65,7 +65,7 @@ Studio, in an account of its own, reached through a Cloudflare Tunnel (no open p
 | **Words and roots** | every word linked to its root and form; a root opens every passage where its words occur | readings of the Vijñānabhairava's opening (Claude, unchecked); root pages | read and check the whole Vijñānabhairava; vidyut as a free cross-check of roots; each root's entry in the Dhātupāṭha on its page |
 | **Meaning, in layers** | plain sense, commentary, further commentaries and teachers, shown or hidden as layers; never one flattened translation | commentary linked to its verses, shown in context | layers chosen per reader; more commentaries imported |
 | **Triangulation** | parallel passages, the same term in different works, each tradition's reading side by side | search across works; root pages across texts; verses compared with another edition | parallels between works; a shared concept glossary |
-| **Repeated study** | a reader's own notes, passages to return to, what they studied and how often | not started | private notes and returns per reader |
+| **Repeated study** | a reader's own notes, passages to return to, what they studied and how often | notes: private by default, shareable per note, never library text ([librarian.md](librarian.md), "Your notes and commentary"); returns not started | returns per reader |
 | **Practice** | personal and often given by a teacher | restricted texts never go to an external model | only the reader's own private notes, never interpreted by the site |
 
 *Study with Claude* is a companion to this study, not a substitute for a teacher or for the text.
@@ -78,7 +78,7 @@ Studio, in an account of its own, reached through a Cloudflare Tunnel (no open p
    team's first edition (below).
 3. **Study the Vijñānabhairava completely:** every verse read word by word and checked, every recording
    listened to; the first text studied in every layer.
-4. **Repeated study:** private notes, passages to return to.
+4. **Repeated study:** private notes (done), passages to return to.
 5. **Grow the library:** queue more books for OCR on members' machines; import the e-texts each study
    needs; commentaries as their own layers.
 6. **Harden the server:** a gate in front (below), backups of the members' data, then a database if the
