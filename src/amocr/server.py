@@ -1180,6 +1180,22 @@ def _librarian_get(parts: list[str], q: dict) -> object:
             return audio.queue_status(one("work") or None)
         except ValueError as e:
             raise LookupError(str(e)) from None
+    if parts == ["lookup"]:                            # a word as printed → MW entries (no AI); the verse's reading first
+        from librarian import dictionary, lookup, words
+
+        if not dictionary.available():
+            raise LookupError("no dictionary on this server yet: librarian dictionary fetch")
+        word = one("word").strip()[:80]
+        out = lookup.analyse(word)
+        uid = one("unit")
+        if uid:
+            rec = words.get(uid.split("/")[0], uid)
+            key = lookup.to_slp1(word)
+            for w in (rec or {}).get("words", []):
+                if lookup.to_slp1(w.get("surface", "")) == key:
+                    out["reading"] = {"word": w, "status": rec.get("status", "ai")}
+                    break
+        return out
     if parts == ["root"]:                              # a root's words across every read verse
         from librarian import words
 

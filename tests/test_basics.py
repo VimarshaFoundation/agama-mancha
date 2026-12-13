@@ -2631,3 +2631,27 @@ def test_member_notes(tmp_path, monkeypatch):
     assert "notes" not in study.post("user", "And this?", unit=uid, by="anna")
     assert "library/notes" in backup._what()
     store.reload()
+
+
+def test_word_lookup_without_ai(tmp_path, monkeypatch):
+    """A word as printed → Monier-Williams headwords: compounds and vowel sandhi split over the dictionary's own
+    main entries, case endings and final sandhi undone; sub-entries never count; nothing found says so."""
+    from librarian import dictionary as d
+    from librarian import lookup
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    lookup._heads.cache_clear()
+    monkeypatch.setattr(lookup, "_kosha", lambda: None)        # without vidyut's data: the split alone
+    recs = [("cakra", "1", "wheel"), ("ArUQa", "1", "mounted"), ("Siva", "1", "auspicious"), ("Sakti", "1", "power"),
+            ("samAveSa", "1", "entering"), ("brahman", "1", "the absolute"), ("tattvatas", "1", "in truth"),
+            ("cakrA", "2A", "a sub-entry only"), ("cit", "1", "consciousness"), ("Ananda", "1", "bliss")]
+    d.build("".join(f"<L>{i}<pc>1,1<k1>{k}<k2>{k}<e>{lv}\n{g}\n<LEND>\n" for i, (k, lv, g) in enumerate(recs, 1)))
+    heads = lambda w, i=0: [p["head"] for p in lookup.analyse(w)["readings"][i]["parts"]]
+    assert heads("cakrārūḍham") == ["cakra", "ārūḍha"]               # ā = a + ā at the join; -m taken off
+    assert heads("शिवशक्तिसमावेशः") == ["śiva", "śakti", "samāveśa"]  # Devanagari, final visarga
+    assert heads("cidānandaḥ") == ["cit", "ānanda"]                   # cid- is cit
+    assert heads("tattvato") == ["tattvatas"]                         # -o for -aḥ before a voiced sound
+    assert heads("brahmaśivaḥ") == ["brahman", "śiva"]                # brahma- is brahman
+    assert all(p["entries"] for r in lookup.analyse("cakrārūḍham")["readings"] for p in r["parts"])
+    assert lookup.analyse("xyzq")["readings"] == [] and lookup.analyse("xyzq")["how"] == "not found"
+    lookup._heads.cache_clear()
