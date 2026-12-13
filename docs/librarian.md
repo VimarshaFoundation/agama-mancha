@@ -144,8 +144,13 @@ whole work. A number on the button says how many notes a passage has: yours, the
   edit or delete your notes.
 - **Never library text.** Notes sit beside a passage, marked as a member's note; they are not mixed with
   an edition or its commentaries, not searched, and not cited by Study with Claude.
+- **Read with my notes** (in *My notes*, and in *Notes on this work*) shows a whole work as your
+  commentary on it: the verses in order, chapter by chapter, with your notes under each and your notes on
+  the whole work first, so you can check that it holds together. Add or edit notes there; tick *only
+  passages with my notes* for just your commentary; **Print** it, or download it.
 - **My notes** (a tab) lists all your notes by work, each linked to its passage, and **Download all**
-  saves them as Markdown (the reader's *Notes on this work* downloads one work's).
+  saves them as Markdown, each note with the verse it is on (the reader's *Notes on this work* downloads
+  one work's).
 - Notes live on the server in `data/library/notes/<member>.json` and in its encrypted backup; never in
   Proton's shared folder, never in git. On a viewer on your own computer they are in the same place
   there.
