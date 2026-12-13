@@ -2,19 +2,24 @@
 
 1. A checked or drafted word-by-word reading of the verse, if it has one, says what the word is
    (shown first, with whether a person checked it).
-2. vidyut's Kosha (MIT, ambuda-org/vidyut; generated from the Pāṇinian grammar) recognises a single
-   inflected form: its stem, or for a verb its root.
-3. Otherwise the word is split over Monier-Williams' own headwords (compounds, vowel sandhi at the
-   joins, stems in -an/-in/-at in their compound forms), fewest and longest pieces first; the last piece
-   may carry a case ending.
+2. vidyut's Kosha (MIT, ambuda-org/vidyut; every form the Pāṇinian grammar generates) recognises an
+   inflected form exactly: its stem and grammar (genitive singular masculine), or for a verb its root,
+   prefixes, tense, person and number. Pronouns come from a table.
+3. Otherwise the word is split over Monier-Williams' own main headwords: compounds, vowel sandhi at the
+   joins undone, stems in their compound forms (brahma- ← brahman, cid- ← cit, antaḥ- ← antar), particles
+   (api, eva, ca …) and the negative a-/an-; the last piece's case ending is taken off by stem class.
+   Fewest pieces first; between candidates, the headword with the larger dictionary entry (a reader's
+   choice too: ātman over ātmanā). A second reading is shown when nearly as good.
 
 Everything shown is the dictionary's own entry for a candidate headword: the split is a guess (said so),
-never an analysis; the entries are what a reader checks it against. Words that can't be split are
-said to be not found, never filled in.
+the grammar is vidyut's; the entries are what a reader checks it against. A word that can't be reduced
+is said to be not found, never filled in. Measured against the Vijñānabhairava's word-by-word readings
+(docs/librarian.md, "Look up a word").
 """
 
 from __future__ import annotations
 
+import math
 import re
 import sqlite3
 from functools import lru_cache
@@ -23,25 +28,84 @@ from pathlib import Path
 from . import dictionary
 
 MAX_LEN = 60
-# Case and verb endings stripped from the last piece to find its stem (SLP1), longest first.
-ENDINGS = sorted(["H", "m", "M", "s", "t", "d", "n", "ena", "Aya", "At", "asya", "e", "O", "Ani", "AnAm", "eBya", "eBiH",
-                  "Es", "EH", "ezu", "AH", "As", "A", "AyAH", "AyAs", "AyAm", "AyE", "Aye", "AsAm", "ABiH", "Asu", "I", "yAH",
-                  "yAs", "yAm", "yE", "iH", "is", "uH", "us", "ayaH", "ayas", "eH", "es", "oH", "os", "Im", "Um", "i", "u",
-                  "IH", "Is", "yaH", "ByAm", "BiH", "Byas", "Su", "zu", "aH", "as", "am", "AH", "ataH", "ate", "ati",
-                  "anti", "asi", "Ami", "ante", "ete", "Ate", "itum", "tum", "tvA", "ya", "taH", "tas", "vAn", "mAna",
-                  "Am", "nAm", "InAm", "UnAm", "inaH", "inA", "ine", "inam", "inI", "inAm", "atA", "ate", "atAm"],
-                 key=len, reverse=True)
+
+# Case endings (SLP1) and what to add to what is left to make the stem, by stem class.
+ENDINGS: list[tuple[str, tuple[str, ...]]] = [
+    # a-stems (m., n.)
+    ("H", ("", "s")), ("m", ("",)), ("ena", ("a",)), ("Aya", ("a",)), ("At", ("a",)), ("asya", ("a",)),
+    ("e", ("a", "", "A")), ("O", ("a", "i", "u", "")), ("AH", ("a", "A", "")), ("An", ("a", "at")),
+    ("EH", ("a",)), ("eByaH", ("a",)), ("AnAm", ("a", "A", "an")), ("ezu", ("a",)), ("Ani", ("a", "an")),
+    ("AByAm", ("a", "A")),
+    # ā-stems (f.)
+    ("A", ("", "an", "as", "f")), ("ayA", ("A",)), ("AyE", ("A",)), ("AyAH", ("A",)), ("AyAm", ("A",)),
+    ("Am", ("A", "")), ("ABiH", ("A",)), ("Asu", ("A",)), ("AsAm", ("A",)),
+    # i-, ī-stems
+    ("iH", ("i",)), ("im", ("i",)), ("inA", ("i", "in")), ("aye", ("i",)), ("eH", ("i",)), ("ayaH", ("i",)),
+    ("In", ("i",)), ("iBiH", ("i", "in")), ("InAm", ("i", "I")), ("izu", ("i",)), ("yA", ("i", "I")),
+    ("yE", ("i", "I")), ("yAH", ("i", "I")), ("yAm", ("i", "I")), ("I", ("I", "in", "i")), ("Im", ("I",)),
+    # u-stems
+    ("uH", ("u", "f")), ("um", ("u",)), ("unA", ("u",)), ("ave", ("u",)), ("oH", ("u",)), ("avaH", ("u",)),
+    ("Un", ("u",)), ("UnAm", ("u",)), ("uzu", ("u",)),
+    # an-, in-, as-, at-, ṛ-stems and other consonant stems
+    ("anA", ("an",)), ("ane", ("an",)), ("anaH", ("an",)), ("ani", ("an",)), ("AnaH", ("an",)), ("Anam", ("an",)),
+    ("aBiH", ("an", "as")), ("inam", ("in",)), ("inaH", ("in",)), ("ine", ("in",)), ("ini", ("in",)),
+    ("inAm", ("in",)), ("asA", ("as",)), ("ase", ("as",)), ("asaH", ("as",)), ("asi", ("as",)), ("AMsi", ("as",)),
+    ("oBiH", ("as",)), ("atA", ("at",)), ("ate", ("at",)), ("ataH", ("at",)), ("ati", ("at",)), ("antam", ("at",)),
+    ("antaH", ("at",)), ("adBiH", ("at",)), ("AraH", ("f",)), ("Aram", ("f",)), ("aH", ("", "as")), ("am", ("",)),
+    ("i", ("",)), ("BiH", ("",)), ("su", ("",)),
+]
 # A long vowel or diphthong at a join: (end of the left piece, start of the right piece).
 FUSED = {"A": [("a", "a"), ("a", "A"), ("A", "a"), ("A", "A")], "I": [("i", "i"), ("i", "I"), ("I", "i")],
          "U": [("u", "u"), ("u", "U"), ("U", "u")], "e": [("a", "i"), ("a", "I"), ("A", "i")],
          "o": [("a", "u"), ("a", "U"), ("A", "u"), ("as", "")], "E": [("a", "e"), ("a", "E")],
          "O": [("a", "o"), ("a", "O")], "y": [("i", ""), ("I", "")], "v": [("u", ""), ("U", "")]}
-VOICED = {"d": "t", "g": "k", "q": "w", "b": "p", "j": "c"}      # cid- → cit, vAg- → vAc
-# Verb prefixes (upasarga), longest first, for a finite verb vidyut knows only without its prefix.
+VOICED = {"d": ("t",), "g": ("k", "c", "j", "S"), "q": ("w",), "b": ("p",), "j": ("c",), "k": ("S", "c", "j")}
+# Verb prefixes (upasarga), longest first.
 PREFIXES = sorted(["pra", "parA", "apa", "sam", "anu", "ava", "nis", "nir", "niz", "dus", "dur", "vi", "A", "ni", "aDi",
-                   "api", "ati", "su", "ud", "ut", "aBi", "prati", "pari", "upa", "pratyA", "samA", "vyA", "aByA", "upA"],
-                  key=len, reverse=True)
-SHORT_OK = {"ca", "na", "vA", "hi", "tu", "iti", "api", "eva", "yaTA", "taTA", "tat", "yat", "sa", "sA", "ka"}
+                   "api", "ati", "su", "ud", "ut", "aBi", "prati", "pari", "upa", "pratyA", "samA", "vyA", "aByA", "upA",
+                   "vyapa", "vyava", "samud", "aDyA", "anvA", "paryA"], key=len, reverse=True)
+SHORT_OK = {"ca", "na", "vA", "hi", "tu", "iti", "api", "eva", "iva", "yaTA", "taTA", "tat", "yat", "sa", "sA", "ka", "a"}
+PARTICLES = {"api", "eva", "ca", "vA", "iti", "iva", "hi", "tu", "adas", "svid", "cit", "cana"}
+# Pronoun forms (SLP1) → MW headword: a closed set, given exactly.
+PRONOUNS: dict[str, list[str]] = {}
+for _head, _forms in {
+    "mad": "aham mAm mA mayA mahyam mat mama me", "asmad": "vayam asmAn asmABiH asmaByam asmat asmAkam asmAsu naH nO",
+    "tvad": "tvam tvAm tvA tvayA tuByam tvat tava te", "yuzmad": "yUyam yuzmAn yuzmABiH yuzmaByam yuzmAkam yuzmAsu vaH vAm",
+    "tad": "saH sa sA tat tad tam tAm tena tayA tasmE tasyE tasmAt tasyAH tasya tasmin tasyAm tO tE te tAH tAn tAni tEH "
+           "tABiH teByaH tAByaH tezAm tAsAm tezu tAsu",
+    "etad": "ezaH eza ezA etA etat etad etam etAm etena etayA etasmE etasmAt etasya etasyAH etasmin etasyAm ete etAH etAn "
+            "etAni etO etE etezAm etAsAm",
+    "idam": "ayam iyam idam imam imAm anena anayA asmE asyE asmAt asyAH asya asmin asyAm ime imAH imAn imAni eBiH "
+            "ABiH ezAm AsAm ezu Asu",
+    "adas": "asO amum amUm amunA amuzmE amuzmAt amuzya amuzmin amI amUH amUn amUni",
+    "yad": "yaH yA yat yad yam yAm yena yayA yasmE yasyE yasmAt yasyAH yasya yasmin yasyAm ye yAH yAn yAni yEH yezAm "
+           "yAsAm yezu",
+    "kim": "kaH kA kim kam kAm kena kayA kasmE kasmAt kasya kasyAH kasmin ke kAH kAn kAni kezAm",
+}.items():
+    for _f in _forms.split():
+        PRONOUNS.setdefault(_f, []).append(_head)
+# Pronouns that sandhi joins to the word before (na cāsau, aśakyāsau): the rest only as words of their own.
+JOINED_PRONOUNS = {"asO", "ezaH", "ezA"}
+
+# vidyut's grammar names (SLP1) in English.
+VIBHAKTI = {"praTamA": "nominative", "dvitIyA": "accusative", "tftIyA": "instrumental", "caturTI": "dative",
+            "paYcamI": "ablative", "zazWI": "genitive", "saptamI": "locative", "samboDana": "vocative",
+            "samboDanam": "vocative"}
+LINGA = {"puM": "masculine", "strI": "feminine", "napuMsaka": "neuter"}
+VACANA = {"eka": "singular", "dvi": "dual", "bahu": "plural"}
+PURUSHA = {"praTama": "3rd person", "maDyama": "2nd person", "uttama": "1st person"}
+PRAYOGA = {"kartari": "", "karmaRi": "passive", "BAve": "impersonal"}
+# Middle (ātmanepada) personal endings: vidyut gives the voice (kartari) but not the pada, the ending does.
+MIDDLE = ("ante", "ate", "te", "se", "mahe", "vahe", "mahi", "vahi", "Dve", "Dvam", "sva", "TAH", "Ita", "Iran",
+          "AtAm", "ATAm", "ete", "eTe", "Ate", "ATe", "tAm")
+LAKARA = {"la~w": "present", "li~w": "perfect", "lu~w": "periphrastic future", "lf~w": "future", "le~w": "subjunctive",
+          "lo~w": "imperative", "la~N": "imperfect", "vidhi-li~N": "optative", "viDili~N": "optative", "li~N": "optative",
+          "ASIr-li~N": "benedictive", "ASIrli~N": "benedictive", "lu~N": "aorist", "lf~N": "conditional"}
+KRT = {"tumu~n": "infinitive", "ktvA": "gerund (-tvā)", "lyap": "gerund (-ya)", "kta": "past passive participle",
+       "ktavatu~": "past active participle", "Satf~": "present participle", "SAnac": "present participle (middle)",
+       "anIyar": "gerundive", "tavyat": "gerundive", "tavya": "gerundive", "yat": "gerundive", "Ryat": "gerundive",
+       "kyap": "gerundive"}
+VERBAL = {"tumu~n", "ktvA", "lyap"}                   # forms with no stem of their own: shown as the verb
 
 
 def available() -> bool:
@@ -49,13 +113,27 @@ def available() -> bool:
 
 
 @lru_cache(maxsize=1)
-def _heads() -> frozenset[str]:
+def _mw() -> tuple[frozenset[str], dict[str, int]]:
+    """MW's main headwords (level 1, 2, 3 …: those dictionary.lookup shows) and each headword's size."""
     db = sqlite3.connect(dictionary.path())
     try:
-        # main entries only (level 1, 2, 3 …): those dictionary.lookup shows; sub-entries have no page of their own
-        return frozenset(r[0] for r in db.execute("select distinct k1 from e where level not glob '*[^0-9]*'"))
+        heads = frozenset(r[0] for r in db.execute("select distinct k1 from e where level not glob '*[^0-9]*'"))
+        size = dict(db.execute("select k1, count(*) from e group by k1").fetchall())
+        return heads, size
     finally:
         db.close()
+
+
+def _heads() -> frozenset[str]:
+    return _mw()[0]
+
+
+_heads.cache_clear = _mw.cache_clear                  # type: ignore[attr-defined]
+
+
+def _rich(k1: str) -> float:
+    """0..1: how large the headword's entry is (1 record → 0, 1000 → 1)."""
+    return min(math.log10(_mw()[1].get(k1, 1)), 3) / 3
 
 
 def kosha_dir() -> Path:
@@ -112,12 +190,20 @@ def to_slp1(word: str) -> str:
 
 
 def _stem_ok(p: str) -> str | None:
-    """The headword a compound member stands for: itself, or the -an/-in stem it comes from (brahma-, yogi-)."""
-    H = _heads()
+    """The headword a compound member stands for: itself, or the stem its compound form comes from
+    (brahma- ← brahman, yogi- ← yogin, cid- ← cit, dik- ← diś, antaḥ- ← antar, mano- by FUSED)."""
+    H, size = _mw()
+    if p.endswith("H"):                                      # antaH-, punaH-: the stem has r or s
+        for q in (p[:-1] + "r", p[:-1] + "s"):
+            if q in H:
+                return q
+    if p in H and size.get(p, 1) > 2:
+        return p
+    for alt in VOICED.get(p[-1:], ()):                      # dik- ← diś (the one-line headword dik yields)
+        if p[:-1] + alt in H:
+            return p[:-1] + alt
     if p in H:
         return p
-    if p and p[-1] in VOICED and p[:-1] + VOICED[p[-1]] in H:
-        return p[:-1] + VOICED[p[-1]]
     if len(p) > 2 and p.endswith("a") and p + "n" in H:
         return p + "n"
     if len(p) > 2 and p.endswith("i") and p[:-1] + "in" in H:
@@ -126,7 +212,8 @@ def _stem_ok(p: str) -> str | None:
 
 
 def _finals(p: str) -> list[str]:
-    """The word's last letters as they are before sandhi: -o for -aḥ, -r/-ś/-s/-ṣ for -ḥ, -ṃ for -m."""
+    """The word's last letters as they are before sandhi: -o for -aḥ, -r/-ś/-s/-ṣ for -ḥ, -ṃ for -m,
+    -y/-v before a vowel for -ī/-i/-u, -āv for -au."""
     out = [p]
     if p.endswith("o"):
         out.append(p[:-1] + "aH")
@@ -134,88 +221,179 @@ def _finals(p: str) -> list[str]:
         out.append(p[:-1] + "H")
     if p.endswith("M"):
         out.append(p[:-1] + "m")
+    if p.endswith("A"):                                     # -āḥ before a voiced sound (bhuñjīthā mā)
+        out.append(p + "H")
+    if p.endswith("Av"):
+        out.append(p[:-2] + "O")
+    elif p.endswith("v"):
+        out += [p[:-1] + "u", p[:-1] + "U"]
+    if p.endswith("Ay"):
+        out.append(p[:-2] + "E")
+    elif p.endswith("y"):
+        out += [p[:-1] + "I", p[:-1] + "i"]
     for q in list(out):                                     # an indeclinable in -as (tattvatas, punar → punas)
         if q.endswith("H"):
             out.insert(1, q[:-1] + "s")
     return out
 
 
-def _kosha_stems(p: str) -> tuple[list[str], list[str]]:
-    """vidyut Kosha: the MW headwords for a form's stem, and verb roots (for a finite verb)."""
+def _gram(e, form: str = "") -> str:
+    """vidyut's analysis of one form (as printed: `form`), in English."""
+    def g(table, v):
+        return table.get(str(v), str(v)) if v is not None else ""
+    if hasattr(e, "lakara") and hasattr(e, "dhatu_entry"):                       # a finite verb
+        d = e.dhatu_entry.dhatu
+        san = " ".join({"Ric": "causative", "san": "desiderative", "yaN": "intensive"}.get(str(x), str(x)) for x in (d.sanadi or []))
+        voice = g(PRAYOGA, e.prayoga) or ("middle" if form.endswith(MIDDLE + ("e",)) else "active")  # no active ending ends in -e
+        return " ".join(x for x in (g(LAKARA, e.lakara), san, voice, g(PURUSHA, e.purusha), g(VACANA, e.vacana)) if x)
+    pe = e.pratipadika_entry
+    krt = KRT.get(str(pe.krt), "") if hasattr(pe, "krt") else ""
+    if str(getattr(pe, "krt", "")) in VERBAL:
+        return krt
+    case = " ".join(x for x in (g(VIBHAKTI, e.vibhakti), g(VACANA, e.vacana), g(LINGA, e.linga)) if x)
+    return (case + (f" ({krt})" if krt else "")).strip() or ("indeclinable" if e.is_avyaya else "")
+
+
+def _root_of(de) -> tuple[list[str], str]:
+    """A vidyut verb (DhatuEntry): its prefixes and the root without them, as MW has it."""
+    pres = [str(x) for x in (de.dhatu.prefixes or [])]
+    c = de.clean_text
+    for p in pres:                                          # take each prefix off, as sandhi joined it
+        for form in (p, p[:-1] + "y", p[:-1] + "v", p[:-1], p.replace("s", "z"), p.replace("s", "r"), p.replace("d", "t")):
+            if form and c.startswith(form) and len(c) > len(form):
+                c = c[len(form):]
+                break
+    if not dictionary.root(dictionary.to_iast(c)) and c.endswith("i") and dictionary.root(dictionary.to_iast(c[:-1])):
+        c = c[:-1]                                          # kaTi (class 10, as the Dhātupāṭha cites it) → kaT
+    if not dictionary.root(dictionary.to_iast(c)):
+        for k in range(1, len(c) - 1):                      # the longest ending that is an MW root
+            if dictionary.root(dictionary.to_iast(c[k:])):
+                c = c[k:]
+                break
+    return pres, c
+
+
+def _kosha_forms(p: str) -> list[dict]:
+    """What vidyut's grammar says the form is: [{"stem"|"root", "prefixes", "verb_head", "grammar"}] (MW heads)."""
     k = _kosha()
-    stems, roots = [], []
     if k is None:
-        return stems, roots
+        return []
+    out: dict[tuple, dict] = {}
     for f in _finals(p):
-        for e in k.get(f)[:6]:
-            t = str(e)
-            if "Tinanta" in t:
-                roots += re.findall(r"clean_text='([^']+)'", t)[:1]
+        for e in k.get(f):
+            if hasattr(e, "lakara") and hasattr(e, "dhatu_entry"):
+                pres, root = _root_of(e.dhatu_entry)
+                rec = out.setdefault(("root", root, tuple(pres)),
+                                     {"root": root, "prefixes": pres, "verb_head": e.dhatu_entry.clean_text, "grammar": []})
+            elif hasattr(e, "pratipadika_entry"):
+                pe = e.pratipadika_entry
+                if hasattr(pe, "krt"):
+                    if str(pe.krt) not in KRT:                 # root nouns (kvip …): too loose to show
+                        continue
+                    pres, root = _root_of(pe.dhatu_entry)
+                    kind = "root" if str(pe.krt) in VERBAL else "participle"
+                    rec = out.setdefault((kind, root, tuple(pres)),
+                                         {kind: root, "root": root, "prefixes": pres, "verb_head": pe.dhatu_entry.clean_text,
+                                          "grammar": []})
+                else:
+                    st = pe.pratipadika.text
+                    st = next((x for x in (st, st[:-1] + "a" if st.endswith("A") else "", st[:-1] if st.endswith("I") else "")
+                               if x and x in _heads()), None)
+                    if not st:
+                        continue
+                    rec = out.setdefault(("stem", st), {"stem": st, "grammar": []})
             else:
-                for st in re.findall(r"pratipadika=Pratipadika\(text='([^']+)'", t)[:1]:
-                    stems += [x for x in (st, st[:-1] + "a" if st.endswith("A") else None, st[:-1] if st.endswith("I") else None)
-                              if x and x in _heads()][:1]
-    return list(dict.fromkeys(stems)), list(dict.fromkeys(roots))
+                continue
+            gr = _gram(e, p)
+            if gr and gr not in rec["grammar"]:
+                rec["grammar"].append(gr)
+    return list(out.values())
 
 
-def _last(p: str) -> list[tuple[str, int]]:
-    """Stems for the final piece (which carries the case ending), best first, each with how sure:
-    0 the grammar or the dictionary knows the form as it is, 1 found by taking an ending off."""
-    out: dict[str, int] = {}
+def _last(p: str, whole: bool = True) -> list[tuple[str, float]]:
+    """Stems for the final piece (which carries the case ending), best first, each with a cost:
+    0 the dictionary has the form as printed, 0.3 the grammar recognises it, 1 an ending taken off;
+    less for a headword with a larger entry; a pronoun's table form costs least."""
+    cand: dict[str, float] = {}
+    H = _heads()
+
+    def add(st: str, q: float) -> None:
+        c = q - 0.6 * _rich(st)
+        if st not in cand or c < cand[st]:
+            cand[st] = c
+
     for f in _finals(p):
+        if whole or f in JOINED_PRONOUNS:
+            for h in PRONOUNS.get(f, []):
+                add(h, -0.5)
         st = _stem_ok(f)
         if st:
-            out.setdefault(st, 0)
-    for e in sorted(ENDINGS, key=len):                      # the shortest ending first: -am → -a, not -in
+            add(st, 0.0 if _mw()[1].get(st, 1) > 2 else 0.6)  # a one-line headword (sārāt) yields to a real stem
+    for r in _kosha_forms(p):
+        if "stem" in r:                                     # a one-line headword (prakāśatā) counts for less,
+            q = 0.3 if _mw()[1].get(r["stem"], 1) > 2 else 0.6
+            if r["grammar"] and all("dual" in g for g in r["grammar"]):
+                q += 0.3                                    # and a form that can only be a dual is rare
+            add(r["stem"], q)
+    for e, adds in ENDINGS:
         for f in _finals(p):
             if f.endswith(e) and len(f) - len(e) >= 2:
                 b = f[: -len(e)]
-                for cand in (b, b + "a", b + "A", b + "i", b + "u", b + "an", b + "in", b + "at", b + "as"):
-                    st = _stem_ok(cand)
-                    if st:
-                        out.setdefault(st, 1)
-    for st in _kosha_stems(p)[0]:                           # irregular forms (asau → adas) the grammar knows
-        out.setdefault(st, 1)
-    return sorted(out.items(), key=lambda kv: kv[1])        # stable: in the order found
+                for a in adds:
+                    if b + a in H:
+                        add(b + a, 1.0)
+    return sorted(cand.items(), key=lambda kv: kv[1])
 
 
-def _cost(printed: str, quality: int = 0, carry: str = "") -> float:
-    """One piece: 1, more for a scrap of one or two letters, for an ending taken off, for a long-vowel start."""
-    c = 1.0
-    if len(printed) <= 2 and printed not in SHORT_OK:
+def _cost(printed: str, head: str, carry: str = "") -> float:
+    """One piece inside a word: 1; more for a scrap of one or two letters or a long-vowel start; less for a
+    headword with a large entry."""
+    c = 1.0 - 0.3 * _rich(head)
+    if len(printed) <= 2 and printed not in SHORT_OK and head not in SHORT_OK:
         c += 0.7
-    return c + 0.6 * quality + (0.05 if carry in ("A", "I", "U") else 0)
+    return c + (0.05 if carry in ("A", "I", "U") else 0)
 
 
 def split(s: str, k: int = 2) -> list[list[tuple[str, str]]]:
-    """Up to k ways to read the word as members over MW headwords, best first: [(as printed, headword)].
-    Fewest pieces (scraps and stripped endings cost more), then the longest."""
+    """Up to k ways to read the word as members over MW headwords, best first: [(as printed, headword)]."""
     n = len(s)
+
+    def join(printed: str, st: str, rest: tuple, c: float) -> float:
+        # a particle split off a word (adyāpi = adya + api, caiva = ca + eva) is cheaper than no split
+        if len(rest) == 1 and rest[0][1] in PARTICLES and (len(printed) >= 3 or st in SHORT_OK):
+            c -= 1.05
+        return c
 
     @lru_cache(maxsize=None)
     def best(i: int, carry: str) -> tuple:
-        """Up to k (cost, -sum of squares, pieces) covering s[i:], the next piece starting with `carry`."""
         found = []
         for j in range(n, i, -1):
-            if j - i < 2:                                   # no one-letter scraps as printed
-                continue
             printed = s[i:j]
             seg = carry + printed
             if j == n:
-                for st, q in _last(seg)[:1]:
-                    found.append((_cost(printed, q, carry), -len(seg) ** 2, ((printed, st),)))
+                if len(printed) >= 2 or carry:
+                    for st, q in _last(seg, whole=i == 0)[:1]:    # q already counts the entry's size
+                        c = 1.0 + q + (0.7 if len(printed) <= 2 and printed not in SHORT_OK and st not in SHORT_OK else 0)
+                        found.append((c + (0.05 if carry in ("A", "I", "U") else 0), -len(seg) ** 2, ((printed, st),)))
                 continue
-            st = _stem_ok(seg)
+            if len(printed) < 2 and not (i == 0 and printed == "a"):
+                continue
+            st = "a" if (i == 0 and printed == "a" and s[1:2] not in "aAiIuUeEoO") else _stem_ok(seg)
+            if i == 0 and seg in PRONOUNS and len(seg) >= 3:     # kasya svid, yasya + …: the pronoun's headword
+                st = PRONOUNS[seg][0]
             if st:
+                extra = 0.3 if (st == "a" and i == 0 and printed == "a") else 0.0     # the negative a-
                 for c, sq, rest in best(j, ""):
-                    found.append((c + _cost(printed, 0, carry), sq - len(seg) ** 2, ((printed, st),) + rest))
-            ch = s[j - 1] if j - 1 > i + 1 else ""
+                    found.append((join(printed, st, rest, c + _cost(printed, st, carry) + extra), sq - len(seg) ** 2,
+                                  ((printed, st),) + rest))
+            ch = s[j - 1] if j - 1 >= i + 1 else ""
             for left_end, right_start in FUSED.get(ch, []):          # s[j-1] is the fused vowel of a join
                 left = carry + s[i:j - 1] + left_end
                 st = _stem_ok(left)
                 if st:
                     for c, sq, rest in best(j, right_start if ch not in "yv" else ""):
-                        found.append((c + _cost(printed, 0, carry), sq - len(left) ** 2, ((printed, st),) + rest))
+                        found.append((join(printed, st, rest, c + _cost(printed, st, carry)), sq - len(left) ** 2,
+                                      ((printed, st),) + rest))
         out, seen = [], set()
         for f in sorted(found):
             key = tuple(h for _, h in f[2])
@@ -227,61 +405,107 @@ def split(s: str, k: int = 2) -> list[list[tuple[str, str]]]:
         return tuple(out)
 
     got = best(0, "")
-    # a second reading only when it is nearly as good as the first
-    return [[(dictionary.to_iast(a), dictionary.to_iast(b)) for a, b in r[2]] for r in got if r[0] <= got[0][0] + 1.0]
+    return [(r[0], [(dictionary.to_iast(a), dictionary.to_iast(b)) for a, b in r[2]]) for r in got if r[0] <= got[0][0] + 1.0]
 
 
-def _root_parts(printed: str, r: str) -> list[dict]:
-    """A root as vidyut gives it, which may carry its prefix (prakAS): [prefix?, √root] as MW has them."""
-    if dictionary.root(dictionary.to_iast(r)):
-        return [{"part": dictionary.to_iast(printed), "head": dictionary.to_iast(r), "verb": True}]
-    for pre in PREFIXES:
-        if r.startswith(pre) and dictionary.root(dictionary.to_iast(r[len(pre):])):
-            return [{"part": dictionary.to_iast(pre), "head": dictionary.to_iast(pre), "prefix": True},
-                    {"part": dictionary.to_iast(printed[len(pre):] if printed.startswith(pre) else printed),
-                     "head": dictionary.to_iast(r[len(pre):]), "verb": True}]
-    return []
+GENDER = {"m": "masculine", "f": "feminine", "n": "neuter"}
 
 
-def _verb(s: str) -> list[dict]:
-    """A finite verb vidyut knows, as it is or after a prefix: [prefix?, √root]."""
-    stems, roots = _kosha_stems(s)
-    for r in roots:
-        got = _root_parts(s, r)
-        if got:
-            return got
-    for pre in PREFIXES:
-        if s.startswith(pre) and len(s) - len(pre) >= 3:
-            for r in _kosha_stems(s[len(pre):])[1]:
-                got = _root_parts(s[len(pre):], r)
-                if got:
-                    return [{"part": dictionary.to_iast(pre), "head": dictionary.to_iast(pre), "prefix": True}] + got[-1:]
-    return []
+def _by_gender(grammar: list[str], entries: list[dict]) -> list[str]:
+    """Keep the analyses whose gender MW gives the headword (jñāna n.: not 'masculine')."""
+    allowed: set[str] = set()
+    for e in entries:
+        h = e.get("html", "")
+        after = re.sub(r"<[^>]+>", "", h.split("—", 1)[1]) if "—" in h else ""
+        after = re.sub(r"\([^)]*\)", "", after).strip()        # "(for 2. See col. 2) f." → "f."; "mf(ā)n." → "mfn."
+        m = re.match(r"([mfn]+)\.", after)
+        if m:
+            allowed |= {GENDER[c] for c in m.group(1)}
+    if not allowed:
+        return grammar
+    keep = [g for g in grammar if not any(x in g for x in GENDER.values()) or any(x in g for x in allowed)]
+    return keep or grammar
+
+
+def _verb_parts(word_iast: str, r: dict) -> list[dict]:
+    """A verb vidyut recognises: its prefixes, then the root, with MW's entry for the prefixed verb when it
+    has one (vyapadiś), else the root's."""
+    parts = [{"part": dictionary.to_iast(p), "head": dictionary.to_iast(p), "prefix": True} for p in r["prefixes"]]
+    parts.append({"part": word_iast, "head": dictionary.to_iast(r["root"]), "verb": True, "grammar": r["grammar"],
+                  "with_prefixes": dictionary.to_iast(r["verb_head"]) if r["prefixes"] else None})
+    return parts
 
 
 def analyse(word: str) -> dict:
-    """Up to two ways to read a word as printed, each a list of parts {part, head, entries, verb?}, best first."""
+    """Up to two ways to read a word as printed, each a list of parts {part, head, entries, verb?, grammar?},
+    best first."""
     s = to_slp1(word)
     if not s:
         return {"word": word, "readings": [], "parts": [], "how": "empty"}
+    wi = dictionary.to_iast(s)
+    scored: list[tuple[float, dict]] = []                   # (cost, reading): one scale for every kind
+    for f in _finals(s):                                    # a pronoun: the table says exactly
+        for h in PRONOUNS.get(f, []):
+            scored.append((0.0, {"how": "pronoun", "parts": [{"part": wi, "head": dictionary.to_iast(h)}]}))
+    forms = _kosha_forms(s)
+    verbs = [r for r in forms if "root" in r and "participle" not in r]
+    parts_ = [r for r in forms if "participle" in r]
+    if not verbs and len(s) > 4:                            # a verb the grammar knows only without its prefix
+        for pre in PREFIXES:
+            if s.startswith(pre):
+                rs = [r for r in _kosha_forms(s[len(pre):]) if "root" in r and "participle" not in r]
+                if rs:
+                    verbs = [rs[0] | {"prefixes": [pre] + rs[0]["prefixes"], "verb_head": pre + rs[0]["verb_head"]}]
+                    break
+    if any(r["root"] == "vac" for r in verbs):            # Pāṇini 2.4.53: vac stands for brū outside the present
+        verbs = [r for r in verbs if r["root"] != "brU"]
+    common_noun = any(_mw()[1].get(r["stem"], 1) > 5 for r in forms if "stem" in r)
+    for r in verbs:                                         # a verb: the more used root first
+        scored.append((1.2 - (0 if common_noun else 0.3) - 0.6 * _rich(r["root"]) + 0.15 * len(r["prefixes"]), {"how": "verb", "parts": _verb_parts(wi, r)}))
+    for r in parts_:                                        # a participle the grammar knows: its root and its form
+        scored.append((1.4 - 0.6 * _rich(r["root"]), {"how": "participle", "parts": _verb_parts(wi, r)}))
+    stems = {r["stem"]: r["grammar"] for r in forms if "stem" in r}
+    for st, q in _last(s)[:1]:                              # the whole word, a form of one headword
+        if st not in PRONOUNS.get(s, []) and not any(st in PRONOUNS.get(f, []) for f in _finals(s)):
+            scored.append((1.0 + q, {"how": "form", "parts": [{"part": wi, "head": dictionary.to_iast(st),
+                                                               "grammar": stems.get(st, [])}]}))
+    for c, sp in split(s):
+        parts = [{"part": a, "head": b} for a, b in sp]
+        last = to_slp1(parts[-1]["head"])
+        parts[-1]["grammar"] = next((r["grammar"] for r in _kosha_forms(to_slp1(sp[-1][0])) if r.get("stem") == last), [])
+        scored.append((c, {"how": "whole" if len(sp) == 1 else "split", "parts": parts}))
     readings: list[dict] = []
-    v = _verb(s)                                            # a finite verb the grammar knows
-    if v:
-        readings.append({"how": "verb", "parts": v})
-    stems = [st for st, q in _last(s) if q == 0]            # the whole word is a dictionary form
-    if stems:
-        readings.append({"how": "form", "parts": [{"part": dictionary.to_iast(s), "head": dictionary.to_iast(stems[0])}]})
-    for sp in split(s):
-        if len(readings) >= 2:
-            break
-        heads = [b for _, b in sp]
-        if any([p["head"] for p in r["parts"]] == heads for r in readings):
+    for c, r in sorted(scored, key=lambda x: x[0]):
+        heads = [p["head"] for p in r["parts"] if not p.get("prefix")]
+        if any([p["head"] for p in x["parts"] if not p.get("prefix")] == heads for x in readings):
             continue
-        readings.append({"how": "whole" if len(sp) == 1 else "split", "parts": [{"part": a, "head": b} for a, b in sp]})
+        if readings and c > best_c + 1.0:                   # a second reading only when nearly as good
+            break
+        if not readings:
+            best_c = c
+        readings.append(r)
+    readings = readings[:2]
+    from . import apte
+
     for r in readings:
         for p in r["parts"]:
-            p["entries"] = dictionary.root(p["head"]) if p.get("verb") else dictionary.lookup(p["head"], limit=2, senses=3)
-            p["entries"] = [e for e in p["entries"] if e] if not p.get("prefix") else p["entries"][:1]
+            if not p.get("prefix"):                        # Apte's concise senses, beside MW's full entries
+                p["apte"] = apte.lookup(to_slp1(p["head"]), limit=1)
+            if p.get("verb"):
+                es = dictionary.lookup(p["with_prefixes"], limit=2, senses=4) if p.get("with_prefixes") else []
+                p["entries"] = es or dictionary.root(p["head"])
+                p["entries_for"] = p["with_prefixes"] if es else "√" + p["head"]
+            elif p.get("prefix"):
+                p["entries"] = dictionary.lookup(p["head"], limit=1, senses=1)
+            else:
+                p["entries"] = dictionary.lookup(p["head"], limit=2, senses=3)
+    for r in readings:
+        for p in r["parts"]:
+            if p.get("grammar") and not p.get("verb") and len([x for x in r["parts"] if not x.get("prefix")]) == 1:
+                p["grammar"] = _by_gender(p["grammar"], p["entries"])   # a compound's last member takes its noun's gender
+            if p.get("grammar"):                            # the commoner analyses first: singular, plural, dual
+                p["grammar"] = sorted(p["grammar"], key=lambda g: 2 if "dual" in g else 1 if "plural" in g else 0)[:4]
     first = readings[0] if readings else {"how": "not found", "parts": []}
     return {"word": word, "slp1": s, "how": first["how"], "parts": first["parts"], "readings": readings,
-            "credit": dictionary.CREDIT, "licence": dictionary.LICENCE_URL}
+            "credit": dictionary.CREDIT, "licence": dictionary.LICENCE_URL,
+            "apte_credit": apte.CREDIT if apte.available() else None, "apte_licence": apte.LICENCE_URL}

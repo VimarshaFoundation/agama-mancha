@@ -113,15 +113,30 @@ opens exactly the text that was cited, even after later builds; the reader then 
 showing and links to the current one. E-texts are cited by their pinned copy (the start of its sha256).
 
 **Look up a word:** double-click any Sanskrit word (Devanagari or IAST) in the reader, or in *Read with my
-notes*. A panel shows, first, the verse's own word-by-word reading of that word if it has one (and whether
-a person checked it); then the word in **Monier-Williams**: the dictionary form of an inflected word, or a
-compound split into its members (vowel sandhi at the joins undone), each member with its entries and a link
-to the printed page. When the word can be read two ways, both are shown. No AI is involved: the forms come
-from [vidyut](https://github.com/ambuda-org/vidyut)'s Sanskrit grammar (MIT) and the split is made over the
-dictionary's own headwords. The split is a guess to check against the entries, not an analysis; a word it
-can't reduce is said to be not found. (Local AI models were tested on this in November 2026 and again with
-Qwen4 in December, against the Vijñānabhairava's readings: they invent roots and misread exactly the hard
-words, such as *parāyāḥ* for *parāyana*, so they are not used here.)
+notes*. A panel shows:
+
+1. **The verse's own word-by-word reading** of that word, if it has one, and whether a person checked it.
+2. **What the word is.** For an inflected form, its exact grammar from Pāṇini's rules (*jñānam*: nominative
+   or accusative singular neuter of *jñāna*; *bhuñjīthāḥ*: optative middle 2nd person singular of √bhuj;
+   *vyapadeṣṭum*: infinitive of vi + apa + √diś), keeping only the genders the dictionary gives the word.
+   A compound is split into its members, undoing the sandhi at the joins (*cakrārūḍham* → cakra + ārūḍha);
+   particles and pronouns joined by sandhi are separated (*cāsau* → ca + asau). When a word can be read
+   two ways, both are shown, the likelier first.
+3. **Its meaning, from the dictionaries.** Each member with **Apte**'s numbered senses (concise, the
+   classical usage), and **Monier-Williams**' full entries in a fold below; each links to its printed page.
+
+No AI is involved. The forms and grammar come from [vidyut](https://github.com/ambuda-org/vidyut) (MIT),
+which generates Sanskrit by Pāṇini's rules; the split is made over Monier-Williams' own headwords, and
+between candidates the one with the larger dictionary entry is preferred (*ātman* over *ātmanā*). A split
+is still a guess to check against the entries; a word it can't reduce is said to be not found.
+
+How well it does: on the 151 words of the 18 Vijñānabhairava verses read word by word, the first reading
+matches the reading's headwords for 91% (93% counting the second reading). The rules were tuned on those
+same verses, so take that as an upper bound; spot checks on the Spandakārikā, Śivasūtra and Īśopaniṣad were
+of the same quality. What it still misses: a few long compounds with a rare member, and choosing between
+equally possible forms (*ākṛtau*: ākṛti or akṛta) without the sentence's sense. Local AI models were tested
+on this in November 2026 and again with Qwen4 in December: they invent roots and misread exactly the hard
+words (*parāyāḥ* for *parāyana*), so they are not used here.
 
 **Where each passage comes from.** Every passage carries its status: *draft* (machine reading or a first
 transcription, not yet proofread), *proofread* (read against the scan by one person), *validated* (by two),
@@ -270,7 +285,7 @@ Sanskrit Dictionaries: digital edition © 2014 The Sanskrit Library and Thomas M
 indexed in a second into `data/library/dictionaries/mw.sqlite`):
 
 ```sh
-uv run librarian dictionary fetch          # also vidyut's word forms (≈77 MB, MIT), for looking up words
+uv run librarian dictionary fetch          # also Apte (CC BY-NC-SA, as MW) and vidyut's word forms (≈77 MB, MIT)
 uv run librarian dictionary show śakti     # or: dictionary root gam
 uv run librarian dictionary word cakrārūḍham   # a word as printed: its possible splits
 ```

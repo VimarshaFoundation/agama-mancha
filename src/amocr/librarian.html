@@ -73,15 +73,20 @@ button.on { outline: 2px solid var(--accent); }
 .judge .acts2 button { font-size: 13px; padding: 3px 10px; margin-right: 6px; }
 .notesbox { font-size: 14px; } .notesbox .cmt { margin: 5px 0; }
 .lookup { position: fixed; right: 18px; bottom: 18px; width: min(460px, calc(100vw - 36px)); max-height: 70vh; overflow: auto; z-index: 50;
-  background: var(--paper, #fffaf3); border: 1px solid rgba(0,0,0,.15); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); padding: 10px 14px; font-size: 14px; }
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.28); padding: 10px 14px; font-size: 14px; }
+.lookup a { color: var(--accent); } .lookup .muted, .lookup .credit { color: var(--muted); }
 .lookup .ent { margin: 4px 0 8px; line-height: 1.45; } .lookup .sense { margin: 2px 0 2px 12px; } .lookup .pg { font-size: 12px; white-space: nowrap; }
-.lookup .lkpart { margin: 6px 0; padding-left: 8px; border-left: 2px solid rgba(0,0,0,.12); } .lookup .lkr { margin-top: 10px; }
-.lookup .lkread { margin: 8px 0; padding: 6px 8px; background: rgba(0,0,0,.04); border-radius: 6px; }
-.lookup .lkx { border: 0; background: none; font-size: 20px; cursor: pointer; }
+.lookup .lkpart { margin: 6px 0; padding-left: 8px; border-left: 2px solid var(--line); } .lookup .lkr { margin-top: 10px; }
+.lookup .lkread { margin: 8px 0; padding: 6px 8px; background: var(--verse); border: 1px solid var(--line); border-radius: 6px; }
+.lookup .lkx { border: 0; background: none; color: var(--text); font-size: 20px; cursor: pointer; }
+.lookup .lkhead { font-size: 13px; color: var(--muted); } .lookup .lkhead b { color: var(--text); font-size: 14px; }
+.lookup .lkgram { font-size: 13px; color: var(--here-text); margin: 1px 0 3px; }
+.lookup .lkap ol { margin: 2px 0 4px; padding-left: 22px; } .lookup .lkap li { margin: 1px 0; line-height: 1.4; }
+.lookup details.lkmw > summary, .lookup .lkap details > summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 @media print { .lookup { display: none; } }
 .mynote { margin: 6px 0 2px 14px; padding: 4px 10px; border-left: 3px solid var(--accent, #b5651d); font-size: 14px; }
 .worknotes { margin: 8px 0 14px; }
-.nread { max-width: 900px; } .nrow { padding: 8px 0; border-bottom: 1px solid rgba(0,0,0,.06); }
+.nread { max-width: 900px; } .nrow { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .nrtext .deva { font-size: 18px; } .nrref { display: inline-block; min-width: 2.5em; font-size: 13px; }
 .nriast { margin-left: 2.9em; font-size: 14px; } .nrcom .deva { font-size: 15px; }
 .nrow .acts { margin-left: 2.9em; } .nrow .mynote { margin-left: 2.9em; } .nrch { font-family: Raleway, sans-serif; font-size: 15px; margin-top: 18px; }
@@ -1019,16 +1024,22 @@ async function lookupWord(word, uid) {
   catch (e) { box.innerHTML = `<b>${esc(word)}</b><p class="err">${esc(e.message)}</p>`; return; }
   const ST_ = { ai: "an AI draft, not yet checked", reviewed: "reviewed, not yet checked by a second person", checked: "checked by a person" };
   const ent = (e) => `<div class="ent">${e.html} <a class="pg" href="${esc(e.scan)}" target="_blank" rel="noopener" title="the printed page (Cologne)">MW p. ${esc(e.page)}</a>${e.senses.map((x) => `<div class="sense">${x}</div>`).join("")}</div>`;
-  const part = (p) => `<div class="lkpart"><div><b>${p.verb ? "√" : ""}${esc(p.head)}</b>${p.prefix ? ' <span class="muted">prefix</span>' : ""}${p.part && p.part !== p.head && !p.verb ? ` <span class="muted">(as printed: ${esc(p.part)})</span>` : ""}</div>
-    ${p.entries.length ? p.entries.map(ent).join("") : '<div class="muted">no entry</div>'}</div>`;
+  const gram = (p) => (p.grammar || []).length ? `<div class="lkgram">${p.grammar.map(esc).join(" · or ")}</div>` : "";
+  const part = (p) => p.prefix ? "" : `<div class="lkpart"><div><b>${p.verb ? "√" : ""}${esc(p.head)}</b>${p.part && p.part !== p.head && !p.verb ? ` <span class="muted">(as printed: ${esc(p.part)})</span>` : ""}</div>
+    ${gram(p)}${(p.apte || []).map(ap).join("")}
+    <details class="lkmw"${(p.apte || []).length ? "" : " open"}><summary>Monier-Williams${p.verb && p.entries_for && p.entries_for[0] !== "√" ? ` (the verb with its prefixes, ${esc(p.entries_for)})` : ""}${p.entries.length ? "" : ": no entry"}</summary>
+    ${p.entries.map(ent).join("")}</details></div>`;
+  const ap = (e) => `<div class="lkap"><div class="muted" style="font-size:12px">Apte, <a href="${esc(e.scan)}" target="_blank" rel="noopener" title="the printed page (Cologne)">p. ${esc(e.page)}</a>${e.summary ? ": " + e.summary : ""}</div>
+    <ol>${e.senses.slice(0, 3).map((x) => `<li>${x}</li>`).join("")}</ol>${e.senses.length > 3 ? `<details><summary>${e.senses.length - 3} more sense${e.senses.length > 4 ? "s" : ""}</summary><ol start="4">${e.senses.slice(3).map((x) => `<li>${x}</li>`).join("")}</ol></details>` : ""}</div>`;
+  const label = (r) => r.parts.map((p) => p.prefix ? esc(p.head) : (p.verb ? "√" : "") + esc(p.head)).join(" + ");
   const r0 = d.reading && d.reading.word;
   box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:17px">${esc(word)}</b><button class="lkx" title="Close (Esc)">×</button></div>
     ${r0 ? `<div class="lkread"><div class="muted" style="font-size:12px">In this verse's word-by-word reading (${esc(ST_[d.reading.status] || d.reading.status)}):</div>
       <div><b>${esc(r0.word || r0.surface)}</b>${r0.lemma ? ` · ${esc(r0.lemma)}` : ""}${r0.root ? ` · √${esc(r0.root)}` : ""}${r0.form ? ` · <span class="muted">${esc(r0.form)}</span>` : ""}</div>
       <div>${esc(r0.gloss || "")}</div>${(r0.parts || []).length ? `<div class="muted" style="font-size:13px">${r0.parts.map((x) => esc(x.word) + (x.gloss ? " " + esc(x.gloss) : "")).join(" · ")}</div>` : ""}</div>` : ""}
-    ${d.readings.length ? d.readings.map((r, i) => `<div class="lkr"><div class="muted" style="font-size:12px">${i ? "Or perhaps" : d.readings.length > 1 ? "Most likely" : "In the dictionary"}: ${r.parts.map((p) => (p.verb ? "√" : "") + esc(p.head)).join(" + ")}</div>${r.parts.map(part).join("")}</div>`).join("")
+    ${d.readings.length ? d.readings.map((r, i) => `<div class="lkr"><div class="lkhead">${i ? "Or perhaps" : d.readings.length > 1 ? "Most likely" : "In the dictionary"}: <b>${label(r)}</b></div>${r.parts.map(part).join("")}</div>`).join("")
       : `<p class="muted">Not found in Monier-Williams, as it is or split into parts.</p>`}
-    <div class="credit">The split is a guess made without AI (vidyut's grammar and the dictionary's headwords); check it against the entries. ${esc(d.credit || "")} (<a href="${esc(d.licence || "#")}" target="_blank" rel="noopener">licence</a>).</div>`;
+    <div class="credit">Found without AI: the grammar of the form from vidyut (Pāṇini's rules), the split from the dictionary's own headwords. A split is a guess to check against the entries. ${d.apte_credit ? esc(d.apte_credit) + " (<a href=\"" + esc(d.apte_licence) + "\" target=\"_blank\" rel=\"noopener\">licence</a>). " : ""}${esc(d.credit || "")} (<a href="${esc(d.licence || "#")}" target="_blank" rel="noopener">licence</a>).</div>`;
   box.querySelector(".lkx").onclick = lookupClose;
 }
 document.addEventListener("dblclick", (e) => {

@@ -84,6 +84,10 @@ def main(argv=None) -> None:
             from . import lookup
 
             lookup.fetch_kosha()                  # vidyut's word forms, for looking up a word as printed
+            from . import apte
+
+            apte.fetch()                          # Apte's concise senses, beside MW's
+            print(apte.CREDIT)
             return
         if not dictionary.available():
             raise SystemExit("no dictionary here yet: uv run librarian dictionary fetch")
