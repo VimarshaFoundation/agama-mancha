@@ -15,7 +15,7 @@ dependencies = [
 # Local Surya OCR engine. Code Apache-2.0; model weights under a modified OpenRAIL-M licence (docs/engines.md).
 surya = ["surya-ocr>=0.24,<0.25"]
 # The librarian (index + MCP tool over the library): docs/librarian.md.
-librarian = ["lancedb>=0.13", "pyarrow>=15", "mcp>=2.0"]
+librarian = ["lancedb>=0.13", "pyarrow>=15", "mcp>=2.0", "vidyut>=0.4,<0.5"]
 
 [project.scripts]
 amocr = "amocr.cli:main"

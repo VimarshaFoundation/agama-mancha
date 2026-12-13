@@ -57,7 +57,7 @@ def main(argv=None) -> None:
     p.add_argument("what", nargs="?", help="a work id (ET-0002); push: optional")
     p.add_argument("-n", type=int, default=1000, help="todo: at most this many verses")
     p = sub.add_parser("dictionary", help="Monier-Williams (Cologne, CC BY-NC-SA 3.0): fetch it to this machine, or look a word up")
-    p.add_argument("action", choices=["fetch", "show", "root"])
+    p.add_argument("action", choices=["fetch", "show", "root", "word"])
     p.add_argument("word", nargs="?", help="show/root: a word or root in IAST (śakti, gam)")
     a = ap.parse_args(argv)
     from . import remote
@@ -81,9 +81,18 @@ def main(argv=None) -> None:
         if a.action == "fetch":
             dictionary.fetch()
             print(dictionary.CREDIT)
+            from . import lookup
+
+            lookup.fetch_kosha()                  # vidyut's word forms, for looking up a word as printed
             return
         if not dictionary.available():
             raise SystemExit("no dictionary here yet: uv run librarian dictionary fetch")
+        if a.action == "word":                    # a word as printed: its possible readings, then the entries
+            from . import lookup
+
+            for r in lookup.analyse(a.word or "")["readings"] or [{"how": "not found", "parts": []}]:
+                print(f"{r['how']}: " + " + ".join(("√" if p.get("verb") else "") + p["head"] for p in r["parts"]))
+            return
         es = dictionary.root(a.word or "") if a.action == "root" else dictionary.lookup(a.word or "")
         for e in es:
             text = lambda h: _re.sub(r"<[^>]+>", "", h).replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"')

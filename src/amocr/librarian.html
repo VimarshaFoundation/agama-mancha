@@ -72,6 +72,13 @@ button.on { outline: 2px solid var(--accent); }
 .judge .banner.ai { background: color-mix(in srgb, #d9a400 22%, transparent); }
 .judge .acts2 button { font-size: 13px; padding: 3px 10px; margin-right: 6px; }
 .notesbox { font-size: 14px; } .notesbox .cmt { margin: 5px 0; }
+.lookup { position: fixed; right: 18px; bottom: 18px; width: min(460px, calc(100vw - 36px)); max-height: 70vh; overflow: auto; z-index: 50;
+  background: var(--paper, #fffaf3); border: 1px solid rgba(0,0,0,.15); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); padding: 10px 14px; font-size: 14px; }
+.lookup .ent { margin: 4px 0 8px; line-height: 1.45; } .lookup .sense { margin: 2px 0 2px 12px; } .lookup .pg { font-size: 12px; white-space: nowrap; }
+.lookup .lkpart { margin: 6px 0; padding-left: 8px; border-left: 2px solid rgba(0,0,0,.12); } .lookup .lkr { margin-top: 10px; }
+.lookup .lkread { margin: 8px 0; padding: 6px 8px; background: rgba(0,0,0,.04); border-radius: 6px; }
+.lookup .lkx { border: 0; background: none; font-size: 20px; cursor: pointer; }
+@media print { .lookup { display: none; } }
 .mynote { margin: 6px 0 2px 14px; padding: 4px 10px; border-left: 3px solid var(--accent, #b5651d); font-size: 14px; }
 .worknotes { margin: 8px 0 14px; }
 .nread { max-width: 900px; } .nrow { padding: 8px 0; border-bottom: 1px solid rgba(0,0,0,.06); }
@@ -550,7 +557,7 @@ function scanLink(book, u) {
 }
 async function renderReader(id, chapter, build) {
   contStop();
-  $("hint").textContent = "Read in context: the cited passage is outlined.";
+  $("hint").textContent = "Read in context: the cited passage is outlined. Double-click a word to look it up.";
   $("main").innerHTML = `<p class="muted">Reading…</p>`;
   const c = await api(`/api/librarian/read?id=${encodeURIComponent(id)}${chapter ? "&chapter=" + encodeURIComponent(chapter) : ""}${build ? "&build=" + encodeURIComponent(build) : ""}`);
   if (c.error) { $("main").innerHTML = `<p class="err">${esc(c.error)}</p>`; return; }
@@ -997,6 +1004,44 @@ async function renderNotesReading(work, only) {
     b.onclick = () => { notesToggle(b.dataset.notes, work, host(), b._quote || null, redo); b._quote = ""; };
   });
 }
+
+// Look up a word: double-click it in the reader (or in Read with my notes). The verse's own word-by-word
+// reading first, if it has one; then the word reduced to Monier-Williams headwords (vidyut's grammar and a
+// split over the dictionary's headwords, no AI): a guess at the split, checked against the entries shown.
+const SLOOK = { box: null };
+function lookupClose() { if (SLOOK.box) { SLOOK.box.remove(); SLOOK.box = null; } }
+async function lookupWord(word, uid) {
+  lookupClose();
+  const box = document.createElement("div"); box.className = "lookup"; box.innerHTML = `<b>${esc(word)}</b> …`;
+  document.body.append(box); SLOOK.box = box;
+  let d;
+  try { d = await api(`/api/librarian/lookup?word=${encodeURIComponent(word)}${uid ? "&unit=" + encodeURIComponent(uid) : ""}`); }
+  catch (e) { box.innerHTML = `<b>${esc(word)}</b><p class="err">${esc(e.message)}</p>`; return; }
+  const ST_ = { ai: "an AI draft, not yet checked", reviewed: "reviewed, not yet checked by a second person", checked: "checked by a person" };
+  const ent = (e) => `<div class="ent">${e.html} <a class="pg" href="${esc(e.scan)}" target="_blank" rel="noopener" title="the printed page (Cologne)">MW p. ${esc(e.page)}</a>${e.senses.map((x) => `<div class="sense">${x}</div>`).join("")}</div>`;
+  const part = (p) => `<div class="lkpart"><div><b>${p.verb ? "√" : ""}${esc(p.head)}</b>${p.prefix ? ' <span class="muted">prefix</span>' : ""}${p.part && p.part !== p.head && !p.verb ? ` <span class="muted">(as printed: ${esc(p.part)})</span>` : ""}</div>
+    ${p.entries.length ? p.entries.map(ent).join("") : '<div class="muted">no entry</div>'}</div>`;
+  const r0 = d.reading && d.reading.word;
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:17px">${esc(word)}</b><button class="lkx" title="Close (Esc)">×</button></div>
+    ${r0 ? `<div class="lkread"><div class="muted" style="font-size:12px">In this verse's word-by-word reading (${esc(ST_[d.reading.status] || d.reading.status)}):</div>
+      <div><b>${esc(r0.word || r0.surface)}</b>${r0.lemma ? ` · ${esc(r0.lemma)}` : ""}${r0.root ? ` · √${esc(r0.root)}` : ""}${r0.form ? ` · <span class="muted">${esc(r0.form)}</span>` : ""}</div>
+      <div>${esc(r0.gloss || "")}</div>${(r0.parts || []).length ? `<div class="muted" style="font-size:13px">${r0.parts.map((x) => esc(x.word) + (x.gloss ? " " + esc(x.gloss) : "")).join(" · ")}</div>` : ""}</div>` : ""}
+    ${d.readings.length ? d.readings.map((r, i) => `<div class="lkr"><div class="muted" style="font-size:12px">${i ? "Or perhaps" : d.readings.length > 1 ? "Most likely" : "In the dictionary"}: ${r.parts.map((p) => (p.verb ? "√" : "") + esc(p.head)).join(" + ")}</div>${r.parts.map(part).join("")}</div>`).join("")
+      : `<p class="muted">Not found in Monier-Williams, as it is or split into parts.</p>`}
+    <div class="credit">The split is a guess made without AI (vidyut's grammar and the dictionary's headwords); check it against the entries. ${esc(d.credit || "")} (<a href="${esc(d.licence || "#")}" target="_blank" rel="noopener">licence</a>).</div>`;
+  box.querySelector(".lkx").onclick = lookupClose;
+}
+document.addEventListener("dblclick", (e) => {
+  const host = e.target.closest && e.target.closest(".deva, .iast, .nriast, .nrtext");
+  if (!host || e.target.closest("textarea, input, .lookup, header")) return;
+  const lang = host.getAttribute("lang");
+  if (lang && !/^sa/.test(lang)) return;                 // the dictionary is Sanskrit's: not a Hindi commentary
+  const w = (window.getSelection().toString() || "").trim().replace(/[\s.,;:!?'"“”‘’()\[\]{}।॥|0-9०-९\-–—]+/g, " ").trim().split(" ")[0];
+  if (!w || w.length > 80) return;
+  const u = e.target.closest("[id^='u-']");
+  lookupWord(w, u ? u.id.slice(2) : null);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") lookupClose(); });
 
 // Word-start emphasis (a personal choice, kept in this browser): the first part of each word in bold, as an
 // anchor for the eye. Latin script (IAST, English): about 40% of a word's letters; Devanagari: its first

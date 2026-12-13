@@ -112,6 +112,17 @@ the date. Builds are written once and never changed, so the link, `/librarian#re
 opens exactly the text that was cited, even after later builds; the reader then says which build it is
 showing and links to the current one. E-texts are cited by their pinned copy (the start of its sha256).
 
+**Look up a word:** double-click any Sanskrit word (Devanagari or IAST) in the reader, or in *Read with my
+notes*. A panel shows, first, the verse's own word-by-word reading of that word if it has one (and whether
+a person checked it); then the word in **Monier-Williams**: the dictionary form of an inflected word, or a
+compound split into its members (vowel sandhi at the joins undone), each member with its entries and a link
+to the printed page. When the word can be read two ways, both are shown. No AI is involved: the forms come
+from [vidyut](https://github.com/ambuda-org/vidyut)'s Sanskrit grammar (MIT) and the split is made over the
+dictionary's own headwords. The split is a guess to check against the entries, not an analysis; a word it
+can't reduce is said to be not found. (Local AI models were tested on this in November 2026 and again with
+Qwen4 in December, against the Vijñānabhairava's readings: they invent roots and misread exactly the hard
+words, such as *parāyāḥ* for *parāyana*, so they are not used here.)
+
 **Where each passage comes from.** Every passage carries its status: *draft* (machine reading or a first
 transcription, not yet proofread), *proofread* (read against the scan by one person), *validated* (by two),
 or *edition* (a published e-text, kept as fetched). For the team's books, a line under the passage gives
@@ -259,8 +270,9 @@ Sanskrit Dictionaries: digital edition © 2014 The Sanskrit Library and Thomas M
 indexed in a second into `data/library/dictionaries/mw.sqlite`):
 
 ```sh
-uv run librarian dictionary fetch
+uv run librarian dictionary fetch          # also vidyut's word forms (≈77 MB, MIT), for looking up words
 uv run librarian dictionary show śakti     # or: dictionary root gam
+uv run librarian dictionary word cakrārūḍham   # a word as printed: its possible splits
 ```
 
 **Rebuilding the search index from the app:** Librarian → **Works** shows when the index was built, how
