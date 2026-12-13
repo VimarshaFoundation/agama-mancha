@@ -1203,6 +1203,8 @@ def _librarian_get(parts: list[str], q: dict) -> object:
                     "shared": notes.shared(one("work") or None, one("unit") or None, but=me)}
         if parts == ["notes", "counts"]:
             return notes.counts(me, one("work"))
+        if parts == ["notes", "reading"]:                  # a work's verses with the member's own notes under them
+            return notes.reading(me, one("work"), one("only") == "1")
         if parts == ["notes", "export"]:                   # the member's own notes as Markdown, to download
             return {"markdown": notes.as_markdown(me, one("work") or None)}
         raise LookupError("not found")

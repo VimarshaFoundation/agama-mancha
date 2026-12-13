@@ -155,7 +155,40 @@ def as_markdown(who: str, work: str | None = None) -> str:
             lines += [f"## {store.work(cur).get('title') or cur} ({cur})", ""]
         where = f"**{n['unit']}**" if n.get("unit") else "**On the whole work**"
         lines += [f"{where} · {n['created'][:10]}" + (" · shared" if n.get("shared") else ""), ""]
+        u = store.get(n["unit"], context=0) if n.get("unit") else None
+        if u:                                                   # the passage itself, so the notes read with it
+            lines += [f"> {u.get('text', '')}" + (f"  \n> *{u['iast']}*" if u.get("iast") and u.get("iast") != u.get("text") else ""), ""]
         if n.get("quote"):
-            lines += [f"> {n['quote']}", ""]
+            lines += [f"On «{n['quote']}»:", ""]
         lines += [n["text"], ""]
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _primary(u: dict) -> bool:
+    """A passage of the work itself (a verse or its prose), not a commentary or a footnote on it."""
+    return not u.get("explains") and not str(u.get("layer", "")).startswith("footnote")
+
+
+def reading(who: str, work: str, only_noted: bool = False) -> dict:
+    """A work read straight through with the writer's own notes: its verses in reading order, each with
+    the notes on it, and any commented passage a note is on; notes on the whole work first. With
+    only_noted, just the passages that have a note. Only `who`'s notes: this is their commentary."""
+    from . import store
+
+    by_id, order, _, works = store._load()
+    if work not in works:
+        raise LookupError("no such work")
+    mine_ = mine(who, work)
+    on: dict[str, list[dict]] = {}
+    for n in mine_:
+        if n.get("unit"):
+            on.setdefault(n["unit"], []).append(n)
+    units = sorted((u for u in by_id.values() if u["work"] == work), key=lambda u: order[u["id"]])
+    rows = [{"id": u["id"], "chapter": str(u.get("chapter")), "verse": u.get("verse"), "layer": u.get("layer"),
+             "text": u.get("text"), "iast": u.get("iast"), "notes": on.get(u["id"], [])}
+            for u in units if (u["id"] in on) or (not only_noted and _primary(u))]
+    lost = [n for uid, ns in on.items() if uid not in by_id for n in ns]       # a passage that has since gone
+    w = works[work]
+    return {"work": {"id": work, "title": w.get("title") or work, "author": w.get("author")},
+            "work_notes": [n for n in mine_ if not n.get("unit")], "rows": rows, "orphans": lost,
+            "noted": len(on), "notes": len(mine_)}

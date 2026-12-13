@@ -2616,9 +2616,14 @@ def test_member_notes(tmp_path, monkeypatch):
         notes.delete("ben", a["id"])
     assert notes.counts("ben", wid) == {uid: {"mine": 0, "shared": 1}}
     md = notes.as_markdown("anna", wid)
-    assert "> caitanyam" in md and "On the whole work" in md and "Read with Kṣemarāja." in md
+    assert "On «caitanyam»" in md and "On the whole work" in md and "Read with Kṣemarāja." in md
     notes.update("anna", a["id"], shared=False)
     assert notes.shared(unit=uid, but="ben") == []
+    r = notes.reading("anna", wid)                                  # the work read with her own notes
+    assert [x["id"] for x in r["rows"]] == [uid] and r["rows"][0]["notes"][0]["id"] == a["id"]
+    assert [n["id"] for n in r["work_notes"]] == [w["id"]] and notes.reading("ben", wid)["rows"][0]["notes"] == []
+    assert notes.reading("ben", wid, only_noted=True)["rows"] == []
+    assert "caitanyam ātmā" in notes.as_markdown("anna", wid)       # the export carries the verse itself
     notes.delete("anna", w["id"])
     assert len(notes.mine("anna")) == 1
     q = study.post("user", "What does it mean?", unit=uid, by="anna", notes=[{"text": a["text"], "quote": "caitanyam"}])

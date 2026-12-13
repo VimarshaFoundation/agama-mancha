@@ -72,6 +72,13 @@ button.on { outline: 2px solid var(--accent); }
 .judge .banner.ai { background: color-mix(in srgb, #d9a400 22%, transparent); }
 .judge .acts2 button { font-size: 13px; padding: 3px 10px; margin-right: 6px; }
 .notesbox { font-size: 14px; } .notesbox .cmt { margin: 5px 0; }
+.mynote { margin: 6px 0 2px 14px; padding: 4px 10px; border-left: 3px solid var(--accent, #b5651d); font-size: 14px; }
+.worknotes { margin: 8px 0 14px; }
+.nread { max-width: 900px; } .nrow { padding: 8px 0; border-bottom: 1px solid rgba(0,0,0,.06); }
+.nrtext .deva { font-size: 18px; } .nrref { display: inline-block; min-width: 2.5em; font-size: 13px; }
+.nriast { margin-left: 2.9em; font-size: 14px; } .nrcom .deva { font-size: 15px; }
+.nrow .acts { margin-left: 2.9em; } .nrow .mynote { margin-left: 2.9em; } .nrch { font-family: Raleway, sans-serif; font-size: 15px; margin-top: 18px; }
+@media print { .noprint, .tabs, header, #hint, .sbar, #study { display: none !important; } .nread .nrow { break-inside: avoid; } }
 button.nbtn .nst { font-weight: 600; }
 .review table { border-collapse: collapse; width: 100%; font-size: 14px; } .review td, .review th { border-top: 1px solid var(--line); padding: 5px 8px; text-align: left; }
 .review .n { font-variant-numeric: tabular-nums; } .review .todo { font-weight: 600; }
@@ -888,8 +895,8 @@ async function notesWire(work) {
     b.onclick = (e) => { e.stopPropagation(); notesToggle(b.dataset.notes, work, host(), b._quote || null); b._quote = ""; };
   });
 }
-async function notesToggle(uid, work, host, quote = null) {
-  const open = host.querySelector(":scope > .notesbox, :scope .notesbox[data-for='" + (uid || work) + "']");
+async function notesToggle(uid, work, host, quote = null, onchange = null) {
+  const open = document.querySelector(`.notesbox[data-for="${CSS.escape(uid || work)}"]`);
   if (open) { open.remove(); return; }
   const box = document.createElement("div");
   box.className = "notesbox wordsbox"; box.dataset.for = uid || work; box.textContent = "…";
@@ -906,8 +913,8 @@ async function notesToggle(uid, work, host, quote = null) {
     <div class="cmtform"><textarea placeholder="${uid ? "Your note on this passage" + (quote ? " (on the words you selected)" : "") : "Your note on the whole work"}: private unless you share it"></textarea>
       <label title="Others can read it, with your name; you can make it private again"><input type="checkbox"> share with the team</label><button>Save note</button></div>
     ${quote ? `<div class="muted" style="font-size:12px">on «${esc(quote)}»</div>` : ""}
-    ${uid ? "" : `<div style="margin-top:6px"><button data-export>Download all my notes on this work (Markdown)</button></div>`}`;
-  const again = () => { box.remove(); notesToggle(uid, work, host); notesWire(work); };
+    ${uid ? "" : `<div style="margin-top:6px"><a href="#mynotes=${encodeURIComponent(work)}">Read the work with my notes</a> · <button data-export>Download all my notes on this work (Markdown)</button></div>`}`;
+  const again = () => { box.remove(); if (onchange) return onchange(); notesToggle(uid, work, host); notesWire(work); };
   const send = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const f = box.querySelector(".cmtform");
   f.querySelector("button").onclick = async (ev) => {
@@ -946,11 +953,49 @@ async function renderMyNotes() {
   const title = (w) => ((WORKS || []).find((x) => x.id === w) || {}).title || w;
   $("main").innerHTML = `<div class="review"><p>${d.mine.length} note${d.mine.length === 1 ? "" : "s"} of yours · <button id="nall">Download all (Markdown)</button>
       <span class="muted" style="font-size:12px">Write a note from the reader: <b>✎ Notes</b> under a passage (select words first to note on them), or <b>Notes on this work</b>.</span></p>
-    ${Object.entries(byWork).map(([w, ns]) => `<h3 style="font-family:Raleway,sans-serif;font-size:15px">${esc(title(w))} <span class="muted">${esc(w)}</span></h3>
+    ${Object.entries(byWork).map(([w, ns]) => `<h3 style="font-family:Raleway,sans-serif;font-size:15px">${esc(title(w))} <span class="muted">${esc(w)}</span> <a style="font-size:13px;font-weight:400" href="#mynotes=${encodeURIComponent(w)}">Read with my notes</a></h3>
       ${ns.map((n) => `<div class="cmt"><div class="muted" style="font-size:12px">${n.unit ? `<a href="#read=${encodeURIComponent(n.unit)}">${esc(n.unit)}</a>` : `<a href="#read=${encodeURIComponent(((WORKS || []).find((x) => x.id === w) || {}).first || "")}">the whole work</a>`} · ${esc(n.created.slice(0, 10))} · ${n.shared ? "shared" : "private"}</div>
         ${n.quote ? `<div class="muted">on «${esc(n.quote)}»</div>` : ""}<div style="white-space:pre-wrap">${esc(n.text)}</div></div>`).join("")}`).join("")
       || `<p class="muted">No notes yet.</p>`}</div>`;
   $("nall").onclick = () => notesDownload(null);
+}
+
+// Read a work with one's own notes: the verses in order, chapter by chapter, each with the reader's notes
+// beneath; notes on the whole work first. Only the reader's own notes: this is checking one's commentary.
+async function renderNotesReading(work, only) {
+  $("hint").textContent = "Your commentary read with the text: private unless you share a note.";
+  const d = await api(`/api/librarian/notes/reading?work=${encodeURIComponent(work)}${only ? "&only=1" : ""}`);
+  const note = (n) => `<div class="mynote">${n.quote ? `<div class="muted">on «${esc(n.quote)}»</div>` : ""}<div style="white-space:pre-wrap">${esc(n.text)}</div>
+    <div class="muted" style="font-size:11px">${esc((n.updated || n.created).slice(0, 10))}${n.shared ? " · shared" : ""}</div></div>`;
+  let ch = null, body = "";
+  for (const r of d.rows) {
+    if (r.chapter !== ch) { ch = r.chapter; body += `<h3 class="nrch">Chapter ${esc(ch)}</h3>`; }
+    const com = r.layer && !["mula", "text"].includes(r.layer);
+    body += `<div class="nrow${com ? " nrcom" : ""}" id="u-${esc(r.id)}"><div class="nrtext"><a class="nrref" href="#read=${encodeURIComponent(r.id)}" title="Open in the reader">${esc(r.verse || r.id)}</a>${com ? ` <span class="muted">${esc(r.layer)}</span>` : ""}
+      <span class="deva">${esc(r.text || "")}</span>${r.iast && r.iast !== r.text ? `<div class="muted nriast">${esc(r.iast)}</div>` : ""}</div>
+      ${r.notes.map(note).join("")}
+      <div class="acts muted noprint"><button class="nbtn" data-notes="${esc(r.id)}">✎ ${r.notes.length ? "Edit notes" : "Add a note"}</button></div></div>`;
+  }
+  $("main").innerHTML = `<div class="nread">
+    <h2 style="font-family:Raleway,sans-serif">${esc(d.work.title)} <span class="muted" style="font-size:14px">${esc(d.work.id)}${d.work.author ? " · " + esc(d.work.author) : ""}</span></h2>
+    <p class="muted noprint">${d.notes} note${d.notes === 1 ? "" : "s"} of yours on ${d.noted} passage${d.noted === 1 ? "" : "s"}.
+      <label><input type="checkbox" id="nronly" ${only ? "checked" : ""}> only passages with my notes</label>
+      <button id="nrprint">Print</button> <button id="nrdl">Download (Markdown)</button> <button id="nrwork">Notes on the whole work</button></p>
+    <div id="nrworkbox"></div>
+    ${d.work_notes.length ? `<div class="worknotes"><b>On the whole work</b>${d.work_notes.map(note).join("")}</div>` : ""}
+    ${d.orphans.length ? `<div class="pinned">${d.orphans.length} note(s) are on passages no longer in the library (the text was re-imported); they are in the download.</div>` : ""}
+    ${body || `<p class="muted">No passages${only ? " with your notes" : ""}.</p>`}</div>`;
+  const redo = () => renderNotesReading(work, $("nronly").checked);
+  $("nronly").onchange = () => { location.hash = "mynotes=" + encodeURIComponent(work) + ($("nronly").checked ? "&only" : ""); };
+  $("nrprint").onclick = () => window.print();
+  $("nrdl").onclick = () => notesDownload(work);
+  $("nrwork").onclick = () => notesToggle(null, work, $("nrworkbox"), null, redo);
+  document.querySelectorAll(".nread button[data-notes]").forEach((b) => {
+    const host = () => document.getElementById("u-" + b.dataset.notes);
+    b.onmousedown = () => { const sel = window.getSelection(), h = host();
+      b._quote = sel && !sel.isCollapsed && h && h.contains(sel.anchorNode) ? sel.toString().trim().slice(0, 2000) : ""; };
+    b.onclick = () => { notesToggle(b.dataset.notes, work, host(), b._quote || null, redo); b._quote = ""; };
+  });
 }
 
 // Word-start emphasis (a personal choice, kept in this browser): the first part of each word in bold, as an
@@ -1075,6 +1120,9 @@ function route() {
     history.replaceState(null, "", location.pathname);
     WK.view = "import"; store.set("wview", "import"); $("t-works").click(); return true;
   }
+  const nr = location.hash.match(/^#mynotes=([^&]+)(&only)?$/);
+  if (nr) { ["t-works", "t-search", "t-review", "t-eval"].forEach((t) => $(t).classList.remove("on")); $("t-notes").classList.add("on");
+    renderNotesReading(decodeURIComponent(nr[1]), !!nr[2]).catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`)); return true; }
   const rt = location.hash.match(/^#root=(.+)$/);
   if (rt) { ["t-works", "t-search", "t-review", "t-notes", "t-eval"].forEach((t) => $(t).classList.remove("on")); renderRoot(decodeURIComponent(rt[1])).catch((e) => ($("main").innerHTML = `<p class="err">${esc(e.message)}</p>`)); return true; }
   // #read=<passage id>[@vNNN]: @vNNN, the build a citation pinned (that exact text); &words: open the verse's Words layer too
