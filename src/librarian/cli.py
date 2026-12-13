@@ -188,6 +188,9 @@ def main(argv=None) -> None:
             print(f"question {m['id']}{' about ' + m['unit'] if m.get('unit') else ''}:\n  {m['text']}\n")
             if m.get("quote"):
                 print(f"the words they selected (the question is about these):\n  «{m['quote']}»\n")
+            for n in m.get("notes") or []:
+                print("their own note on this passage (theirs, shared by their choice; not library text, never cite it):\n  "
+                      + (f"on «{n['quote']}»: " if n.get("quote") else "") + n["text"] + "\n")
             if m.get("unit"):
                 u = store.get(m["unit"], context=2)
                 if u:
@@ -489,6 +492,9 @@ def print_study_question(srv: str, r: dict) -> None:
     print(f"question {m['id']}{' about ' + m['unit'] if m.get('unit') else ''} (from {m.get('by', '?')} on {srv}):\n  {m['text']}\n")
     if m.get("quote"):
         print(f"the words they selected (the question is about these):\n  «{m['quote']}»\n")
+    for n in m.get("notes") or []:
+        print("their own note on this passage (theirs, shared by their choice; not library text, never cite it):\n  "
+              + (f"on «{n['quote']}»: " if n.get("quote") else "") + n["text"] + "\n")
     u = r.get("context")
     if u:
         print(f"the passage: {u['id']} ({u['title']}, {u['status']})\n  {u['text']}\n  {u.get('iast') or ''}")

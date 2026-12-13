@@ -923,14 +923,41 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(str(e), HTTPStatus.FORBIDDEN)
             except (ValueError, RuntimeError, json.JSONDecodeError) as e:
                 return self._err(str(e))
+        if parts[:3] == ["api", "librarian", "notes"]:            # write, change, share or delete one's own notes
+            try:
+                from librarian import notes
+
+                b = self._body()
+                me = (members.who() if Handler.hosted else None) or notes.LOCAL
+                if parts[3:] == []:
+                    return self._json(notes.add(me, str(b.get("work") or ""), str(b.get("text") or ""), str(b.get("unit") or "") or None,
+                                                str(b.get("quote") or "") or None, bool(b.get("shared"))))
+                if len(parts) == 4:
+                    if b.get("delete"):
+                        notes.delete(me, parts[3])
+                        return self._json({"deleted": parts[3]})
+                    return self._json(notes.update(me, parts[3], b.get("text") if "text" in b else None,
+                                                   bool(b["shared"]) if "shared" in b else None))
+                raise LookupError("not found")
+            except LookupError as e:
+                return self._err(str(e), HTTPStatus.NOT_FOUND)
+            except (ValueError, json.JSONDecodeError) as e:
+                return self._err(str(e))
         if parts == ["api", "librarian", "study"]:
             try:
                 _librarian()
                 from librarian import study
 
                 b = self._body()
-                return self._json(study.post("user", str(b.get("text", "")), unit=str(b.get("unit") or "") or None,
-                                             quote=str(b.get("quote") or "") or None, by=members.who() or ""))
+                unit = str(b.get("unit") or "") or None
+                mine = None
+                if b.get("include_notes") and unit:                  # the asker's own notes on it, by their choice
+                    from librarian import notes
+
+                    mine = [{"text": n["text"], **({"quote": n["quote"]} if n.get("quote") else {})}
+                            for n in notes.mine((members.who() if Handler.hosted else None) or notes.LOCAL, unit=unit)]
+                return self._json(study.post("user", str(b.get("text", "")), unit=unit,
+                                             quote=str(b.get("quote") or "") or None, by=members.who() or "", notes=mine or None))
             except (ValueError, RuntimeError, json.JSONDecodeError) as e:
                 return self._err(str(e))
         if parts[:3] == ["api", "librarian", "eval"]:
@@ -1167,6 +1194,18 @@ def _librarian_get(parts: list[str], q: dict) -> object:
                 "credit": dictionary.CREDIT if dictionary.available() else None, "licence": dictionary.LICENCE_URL}
     if parts == ["eval"]:
         return {"questions": evals.load(), "types": evals.TYPES, "last_run": evals.last_run()}
+    if parts and parts[0] == "notes":                  # a member's own notes, and others' shared ones
+        from librarian import notes
+
+        me = (members.who() if Handler.hosted else None) or notes.LOCAL
+        if parts == ["notes"]:
+            return {"mine": notes.mine(me, one("work") or None, one("unit") or None),
+                    "shared": notes.shared(one("work") or None, one("unit") or None, but=me)}
+        if parts == ["notes", "counts"]:
+            return notes.counts(me, one("work"))
+        if parts == ["notes", "export"]:                   # the member's own notes as Markdown, to download
+            return {"markdown": notes.as_markdown(me, one("work") or None)}
+        raise LookupError("not found")
     if parts == ["eval", "builds"]:                    # the stored index builds that can be compared
         return index.builds()
     if parts == ["eval", "pool"]:                      # passages to judge for these builds (blind), with any AI draft

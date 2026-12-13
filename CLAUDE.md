@@ -113,6 +113,8 @@ Answer with `uv run librarian [--hosted] study reply <id> --text "..." --cite <u
   becomes a link the person can read in context.
 - Say when you rely on a `draft` passage (unproofread OCR) and when sources disagree; show each.
 - Explaining is not an authoritative translation or a ruling on practice.
+- A question may carry the person's own notes on the passage (they chose to include them): use them to
+  understand what they ask, but they are not library text; never cite or quote them as a source.
 
 ## Judging search results (the evaluation)
 

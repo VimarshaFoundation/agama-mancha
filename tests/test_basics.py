@@ -2581,3 +2581,48 @@ def test_judging_on_the_server_follows_roles(tmp_path, monkeypatch):
         assert c["scores"][0]["build"] == "current" and c["scores"][0]["questions"] == 1
     finally:
         srv.shutdown()
+
+
+def test_member_notes(tmp_path, monkeypatch):
+    """A member's notes are private until they share one; only the writer changes them; never library text;
+    a question carries the asker's own notes only when they choose; notes go in the server's backup."""
+    import pytest
+
+    pytest.importorskip("lancedb")
+    from amocr import backup
+    from librarian import etext, notes, store, study
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    src = tmp_path / "sa_test.xml"
+    src.write_text('<TEI><text><body><lg xml:id="T_1.1"><l>caitanyam ātmā</l></lg></body></text></TEI>', encoding="utf-8")
+    m = etext.ingest(src)
+    store.reload()
+    uid, wid = f"{m['id']}/1/1/mula", m["id"]
+    a = notes.add("anna", "", "Consciousness as the self, cf. IPK 1.1.", unit=uid, quote="caitanyam")
+    assert a["work"] == wid and a["quote"] == "caitanyam" and not a["shared"]
+    w = notes.add("anna", wid, "Read with Kṣemarāja.")                              # on the whole work
+    with pytest.raises(LookupError):
+        notes.add("anna", "", "x", unit=f"{wid}/9/9/mula")
+    with pytest.raises(ValueError):
+        notes.add("anna", wid, "   ")
+    assert [n["id"] for n in notes.mine("anna", unit=uid)] == [a["id"]] and len(notes.mine("anna", wid)) == 2
+    assert notes.shared(unit=uid, but="ben") == []                                   # private: others see nothing
+    notes.update("anna", a["id"], shared=True)
+    assert [n["author"] for n in notes.shared(unit=uid, but="ben")] == ["anna"]
+    assert notes.shared(unit=uid, but="anna") == []                                   # one's own aren't "shared by others"
+    with pytest.raises(LookupError):                                                  # nobody else changes or deletes it
+        notes.update("ben", a["id"], text="mine now")
+    with pytest.raises(LookupError):
+        notes.delete("ben", a["id"])
+    assert notes.counts("ben", wid) == {uid: {"mine": 0, "shared": 1}}
+    md = notes.as_markdown("anna", wid)
+    assert "> caitanyam" in md and "On the whole work" in md and "Read with Kṣemarāja." in md
+    notes.update("anna", a["id"], shared=False)
+    assert notes.shared(unit=uid, but="ben") == []
+    notes.delete("anna", w["id"])
+    assert len(notes.mine("anna")) == 1
+    q = study.post("user", "What does it mean?", unit=uid, by="anna", notes=[{"text": a["text"], "quote": "caitanyam"}])
+    assert q["notes"] == [{"text": a["text"], "quote": "caitanyam"}]
+    assert "notes" not in study.post("user", "And this?", unit=uid, by="anna")
+    assert "library/notes" in backup._what()
+    store.reload()

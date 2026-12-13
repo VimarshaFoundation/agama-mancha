@@ -130,6 +130,26 @@ original with a translation and saying when it relies on unproofread text or whe
 Every passage it cites is a link that opens in the reader. It explains; it is not an authoritative
 translation or a ruling on practice.
 
+Your own notes on the passage go with a question only if you tick **include my notes on it**; otherwise
+Claude never sees them.
+
+### Your notes and commentary
+
+**✎ Notes** under any passage opens your notes on it; select words in the passage first to write about
+exactly those (the note shows them). **Notes on this work**, beside the reader's title, holds notes on the
+whole work. A number on the button says how many notes a passage has: yours, then `+` others' shared ones.
+
+- **Private unless you share it.** A new note is seen by you alone. *Share with the team* shows it to
+  other members under the passage, with your name and date; *Make private* takes it back. Only you can
+  edit or delete your notes.
+- **Never library text.** Notes sit beside a passage, marked as a member's note; they are not mixed with
+  an edition or its commentaries, not searched, and not cited by Study with Claude.
+- **My notes** (a tab) lists all your notes by work, each linked to its passage, and **Download all**
+  saves them as Markdown (the reader's *Notes on this work* downloads one work's).
+- Notes live on the server in `data/library/notes/<member>.json` and in its encrypted backup; never in
+  Proton's shared folder, never in git. On a viewer on your own computer they are in the same place
+  there.
+
 ### Words: reading a verse slowly
 
 Every Sanskrit verse has a **Words** button:
@@ -269,4 +289,5 @@ once when asked.
 - Sandhi splitting and lemmas in the search fields.
 - Mapping verse numbers between GRETIL's Mālinī and the printed edition, so the Hindi commentary links
   to the GRETIL mūla.
-- Private notes and passages to return to ([plan](plan.md), "The study layers").
+- Passages to return to, and what a reader studied and how often ([plan](plan.md), "The study layers").
+  Notes are there (above, "Your notes and commentary").
