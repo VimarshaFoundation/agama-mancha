@@ -2655,3 +2655,22 @@ def test_word_lookup_without_ai(tmp_path, monkeypatch):
     assert all(p["entries"] for r in lookup.analyse("cakrārūḍham")["readings"] for p in r["parts"])
     assert lookup.analyse("xyzq")["readings"] == [] and lookup.analyse("xyzq")["how"] == "not found"
     lookup._heads.cache_clear()
+
+
+def test_word_lookup_grammar_and_apte(tmp_path, monkeypatch):
+    """Apte's nominative headwords reduce to stems and its senses come numbered; a form's grammar keeps only
+    the genders MW gives the headword; pronouns come from the table."""
+    from librarian import apte, lookup
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    assert (apte.stem("DarmaH"), apte.stem("jYAnam"), apte.stem("karman")) == ("Darma", "jYAna", "karman")
+    apte.build("<L>1<pc>0518-b<k1>jYAnam<k2>jYAnam\n{#jYAnam#}¦ [{#jYA-BAve lyuw#}] {@1@} Knowing. {@--2@} "
+               "Knowledge; {#buddhirjYAnena SuDyati#} Ms. 5. 109. {@--3@} {vI.v}Consciousness.\n<LEND>\n")
+    (e,) = apte.lookup("jYAna")
+    assert e["page"] == "0518-b" and e["senses"][:2] == ["Knowing.", 'Knowledge; <i lang="sa-Latn">buddhirjñānena śudhyati</i> Ms. 5. 109.']
+    assert e["senses"][2] == "Consciousness." and "jñā-bhāve" in e["summary"]
+    mw = [{"html": '<i lang="sa-Latn">jñāna</i> — n. knowing'}]
+    assert lookup._by_gender(["accusative singular masculine", "nominative singular neuter"], mw) == ["nominative singular neuter"]
+    fem = [{"html": '<i lang="sa-Latn">parā</i> — (for 2. See col. 2) f. of para'}]
+    assert lookup._by_gender(["genitive singular masculine", "genitive singular feminine"], fem) == ["genitive singular feminine"]
+    assert lookup.PRONOUNS["mayA"] == ["mad"] and set(lookup.PRONOUNS["te"]) == {"tvad", "tad"}
