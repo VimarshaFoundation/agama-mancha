@@ -79,6 +79,11 @@ button.on { outline: 2px solid var(--accent); }
 .lookup .lkpart { margin: 6px 0; padding-left: 8px; border-left: 2px solid var(--line); } .lookup .lkr { margin-top: 10px; }
 .lookup .lkread { margin: 8px 0; padding: 6px 8px; background: var(--verse); border: 1px solid var(--line); border-radius: 6px; }
 .lookup .lkx { border: 0; background: none; color: var(--text); font-size: 20px; cursor: pointer; }
+.lookup .lkrow { padding: 6px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.lookup .lkrow:hover, .lookup .lkrow:focus { background: var(--verse); outline: none; }
+.lookup .lkgl { font-size: 13px; margin-left: 10px; } .lookup .lkback { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0 0 4px; font-size: 13px; }
+.lkbtn { position: absolute; z-index: 49; font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); box-shadow: 0 3px 12px rgba(0,0,0,.2); cursor: pointer; }
 .lookup .lkhead { font-size: 13px; color: var(--muted); } .lookup .lkhead b { color: var(--text); font-size: 14px; }
 .lookup .lkgram { font-size: 13px; color: var(--here-text); margin: 1px 0 3px; }
 .lookup .lkap ol { margin: 2px 0 4px; padding-left: 22px; } .lookup .lkap li { margin: 1px 0; line-height: 1.4; }
@@ -588,7 +593,7 @@ async function renderReader(id, chapter, build) {
       <div><div class="deva" lang="${esc(u.lang || "sa")}">${esc(u.text)}</div>
         ${u.iast && u.lang === "san" ? `<div class="iast">${esc(u.iast)}</div>` : ""}
         ${provLine(c, u)}
-        <div class="acts muted"><code>${esc(u.id)}</code> <button class="nbtn" data-notes="${esc(u.id)}" title="Your own notes on this passage (private unless you share them), and notes others shared">✎ Notes<span class="nst"></span></button> <button class="cbtn" data-citeu="${esc(u.id)}" title="How to cite this passage: pinned to this build, so the link opens exactly this text">Cite</button> ${scanLink(c.book, u)}${u.lang === "san" && u.layer === "mula" && u.iast ? `<button class="wbtn" data-words="${esc(u.id)}" title="The verse word by word: scansion, words, roots, forms, a literal reading">Words<span class="wst"></span></button><button class="lbtn" data-listen="${esc(u.id)}" hidden title="Hear the verse read aloud by an AI voice (Aryan, AI4Bharat Indic Parler-TTS): not a teacher's recitation">▶ Listen</button>` : ""}</div></div></div>`).join("")}</div>`;
+        <div class="acts muted"><code>${esc(u.id)}</code>${u.lang === "san" ? ` <button class="lkverse" data-lk="${esc(u.id)}" title="Every word of this passage: how it reads, its grammar, its dictionary senses (no AI)">Look up words</button>` : ""} <button class="nbtn" data-notes="${esc(u.id)}" title="Your own notes on this passage (private unless you share them), and notes others shared">✎ Notes<span class="nst"></span></button> <button class="cbtn" data-citeu="${esc(u.id)}" title="How to cite this passage: pinned to this build, so the link opens exactly this text">Cite</button> ${scanLink(c.book, u)}${u.lang === "san" && u.layer === "mula" && u.iast ? `<button class="wbtn" data-words="${esc(u.id)}" title="The verse word by word: scansion, words, roots, forms, a literal reading">Words<span class="wst"></span></button><button class="lbtn" data-listen="${esc(u.id)}" hidden title="Hear the verse read aloud by an AI voice (Aryan, AI4Bharat Indic Parler-TTS): not a teacher's recitation">▶ Listen</button>` : ""}</div></div></div>`).join("")}</div>`;
   $("back").onclick = () => history.length > 1 ? history.back() : (location.hash = "");
   const goCh = (x) => x && renderReader(id, x, build);
   document.querySelectorAll("[data-citeu]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); citeBox(b, b.dataset.citeu, c.build && c.build.name); }));
@@ -604,6 +609,10 @@ async function renderReader(id, chapter, build) {
   $("studybtn").onclick = () => studyToggle(true);
   $("emphbtn").onclick = () => { store.set("emph", store.get("emph") ? "" : "1"); emphApply(); };
   notesWire(c.work.id);
+  document.querySelectorAll("button[data-lk]").forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation(); const el = document.getElementById("u-" + b.dataset.lk);
+    const t = el && (el.querySelector(".iast") || el.querySelector(".deva")); if (t) lookupPhrase(t.textContent, b.dataset.lk);
+  }));
   $("worknotes").onclick = () => notesToggle(null, c.work.id, $("worknotes").closest(".rhead"));
   emphApply();
   wordsWire(c);
@@ -1013,10 +1022,32 @@ async function renderNotesReading(work, only) {
 // Look up a word: double-click it in the reader (or in Read with my notes). The verse's own word-by-word
 // reading first, if it has one; then the word reduced to Monier-Williams headwords (vidyut's grammar and a
 // split over the dictionary's headwords, no AI): a guess at the split, checked against the entries shown.
-const SLOOK = { box: null };
+const SLOOK = { box: null, btn: null, phrase: null };
 function lookupClose() { if (SLOOK.box) { SLOOK.box.remove(); SLOOK.box = null; } }
-async function lookupWord(word, uid) {
-  lookupClose();
+function lookupBtnClose() { if (SLOOK.btn) { SLOOK.btn.remove(); SLOOK.btn = null; } }
+// A phrase or a verse: every word, in brief (how it reads, its grammar, its first senses); a word opens in full.
+async function lookupPhrase(text, uid) {
+  lookupClose(); lookupBtnClose();
+  SLOOK.phrase = { text, uid };
+  const box = document.createElement("div"); box.className = "lookup"; 
+  box.innerHTML = `<b>${esc(text.slice(0, 80))}</b> …`; document.body.append(box); SLOOK.box = box;
+  let d;
+  try { d = await api(`/api/librarian/lookup?text=${encodeURIComponent(text)}${uid ? "&unit=" + encodeURIComponent(uid) : ""}`); }
+  catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const ST_ = { ai: "AI draft, not yet checked", reviewed: "reviewed, not yet checked", checked: "checked by a person" };
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:15px">${esc(text.length > 90 ? text.slice(0, 90) + " …" : text)}</b><button class="lkx" title="Close (Esc)">×</button></div>
+    <div class="muted" style="font-size:12px;margin:2px 0 6px">${d.words.length} word${d.words.length === 1 ? "" : "s"}; click one for its full entries.${d.truncated ? " (The first 40 only.)" : ""}</div>
+    ${d.words.map((w, i) => `<div class="lkrow" data-i="${i}" tabindex="0"><div><b>${esc(w.word)}</b> <span class="muted">→</span> ${w.label ? `${w.prefixes.length ? esc(w.prefixes.join(" + ")) + " + " : ""}<b>${esc(w.label)}</b>` : '<span class="muted">not found</span>'}${w.more ? ' <span class="muted" title="It can be read another way too: open it">· or …</span>' : ""}</div>
+      ${w.grammar ? `<div class="lkgram">${esc(w.grammar)}</div>` : ""}
+      ${w.parts.map((p) => `<div class="lkgl">${w.parts.length > 1 || p.verb ? `<i>${p.verb ? "√" : ""}${esc(p.head)}</i>: ` : ""}${esc(p.gloss || "")}${p.note ? ` <span class="muted">(${esc(p.note)})</span>` : ""}</div>`).join("")}
+      ${w.reading ? `<div class="lkgl muted">this verse's reading (${esc(ST_[d.reading_status] || d.reading_status || "")}): ${esc(w.reading.gloss || "")}</div>` : ""}</div>`).join("")}
+    <div class="credit">Found without AI: vidyut's grammar and the dictionaries' headwords; the senses are the dictionaries' first ones, in their order. ${esc(d.credit || "")}</div>`;
+  box.querySelector(".lkx").onclick = lookupClose;
+  box.querySelectorAll(".lkrow").forEach((el) => (el.onclick = () => lookupWord(d.words[+el.dataset.i].word, uid, true)));
+}
+async function lookupWord(word, uid, fromPhrase = false) {
+  lookupClose(); lookupBtnClose();
+  if (!fromPhrase) SLOOK.phrase = null;
   const box = document.createElement("div"); box.className = "lookup"; box.innerHTML = `<b>${esc(word)}</b> …`;
   document.body.append(box); SLOOK.box = box;
   let d;
@@ -1043,7 +1074,29 @@ async function lookupWord(word, uid) {
       : `<p class="muted">Not found in Monier-Williams, as it is or split into parts.</p>`}
     <div class="credit">Found without AI: the grammar of the form from vidyut (Pāṇini's rules), the split from the dictionary's own headwords. A split is a guess to check against the entries. ${d.apte_credit ? esc(d.apte_credit) + " (<a href=\"" + esc(d.apte_licence) + "\" target=\"_blank\" rel=\"noopener\">licence</a>). " : ""}${esc(d.credit || "")} (<a href="${esc(d.licence || "#")}" target="_blank" rel="noopener">licence</a>).</div>`;
   box.querySelector(".lkx").onclick = lookupClose;
+  if (fromPhrase && SLOOK.phrase) {
+    const back = document.createElement("button"); back.className = "lkback"; back.textContent = "← all the words";
+    back.onclick = () => lookupPhrase(SLOOK.phrase.text, SLOOK.phrase.uid); box.prepend(back);
+  }
 }
+document.addEventListener("mouseup", (e) => {           // two or more words selected in a passage: offer to look them up
+  if (e.target.closest && e.target.closest(".lookup, .lkbtn, textarea, input")) return;
+  setTimeout(() => {
+    lookupBtnClose();
+    const sel = window.getSelection(); if (!sel || sel.isCollapsed) return;
+    const t = sel.toString().trim();
+    const host = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+    const sa = host && host.closest(".deva, .iast, .nriast, .nrtext");
+    if (!sa || !/\s/.test(t) || t.length > 1500) return;
+    const lang = sa.getAttribute("lang"); if (lang && !/^sa/.test(lang)) return;
+    const u = host.closest("[id^='u-']"), r = sel.getRangeAt(0).getBoundingClientRect();
+    const b = document.createElement("button"); b.className = "lkbtn"; b.textContent = "Look up these words";
+    b.style.left = `${Math.max(8, r.left + window.scrollX)}px`; b.style.top = `${r.bottom + window.scrollY + 6}px`;
+    b.onmousedown = (ev) => ev.preventDefault();
+    b.onclick = () => lookupPhrase(t, u ? u.id.slice(2) : null);
+    document.body.append(b); SLOOK.btn = b;
+  }, 10);
+});
 document.addEventListener("dblclick", (e) => {
   const host = e.target.closest && e.target.closest(".deva, .iast, .nriast, .nrtext");
   if (!host || e.target.closest("textarea, input, .lookup, header")) return;
@@ -1054,7 +1107,7 @@ document.addEventListener("dblclick", (e) => {
   const u = e.target.closest("[id^='u-']");
   lookupWord(w, u ? u.id.slice(2) : null);
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") lookupClose(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { lookupClose(); lookupBtnClose(); } });
 
 // Word-start emphasis (a personal choice, kept in this browser): the first part of each word in bold, as an
 // anchor for the eye. Latin script (IAST, English): about 40% of a word's letters; Devanagari: its first

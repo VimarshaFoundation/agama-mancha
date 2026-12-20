@@ -1185,6 +1185,13 @@ def _librarian_get(parts: list[str], q: dict) -> object:
 
         if not dictionary.available():
             raise LookupError("no dictionary on this server yet: librarian dictionary fetch")
+        if one("text"):                                # a selected phrase or a whole verse, word by word, in brief
+            uid = one("unit")
+            rec = words.get(uid.split("/")[0], uid) if uid else None
+            out = lookup.phrase(one("text")[:1500], rec)
+            if rec:
+                out["reading_status"] = rec.get("status", "ai")
+            return out
         word = one("word").strip()[:80]
         out = lookup.analyse(word)
         uid = one("unit")

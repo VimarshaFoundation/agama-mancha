@@ -112,16 +112,22 @@ the date. Builds are written once and never changed, so the link, `/librarian#re
 opens exactly the text that was cited, even after later builds; the reader then says which build it is
 showing and links to the current one. E-texts are cited by their pinned copy (the start of its sha256).
 
-**Look up a word:** double-click any Sanskrit word (Devanagari or IAST) in the reader, or in *Read with my
-notes*. A panel shows:
+**Look up a word, a phrase or a verse:** double-click any Sanskrit word (Devanagari or IAST) in the reader,
+or in *Read with my notes*. To look up several words at once, select them (a *Look up these words* button
+appears by the selection), or press **Look up words** under a passage for all of it: a list gives each word
+as it reads, its grammar and the dictionaries' first two senses (in their order: the dictionary can't know
+which the verse means), and the verse's own word-by-word reading where there is one; click a word for its
+full entries. Nothing is generated in advance: each lookup is made when it is asked for. A panel shows:
 
 1. **The verse's own word-by-word reading** of that word, if it has one, and whether a person checked it.
 2. **What the word is.** For an inflected form, its exact grammar from Pāṇini's rules (*jñānam*: nominative
    or accusative singular neuter of *jñāna*; *bhuñjīthāḥ*: optative middle 2nd person singular of √bhuj;
    *vyapadeṣṭum*: infinitive of vi + apa + √diś), keeping only the genders the dictionary gives the word.
    A compound is split into its members, undoing the sandhi at the joins (*cakrārūḍham* → cakra + ārūḍha);
-   particles and pronouns joined by sandhi are separated (*cāsau* → ca + asau). When a word can be read
-   two ways, both are shown, the likelier first.
+   particles and pronouns joined by sandhi are separated (*cāsau* → ca + asau); a *cvi* form before √bhū
+   or √kṛ reads as its stem (*antarmukhībhāvena* → antarmukha + bhāva, "by turning inward"); suffixes such
+   as *-vat* and *-maya* stand as members (*śakrajālavat* → śakrajāla + vat). When a word can be read two
+   ways, both are shown, the likelier first.
 3. **Its meaning, from the dictionaries.** Each member with **Apte**'s numbered senses (concise, the
    classical usage), and **Monier-Williams**' full entries in a fold below; each links to its printed page.
    Where a dictionary has several entries spelled the same, the one whose word class fits the form comes
