@@ -1024,9 +1024,11 @@ async function lookupWord(word, uid) {
   catch (e) { box.innerHTML = `<b>${esc(word)}</b><p class="err">${esc(e.message)}</p>`; return; }
   const ST_ = { ai: "an AI draft, not yet checked", reviewed: "reviewed, not yet checked by a second person", checked: "checked by a person" };
   const ent = (e) => `<div class="ent">${e.html} <a class="pg" href="${esc(e.scan)}" target="_blank" rel="noopener" title="the printed page (Cologne)">MW p. ${esc(e.page)}</a>${e.senses.map((x) => `<div class="sense">${x}</div>`).join("")}</div>`;
-  const gram = (p) => (p.grammar || []).length ? `<div class="lkgram">${p.grammar.map(esc).join(" · or ")}</div>` : "";
+  const gram = (p) => ((p.grammar || []).length ? `<div class="lkgram">${p.grammar.map(esc).join(" · or ")}</div>` : "")
+    + ((p.also || []).length ? `<div class="muted" style="font-size:12px">also possible, as another word: ${p.also.map(esc).join(" · ")}</div>` : "");
+  const apOther = (p) => (p.apte_other || []).length ? `<details class="lkmw"><summary>Apte: ${p.apte_other.length} other entr${p.apte_other.length > 1 ? "ies" : "y"} spelled ${esc(p.head)}, not this word here</summary>${p.apte_other.map((e) => `<div class="muted" style="font-size:13px;margin:3px 0">${e.summary || ""} ${e.senses.length ? "1. " + e.senses[0] : ""} <a href="${esc(e.scan)}" target="_blank" rel="noopener">p. ${esc(e.page)}</a></div>`).join("")}</details>` : "";
   const part = (p) => p.prefix ? "" : `<div class="lkpart"><div><b>${p.verb ? "√" : ""}${esc(p.head)}</b>${p.part && p.part !== p.head && !p.verb ? ` <span class="muted">(as printed: ${esc(p.part)})</span>` : ""}</div>
-    ${gram(p)}${(p.apte || []).map(ap).join("")}
+    ${gram(p)}${(p.apte || []).map(ap).join("")}${(p.apte || []).length ? "" : `<div class="muted" style="font-size:12px">Apte has no entry for this word${(p.apte_other || []).length ? " in this sense" : ""}.</div>`}${apOther(p)}
     <details class="lkmw"${(p.apte || []).length ? "" : " open"}><summary>Monier-Williams${p.verb && p.entries_for && p.entries_for[0] !== "√" ? ` (the verb with its prefixes, ${esc(p.entries_for)})` : ""}${p.entries.length ? "" : ": no entry"}</summary>
     ${p.entries.map(ent).join("")}</details></div>`;
   const ap = (e) => `<div class="lkap"><div class="muted" style="font-size:12px">Apte, <a href="${esc(e.scan)}" target="_blank" rel="noopener" title="the printed page (Cologne)">p. ${esc(e.page)}</a>${e.summary ? ": " + e.summary : ""}</div>

@@ -124,6 +124,10 @@ notes*. A panel shows:
    two ways, both are shown, the likelier first.
 3. **Its meaning, from the dictionaries.** Each member with **Apte**'s numbered senses (concise, the
    classical usage), and **Monier-Williams**' full entries in a fold below; each links to its printed page.
+   Where a dictionary has several entries spelled the same, the one whose word class fits the form comes
+   first: *eva* as printed is the particle (*ind.* "just, only"), not the Vedic adjective *eva* "going";
+   Apte's entries of another class are folded away as "other entries spelled …", and when Apte has none
+   that fits (the particle *ca*), the panel says so and opens Monier-Williams instead.
 
 No AI is involved. The forms and grammar come from [vidyut](https://github.com/ambuda-org/vidyut) (MIT),
 which generates Sanskrit by Pāṇini's rules; the split is made over Monier-Williams' own headwords, and
