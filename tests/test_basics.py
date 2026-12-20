@@ -2674,3 +2674,35 @@ def test_word_lookup_grammar_and_apte(tmp_path, monkeypatch):
     fem = [{"html": '<i lang="sa-Latn">parā</i> — (for 2. See col. 2) f. of para'}]
     assert lookup._by_gender(["genitive singular masculine", "genitive singular feminine"], fem) == ["genitive singular feminine"]
     assert lookup.PRONOUNS["mayA"] == ["mad"] and set(lookup.PRONOUNS["te"]) == {"tvad", "tad"}
+
+
+def test_word_lookup_shows_the_entry_that_fits(tmp_path, monkeypatch):
+    """eva printed as is is the particle (ind.): it shows Apte's and MW's indeclinable entries first, not the
+    Vedic adjective eva 'going'; ca shows no Apte entry rather than Apte's adjective ca 'seedless'; an
+    indeclinable keeps its spelling in Apte (evaM is not eva); an editor's correction shows corrected."""
+    from librarian import apte, lookup
+    from librarian import dictionary as d
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    lookup._heads.cache_clear()
+    monkeypatch.setattr(lookup, "_kosha", lambda: None)
+    d.build("<L>1<pc>232,2<k1>eva<k2>eva<h>1<e>1\n<s>eva/</s> ¦ <lex>ind.</lex> so, just so, only\n<LEND>\n"
+            "<L>2<pc>232,2<k1>eva<k2>eva<h>2<e>1\n<s>e/va</s> ¦ <lex>mfn.</lex> going, moving\n<LEND>\n"
+            "<L>3<pc>380,1<k1>ca<k2>ca<h>2<e>1\n<s>ca</s> ¦ <lex>ind.</lex> and, both, also\n<LEND>\n")
+    apte.build("<L>1<pc>0357-a<k1>eva<k2>eva\n{#eva#}¦ {%<ab>a.</ab>%} <ab>Ved.</ab> {@1@} Going, moving. {@--2@} Speedy. "
+               "{#--vaH#} A course, way.\n<LEND>\n"
+               "<L>2<pc>0357-a<k1>eva<k2>eva\n{#eva#}¦ {%<ab>ind.</ab>%} This particle is used to {{strenghten->strengthen||x}} "
+               "the idea.\n<LEND>\n"
+               "<L>3<pc>0357-b<k1>evaM<k2>evaM\n{#evaM#}¦ {%<ab>ind.</ab>%} {@1@} Thus, so.\n<LEND>\n"
+               "<L>4<pc>0373-a<k1>ca<k2>ca\n{#ca#}¦ {%<ab>a.</ab>%} {@1@} Seedless.\n<LEND>\n")
+    (p,) = lookup.analyse("eva")["readings"][0]["parts"]
+    assert p["grammar"] == ["indeclinable"]
+    assert [e["class"] for e in p["apte"]] == ["ind."] and [e["class"] for e in p["apte_other"]] == ["a."]
+    assert p["apte"][0]["senses"] == ["This particle is used to strengthen the idea."]
+    assert "ind." in p["entries"][0]["html"]                       # MW's particle first too
+    assert apte.lookup("eva", limit=1)[0]["senses"] != [] and [e["head"] for e in apte.lookup("evaM")] == ["evaṃ"]
+    adj = apte.lookup("eva", limit=1)[0]
+    assert adj["senses"] == ["Going, moving.", "Speedy."]          # Apte's sub-entry --vaH is not a sense of eva
+    ca = next(x for x in lookup.analyse("caiva")["readings"][0]["parts"] if x["head"] == "ca")
+    assert ca["grammar"] == ["indeclinable"] and ca["apte"] == [] and [e["class"] for e in ca["apte_other"]] == ["a."]
+    lookup._heads.cache_clear()

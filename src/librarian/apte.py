@@ -41,8 +41,11 @@ def available() -> bool:
     return path().exists()
 
 
-def stem(k1: str) -> str:
-    """Apte's headword (often a nominative) as a stem: DarmaH → Darma, jYAnam → jYAna, karman stays."""
+def stem(k1: str, cls: str = "") -> str:
+    """Apte's headword (often a nominative) as a stem: DarmaH → Darma, jYAnam → jYAna, karman stays; an
+    indeclinable keeps its spelling (evaM is not eva, punaH not puna)."""
+    if "ind" in cls:
+        return k1
     if k1.endswith("H") and len(k1) > 2:
         return k1[:-1]
     if (k1.endswith("M") or k1.endswith("m")) and len(k1) > 3 and k1[-2] == "a":
@@ -62,7 +65,7 @@ def build(text: str, out: Path | None = None) -> int:
         _l, pc, k1, _k2, body = m.groups()
         k1 = k1.strip()
         n += 1
-        db.execute("insert into e values (?,?,?,?,?)", (n, k1, stem(k1), pc, body))
+        db.execute("insert into e values (?,?,?,?,?)", (n, k1, stem(k1, word_class(body, k1)), pc, body))
     db.execute("create index e_stem on e (stem, seq)")
     db.commit()
     db.close()
@@ -89,6 +92,7 @@ def fetch(log=print) -> int:
 def _html(t: str) -> str:
     """Apte's markup as safe HTML: Sanskrit in IAST italics, italics, bold sense numbers; the rest text."""
     t = re.sub(r"<lbinfo[^>]*/>", "", t)
+    t = re.sub(r"\{\{[^{}|]*?->([^{}|]*?)\|\|[^{}]*\}\}", r"\1", t)   # an editor's correction: the corrected word
     t = re.sub(r"\{[vc][^{}]*?[vc]\}", "", t)             # the editors' class codes ({vI.v}, {c5c})
     t = re.sub(r"\[Page[^\]]*\]", "", t)
     out = []
@@ -105,11 +109,38 @@ def _html(t: str) -> str:
     return re.sub(r"\s+", " ", "".join(out)).strip()
 
 
+SUB = re.compile(r"\{#--|--Comp\.|\{#-[a-zA-Z]")      # where Apte's sub-entries (--vaH, Comp.) begin
+
+
+def word_class(body: str, k1: str = "") -> str:
+    """The class Apte gives the headword: 'ind.', 'a.', 'm.', 'f. n.' … as printed after it; else, for a noun
+    he prints in the nominative, its gender from the ending (DarmaH m., jYAnam n., kanyA f.); '' if neither."""
+    b = body.split("¦", 1)[1] if "¦" in body else body
+    labs = re.findall(r"\{%<ab>([^<]+)</ab>%\}", b[:120])
+    if labs:
+        return " ".join(x.strip() for x in labs[:2])
+    if re.search(r"aH$", k1):
+        return "m."
+    if re.search(r"a[Mm]$", k1):
+        return "n."
+    if re.search(r"[AI]$", k1):
+        return "f."
+    return ""
+
+
 def senses(body: str, limit: int = 5, chars: int = 260) -> tuple[str, list[str]]:
-    """The entry's head (grammar, etymology) and its first numbered senses, each cut to `chars` letters."""
+    """The entry's head (grammar, etymology) and its first numbered senses, each cut to `chars` letters. Only
+    the headword's own senses: Apte's sub-entries (a derived word such as --vaH, the compounds) start
+    where those end. An entry without numbered senses (a particle) gives its text as its one sense."""
     body = body.split("¦", 1)[1] if "¦" in body else body
+    m = SUB.search(body)
+    if m:
+        body = body[: m.start()]
     pieces = re.split(r"\{@-*\d+@\}", body)
     head, rest = pieces[0], pieces[1:]
+    if not rest:                                            # no numbered senses: the class, then the text
+        lab = re.match(r"\s*((?:\{%<ab>[^<]+</ab>%\}\s*|<ab>[^<]+</ab>\s*)*)(.*)", head, re.S)
+        head, rest = (lab.group(1), [lab.group(2)]) if lab else (head, [])
     cut = lambda s: s if len(s) <= chars else s[:chars].rsplit(" ", 1)[0] + " …"
     plain = lambda s: re.sub(r"\s+", " ", re.sub(r"<[^>]+>|\{[#%@]|[#%@]\}", "", s)).strip()
     return _html(cut_html(head, chars, plain)), [_html(cut_html(p, chars, plain)) for p in rest[:limit] if plain(p)]
@@ -143,5 +174,5 @@ def lookup(head_slp1: str, limit: int = 2) -> list[dict]:
     for k1, page, body in rows:
         summary, ss = senses(body)
         out.append({"head": to_iast(k1), "page": page, "scan": SCAN.format(page=page.split("-")[0]),
-                    "summary": summary, "senses": ss})
+                    "summary": summary, "senses": ss, "class": word_class(body, k1)})
     return out

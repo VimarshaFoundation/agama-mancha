@@ -411,6 +411,63 @@ def split(s: str, k: int = 2) -> list[list[tuple[str, str]]]:
 GENDER = {"m": "masculine", "f": "feminine", "n": "neuter"}
 
 
+def _classes(label: str) -> set[str]:
+    """A dictionary's word class as a set: 'ind.' → {ind}; 'mfn.' or Apte's 'a.' (an adjective) → every gender;
+    'm. n.' → {m, n}."""
+    out: set[str] = set()
+    for t in re.findall(r"\b(ind|mfn|mf|a|m|f|n)\.", label):
+        out |= {"ind"} if t == "ind" else {"m", "f", "n", "adj"} if t in ("mfn", "mf", "a") else {t}
+    return out
+
+
+def _mw_classes(e: dict) -> set[str]:
+    h = e.get("html", "")
+    after = re.sub(r"<[^>]+>", "", h.split("—", 1)[1]) if "—" in h else ""
+    after = re.sub(r"\([^)]*\)", "", after).strip()
+    m = re.match(r"((?:(?:ind|mfn|mf|m|f|n)\.\s*)+)", after)
+    return _classes(m.group(1)) if m else set()
+
+
+def _clash(st: str, grammar: list[str]) -> float:
+    """0.6 when every gender the grammar allows the form is one the dictionary never gives the headword (kuru:
+    the grammar can make it only neuter, MW's kuru is m., the Kurus): that reading is then unlikely."""
+    genders = {k for k, v in GENDER.items() if any(v in x for x in grammar)}
+    if not genders:
+        return 0.0
+    cls = set().union(*(_mw_classes(e) for e in dictionary.lookup(dictionary.to_iast(st), limit=4, senses=0)))
+    return 0.6 if cls - {"ind"} and not genders & cls else 0.0
+
+
+def _fit_entries(p: dict, readings_parts: list[dict]) -> None:
+    """Show first the dictionary entries whose word class fits the form, and only those from Apte (eva printed
+    as is is the particle, ind., not Apte's Vedic adjective 'going'; ca is 'and', not Apte's 'seedless').
+    The others go to p["apte_other"] / after MW's fitting ones, for the reader to see they exist."""
+    from . import apte
+
+    head = to_slp1(p["head"])
+    printed = to_slp1(p.get("part") or p["head"])
+    uninflected = printed == head or head in _finals(printed)
+    mw_cls = [_mw_classes(e) for e in p.get("entries", [])]
+    has_ind = any("ind" in c for c in mw_cls) or any("ind" in _classes(e.get("class", "")) for e in p.get("apte", []))
+    only_ind = bool(mw_cls) and all(c <= {"ind"} for c in mw_cls) and any(mw_cls)
+    alone = len([x for x in readings_parts if not x.get("prefix")]) == 1
+    if has_ind and (only_ind or head in PARTICLES or (alone and uninflected)):
+        others = [g for g in p.get("grammar", []) if g != "indeclinable"]
+        p["grammar"], p["also"] = ["indeclinable"], ([] if only_ind else others[:3])
+    gr = p.get("grammar") or []
+    want = {"ind"} if gr[:1] == ["indeclinable"] else {k for k, v in GENDER.items() if any(v in g for g in gr)}
+    ap = p.get("apte", [])
+    if not want:
+        p["apte"], p["apte_other"] = ap[:1], ap[1:]
+        return
+    fits = lambda cls: bool(cls & want)
+    p["entries"] = sorted(p.get("entries", []), key=lambda e: not fits(_mw_classes(e)))
+    good = [e for e in ap if fits(_classes(e.get("class", "")))]
+    if not good and head.endswith("A") and want <= {"f", "m", "n"}:   # a feminine: Apte gives it under the a-stem
+        good = [e for e in apte.lookup(head[:-1] + "a", limit=3) if fits(_classes(e.get("class", "")))]
+    p["apte"], p["apte_other"] = good[:2], [e for e in ap if e not in good]
+
+
 def _by_gender(grammar: list[str], entries: list[dict]) -> list[str]:
     """Keep the analyses whose gender MW gives the headword (jñāna n.: not 'masculine')."""
     allowed: set[str] = set()
@@ -467,12 +524,15 @@ def analyse(word: str) -> dict:
     stems = {r["stem"]: r["grammar"] for r in forms if "stem" in r}
     for st, q in _last(s)[:1]:                              # the whole word, a form of one headword
         if st not in PRONOUNS.get(s, []) and not any(st in PRONOUNS.get(f, []) for f in _finals(s)):
-            scored.append((1.0 + q, {"how": "form", "parts": [{"part": wi, "head": dictionary.to_iast(st),
-                                                               "grammar": stems.get(st, [])}]}))
+            g = stems.get(st, [])
+            q += _clash(st, g)
+            scored.append((1.0 + q, {"how": "form", "parts": [{"part": wi, "head": dictionary.to_iast(st), "grammar": g}]}))
     for c, sp in split(s):
         parts = [{"part": a, "head": b} for a, b in sp]
         last = to_slp1(parts[-1]["head"])
         parts[-1]["grammar"] = next((r["grammar"] for r in _kosha_forms(to_slp1(sp[-1][0])) if r.get("stem") == last), [])
+        if len(sp) == 1:
+            c += _clash(last, parts[-1]["grammar"])
         scored.append((c, {"how": "whole" if len(sp) == 1 else "split", "parts": parts}))
     readings: list[dict] = []
     for c, r in sorted(scored, key=lambda x: x[0]):
@@ -490,7 +550,7 @@ def analyse(word: str) -> dict:
     for r in readings:
         for p in r["parts"]:
             if not p.get("prefix"):                        # Apte's concise senses, beside MW's full entries
-                p["apte"] = apte.lookup(to_slp1(p["head"]), limit=1)
+                p["apte"] = apte.lookup(to_slp1(p["head"]), limit=4)
             if p.get("verb"):
                 es = dictionary.lookup(p["with_prefixes"], limit=2, senses=4) if p.get("with_prefixes") else []
                 p["entries"] = es or dictionary.root(p["head"])
@@ -498,9 +558,11 @@ def analyse(word: str) -> dict:
             elif p.get("prefix"):
                 p["entries"] = dictionary.lookup(p["head"], limit=1, senses=1)
             else:
-                p["entries"] = dictionary.lookup(p["head"], limit=2, senses=3)
+                p["entries"] = dictionary.lookup(p["head"], limit=4, senses=3)
     for r in readings:
         for p in r["parts"]:
+            if not p.get("verb") and not p.get("prefix"):
+                _fit_entries(p, readings_parts=r["parts"])
             if p.get("grammar") and not p.get("verb") and len([x for x in r["parts"] if not x.get("prefix")]) == 1:
                 p["grammar"] = _by_gender(p["grammar"], p["entries"])   # a compound's last member takes its noun's gender
             if p.get("grammar"):                            # the commoner analyses first: singular, plural, dual
