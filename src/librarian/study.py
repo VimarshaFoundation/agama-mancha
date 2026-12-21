@@ -54,7 +54,7 @@ def post(role: str, text: str, unit: str | None = None, reply_to: str | None = N
     if bad:
         raise ValueError(f"no such unit(s): {', '.join(bad)}; cite ids from the library")
     msg = {"id": f"{int(time.time() * 1000):x}{secrets.token_hex(2)}", "at": _now(), "role": role, "text": text}
-    quote = (quote or "").strip()[:2000] or None          # the words the person selected in the reader
+    quote = (quote or "").strip()[:6000] or None          # the words the person selected (a sūtra and its commentary)
     if notes:                                              # the asker's own notes, included by their choice
         msg["notes"] = [{k: str(n.get(k))[:4000] for k in ("text", "quote") if n.get(k)} for n in notes[:20]]
     for k, v in (("unit", unit), ("quote", quote), ("reply_to", reply_to), ("cites", cites or None), ("by", by or None)):

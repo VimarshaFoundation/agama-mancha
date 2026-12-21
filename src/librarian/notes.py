@@ -78,7 +78,7 @@ def add(who: str, work: str, text: str, unit: str | None = None, quote: str | No
         raise LookupError("no such work")
     n = {"id": f"{int(datetime.now().timestamp() * 1000):x}{secrets.token_hex(2)}", "author": who or LOCAL, "work": work,
          "unit": unit or None, "text": _clean_text(text), "shared": bool(shared), "created": _now(), "updated": _now()}
-    q = (quote or "").strip()[:2000]
+    q = (quote or "").strip()[:6000]
     if q:
         n["quote"] = q
     with _LOCK:
@@ -96,7 +96,10 @@ def update(who: str, nid: str, text: str | None = None, shared: bool | None = No
         if not n:
             raise LookupError("no such note of yours")
         if text is not None:
-            n["text"] = _clean_text(text)
+            new = _clean_text(text)
+            if n.get("source") == "claude" and new != n["text"]:
+                n["edited"] = True                         # no longer Claude's words alone: the label says so
+            n["text"] = new
         if shared is not None:
             n["shared"] = bool(shared)
         n["updated"] = _now()
@@ -158,6 +161,9 @@ def as_markdown(who: str, work: str | None = None) -> str:
         u = store.get(n["unit"], context=0) if n.get("unit") else None
         if u:                                                   # the passage itself, so the notes read with it
             lines += [f"> {u.get('text', '')}" + (f"  \n> *{u['iast']}*" if u.get("iast") and u.get("iast") != u.get("text") else ""), ""]
+        if n.get("source") == "claude":
+            lines += [f"*Claude's reading (Study with Claude, {(n.get('answered') or n['created'])[:10]})*"
+                      + (f", asked: “{n['question']}”" if n.get("question") else ""), ""]
         if n.get("quote"):
             lines += [f"On «{n['quote']}»:", ""]
         lines += [n["text"], ""]
@@ -192,3 +198,30 @@ def reading(who: str, work: str, only_noted: bool = False) -> dict:
     return {"work": {"id": work, "title": w.get("title") or work, "author": w.get("author")},
             "work_notes": [n for n in mine_ if not n.get("unit")], "rows": rows, "orphans": lost,
             "noted": len(on), "notes": len(mine_)}
+
+
+def from_answer(who: str, message_id: str, thread_of: str | None) -> dict:
+    """Keep one of Claude's answers from the study chat as the asker's own private note on the passage it is
+    about (marked as Claude's, with the question and the words they had selected). Only an answer in their
+    own thread (`thread_of`: the member on a hosted server, None locally). Saving it again returns the same note."""
+    from . import study
+
+    msgs = {m["id"]: m for m in study.thread(thread_of)}
+    a = msgs.get(message_id)
+    if not a or a.get("role") != "claude":
+        raise LookupError("no such answer in your study chat")
+    q = msgs.get(a.get("reply_to") or "", {})
+    for n in mine(who):
+        if n.get("from_message") == message_id:
+            return n
+    unit = q.get("unit") or next(iter(a.get("cites") or []), None)
+    if not unit:
+        raise ValueError("this answer is not about a passage, so it can't be kept on one")
+    n = add(who, "", a["text"], unit=unit, quote=q.get("quote"))
+    extra = {"source": "claude", "from_message": message_id, "question": (q.get("text") or "")[:2000],
+             "cites": a.get("cites") or [], "answered": a.get("at")}
+    with _LOCK:
+        d = _load(who)
+        d[n["id"]] |= extra
+        _save(who, d)
+        return d[n["id"]]

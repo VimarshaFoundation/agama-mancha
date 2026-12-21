@@ -2732,3 +2732,33 @@ def test_word_lookup_phrase_and_cvi(tmp_path, monkeypatch):
     assert r["words"][0]["parts"][0]["gloss"] == "going into the mouth; turned inwards, Mcar."    # MW's order, both senses
     assert r["words"][1]["grammar"] == "indeclinable" and r["words"][1]["reading"]["gloss"] == "and"
     lookup._heads.cache_clear()
+
+
+def test_keep_claudes_answer_as_a_note(tmp_path, monkeypatch):
+    """Save to my notes copies the answer from the asker's own study thread (never text the client sends),
+    onto the passage asked about, marked as Claude's with the question; saving twice gives one note; another
+    member can't keep it; an edit marks it edited."""
+    import pytest
+
+    pytest.importorskip("lancedb")
+    from librarian import etext, notes, store, study
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    src = tmp_path / "sa_test.xml"
+    src.write_text('<TEI><text><body><lg xml:id="T_1.1"><l>balalābhe viśvam ātmasātkaroti</l></lg></body></text></TEI>', encoding="utf-8")
+    m = etext.ingest(src)
+    store.reload()
+    uid = f"{m['id']}/1/1/mula"
+    q = study.post("user", "Read this word by word", unit=uid, by="anna", quote="balalābhe viśvam")
+    a = study.post("claude", "bala-lābhe: **on gaining strength** …", reply_to=q["id"], cites=[uid])
+    n = notes.from_answer("anna", a["id"], "anna")
+    assert n["unit"] == uid and n["source"] == "claude" and n["text"].startswith("bala-lābhe")
+    assert n["question"] == "Read this word by word" and n["quote"] == "balalābhe viśvam" and not n["shared"]
+    assert notes.from_answer("anna", a["id"], "anna")["id"] == n["id"] and len(notes.mine("anna")) == 1
+    with pytest.raises(LookupError):
+        notes.from_answer("ben", a["id"], "ben")                    # not in ben's thread
+    with pytest.raises(LookupError):
+        notes.from_answer("anna", q["id"], "anna")                  # a question, not an answer
+    assert notes.update("anna", n["id"], text="my own words")["edited"] is True
+    assert "Claude's reading" in notes.as_markdown("anna")
+    store.reload()

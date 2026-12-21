@@ -79,10 +79,13 @@ button.on { outline: 2px solid var(--accent); }
 .lookup .lkpart { margin: 6px 0; padding-left: 8px; border-left: 2px solid var(--line); } .lookup .lkr { margin-top: 10px; }
 .lookup .lkread { margin: 8px 0; padding: 6px 8px; background: var(--verse); border: 1px solid var(--line); border-radius: 6px; }
 .lookup .lkx { border: 0; background: none; color: var(--text); font-size: 20px; cursor: pointer; }
+.smsg .ssave { margin-top: 4px; font-size: 12px; } .smsg .ssave button { font-size: 12px; }
+.mynote .src, .cmt .src { font-size: 12px; color: var(--muted); }
 .lookup .lkrow { padding: 6px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .lookup .lkrow:hover, .lookup .lkrow:focus { background: var(--verse); outline: none; }
 .lookup .lkgl { font-size: 13px; margin-left: 10px; } .lookup .lkback { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0 0 4px; font-size: 13px; }
-.lkbtn { position: absolute; z-index: 49; font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line);
+.lkbtn { position: absolute; z-index: 49; display: flex; gap: 6px; }
+.lkbtn button { font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line);
   background: var(--panel); color: var(--text); box-shadow: 0 3px 12px rgba(0,0,0,.2); cursor: pointer; }
 .lookup .lkhead { font-size: 13px; color: var(--muted); } .lookup .lkhead b { color: var(--text); font-size: 14px; }
 .lookup .lkgram { font-size: 13px; color: var(--here-text); margin: 1px 0 3px; }
@@ -903,6 +906,9 @@ async function renderReview(work) {
 // Notes: a member's own notes and commentary, on a passage (with the words they selected, if any) or on
 // a whole work. Private unless the writer shares one; others' shared notes show with name and date. Never
 // library text: not searched, not cited; Claude sees one's own only when "include my notes" is ticked.
+// A note kept from Claude's answer says so, with the question asked; its **bold** shows as bold.
+const noteSrc = (n) => n.source === "claude" ? `<div class="src">Claude's reading (Study with Claude, ${esc((n.answered || n.created || "").slice(0, 10))}), kept${n.edited ? " and edited" : ""} by you${n.question ? `: asked “${esc(n.question.length > 120 ? n.question.slice(0, 120) + "…" : n.question)}”` : ""}</div>` : "";
+const noteText = (n) => n.source === "claude" ? fmt(n.text) : esc(n.text);
 async function notesWire(work) {
   let cnt = {};
   try { cnt = await api(`/api/librarian/notes/counts?work=${encodeURIComponent(work)}`); } catch {}
@@ -928,7 +934,7 @@ async function notesToggle(uid, work, host, quote = null, onchange = null) {
   const mine = uid ? d.mine : d.mine.filter((n) => !n.unit), shared = uid ? d.shared : d.shared.filter((n) => !n.unit);
   const when = (n) => esc((n.updated || n.created || "").slice(0, 10));
   box.innerHTML = `<b>${uid ? "Notes on this passage" : "Notes on the whole work"}</b>
-    ${mine.map((n) => `<div class="cmt" data-nid="${esc(n.id)}">${n.quote ? `<div class="muted">on «${esc(n.quote)}»</div>` : ""}<div class="ntext" style="white-space:pre-wrap">${esc(n.text)}</div>
+    ${mine.map((n) => `<div class="cmt" data-nid="${esc(n.id)}">${noteSrc(n)}${n.quote ? `<div class="muted">on «${esc(n.quote.length > 160 ? n.quote.slice(0, 160) + "…" : n.quote)}»</div>` : ""}<div class="ntext" style="white-space:pre-wrap">${noteText(n)}</div>
       <div class="acts2 muted" style="font-size:12px">${n.shared ? "shared with the team" : "private"} · ${when(n)} <button data-nact="edit">Edit</button><button data-nact="share">${n.shared ? "Make private" : "Share with the team"}</button><button data-nact="del">Delete</button></div></div>`).join("")}
     ${shared.length ? `<div class="muted" style="margin-top:6px">Shared by others:</div>` + shared.map((n) => `<div class="cmt">${n.quote ? `<div class="muted">on «${esc(n.quote)}»</div>` : ""}<div style="white-space:pre-wrap">${esc(n.text)}</div><div class="muted" style="font-size:12px">${esc(n.author)} · ${when(n)}</div></div>`).join("") : ""}
     <div class="cmtform"><textarea placeholder="${uid ? "Your note on this passage" + (quote ? " (on the words you selected)" : "") : "Your note on the whole work"}: private unless you share it"></textarea>
@@ -976,7 +982,7 @@ async function renderMyNotes() {
       <span class="muted" style="font-size:12px">Write a note from the reader: <b>✎ Notes</b> under a passage (select words first to note on them), or <b>Notes on this work</b>.</span></p>
     ${Object.entries(byWork).map(([w, ns]) => `<h3 style="font-family:Raleway,sans-serif;font-size:15px">${esc(title(w))} <span class="muted">${esc(w)}</span> <a style="font-size:13px;font-weight:400" href="#mynotes=${encodeURIComponent(w)}">Read with my notes</a></h3>
       ${ns.map((n) => `<div class="cmt"><div class="muted" style="font-size:12px">${n.unit ? `<a href="#read=${encodeURIComponent(n.unit)}">${esc(n.unit)}</a>` : `<a href="#read=${encodeURIComponent(((WORKS || []).find((x) => x.id === w) || {}).first || "")}">the whole work</a>`} · ${esc(n.created.slice(0, 10))} · ${n.shared ? "shared" : "private"}</div>
-        ${n.quote ? `<div class="muted">on «${esc(n.quote)}»</div>` : ""}<div style="white-space:pre-wrap">${esc(n.text)}</div></div>`).join("")}`).join("")
+        ${noteSrc(n)}${n.quote ? `<div class="muted">on «${esc(n.quote.length > 160 ? n.quote.slice(0, 160) + "…" : n.quote)}»</div>` : ""}<div style="white-space:pre-wrap">${noteText(n)}</div></div>`).join("")}`).join("")
       || `<p class="muted">No notes yet.</p>`}</div>`;
   $("nall").onclick = () => notesDownload(null);
 }
@@ -986,7 +992,7 @@ async function renderMyNotes() {
 async function renderNotesReading(work, only) {
   $("hint").textContent = "Your commentary read with the text: private unless you share a note.";
   const d = await api(`/api/librarian/notes/reading?work=${encodeURIComponent(work)}${only ? "&only=1" : ""}`);
-  const note = (n) => `<div class="mynote">${n.quote ? `<div class="muted">on «${esc(n.quote)}»</div>` : ""}<div style="white-space:pre-wrap">${esc(n.text)}</div>
+  const note = (n) => `<div class="mynote">${noteSrc(n)}${n.quote ? `<div class="muted">on «${esc(n.quote.length > 160 ? n.quote.slice(0, 160) + "…" : n.quote)}»</div>` : ""}<div style="white-space:pre-wrap">${noteText(n)}</div>
     <div class="muted" style="font-size:11px">${esc((n.updated || n.created).slice(0, 10))}${n.shared ? " · shared" : ""}</div></div>`;
   let ch = null, body = "";
   for (const r of d.rows) {
@@ -1026,6 +1032,16 @@ const SLOOK = { box: null, btn: null, phrase: null };
 function lookupClose() { if (SLOOK.box) { SLOOK.box.remove(); SLOOK.box = null; } }
 function lookupBtnClose() { if (SLOOK.btn) { SLOOK.btn.remove(); SLOOK.btn = null; } }
 // A phrase or a verse: every word, in brief (how it reads, its grammar, its first senses); a word opens in full.
+// Read with Claude: the selection becomes the subject of a study question, a word-by-word request filled in for
+// the reader to send (or change). Their own Claude answers; nothing is generated in advance.
+const READ_ASK = "Read this word by word: split each compound into its members, give each word's grammar and its sense in this context, then explain what the passage says and how its argument runs.";
+function readWithClaude(text, uid) {
+  lookupClose(); lookupBtnClose();
+  if (uid) setFocus(uid, text);
+  studyToggle(true);
+  $("sin").value = READ_ASK; $("sin").focus();
+  $("sinfo").textContent = "Edit the request if you like, then Ask Claude.";
+}
 async function lookupPhrase(text, uid) {
   lookupClose(); lookupBtnClose();
   SLOOK.phrase = { text, uid };
@@ -1036,7 +1052,8 @@ async function lookupPhrase(text, uid) {
   catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   const ST_ = { ai: "AI draft, not yet checked", reviewed: "reviewed, not yet checked", checked: "checked by a person" };
   box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:15px">${esc(text.length > 90 ? text.slice(0, 90) + " …" : text)}</b><button class="lkx" title="Close (Esc)">×</button></div>
-    <div class="muted" style="font-size:12px;margin:2px 0 6px">${d.words.length} word${d.words.length === 1 ? "" : "s"}; click one for its full entries.${d.truncated ? " (The first 40 only.)" : ""}</div>
+    <div class="muted" style="font-size:12px;margin:2px 0 6px">${d.words.length} word${d.words.length === 1 ? "" : "s"}; click one for its full entries.${d.truncated ? " (The first 40 only.)" : ""}
+      <button id="lkclaude" style="font-size:12px" title="Your own Claude reads it word by word in context and explains it">Read with Claude</button></div>
     ${d.words.map((w, i) => `<div class="lkrow" data-i="${i}" tabindex="0"><div><b>${esc(w.word)}</b> <span class="muted">→</span> ${w.label ? `${w.prefixes.length ? esc(w.prefixes.join(" + ")) + " + " : ""}<b>${esc(w.label)}</b>` : '<span class="muted">not found</span>'}${w.more ? ' <span class="muted" title="It can be read another way too: open it">· or …</span>' : ""}</div>
       ${w.grammar ? `<div class="lkgram">${esc(w.grammar)}</div>` : ""}
       ${w.parts.map((p) => `<div class="lkgl">${w.parts.length > 1 || p.verb ? `<i>${p.verb ? "√" : ""}${esc(p.head)}</i>: ` : ""}${esc(p.gloss || "")}${p.note ? ` <span class="muted">(${esc(p.note)})</span>` : ""}</div>`).join("")}
@@ -1044,6 +1061,7 @@ async function lookupPhrase(text, uid) {
     <div class="credit">Found without AI: vidyut's grammar and the dictionaries' headwords; the senses are the dictionaries' first ones, in their order. ${esc(d.credit || "")}</div>`;
   box.querySelector(".lkx").onclick = lookupClose;
   box.querySelectorAll(".lkrow").forEach((el) => (el.onclick = () => lookupWord(d.words[+el.dataset.i].word, uid, true)));
+  $("lkclaude").onclick = () => readWithClaude(text, uid);
 }
 async function lookupWord(word, uid, fromPhrase = false) {
   lookupClose(); lookupBtnClose();
@@ -1087,13 +1105,16 @@ document.addEventListener("mouseup", (e) => {           // two or more words sel
     const t = sel.toString().trim();
     const host = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
     const sa = host && host.closest(".deva, .iast, .nriast, .nrtext");
-    if (!sa || !/\s/.test(t) || t.length > 1500) return;
+    if (!sa || !/\s/.test(t) || t.length > 6000) return;
     const lang = sa.getAttribute("lang"); if (lang && !/^sa/.test(lang)) return;
     const u = host.closest("[id^='u-']"), r = sel.getRangeAt(0).getBoundingClientRect();
-    const b = document.createElement("button"); b.className = "lkbtn"; b.textContent = "Look up these words";
+    const b = document.createElement("div"); b.className = "lkbtn";
+    b.innerHTML = `<button data-a="look" title="Each word: how it reads, its grammar, its dictionary senses (no AI, at once)">Look up these words</button><button data-a="claude" title="Your own Claude reads the selection word by word in context and explains it (Study with Claude)">Read with Claude</button>`;
     b.style.left = `${Math.max(8, r.left + window.scrollX)}px`; b.style.top = `${r.bottom + window.scrollY + 6}px`;
     b.onmousedown = (ev) => ev.preventDefault();
-    b.onclick = () => lookupPhrase(t, u ? u.id.slice(2) : null);
+    const uid = u ? u.id.slice(2) : null;
+    b.querySelector("[data-a=look]").onclick = () => lookupPhrase(t, uid);
+    b.querySelector("[data-a=claude]").onclick = () => readWithClaude(t, uid);
     document.body.append(b); SLOOK.btn = b;
   }, 10);
 });
@@ -1186,7 +1207,8 @@ document.addEventListener("mouseup", () => {
 function studyToggle(open) {
   ST.open = open ?? !ST.open;
   $("study").classList.toggle("open", ST.open); document.body.classList.toggle("study-open", ST.open);
-  document.documentElement.style.setProperty("--study-top", Math.round(($("main").getBoundingClientRect().top || 110) + 4) + "px");
+  // below the page's tabs when they are in view; at the window's top when the reader has scrolled past them
+  document.documentElement.style.setProperty("--study-top", Math.round(Math.max(12, $("main").getBoundingClientRect().top + 4)) + "px");
   clearInterval(ST.timer);
   if (ST.open) { studyLoad(); ST.timer = setInterval(studyLoad, 3000); $("sin").focus(); }
   store.set("study", ST.open ? "1" : "");
@@ -1208,12 +1230,21 @@ async function studyLoad() {
   const mine = d.messages.filter((m) => ST.all || !work || about(m).split("/")[0] === work);
   const others = new Set(d.messages.filter((m) => m.role === "user" && about(m).split("/")[0] !== work).map((m) => m.id)).size;
   const log = $("slog"), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  let saved = new Set();
+  try { saved = new Set((await api("/api/librarian/notes")).mine.map((n) => n.from_message).filter(Boolean)); } catch {}
   const toggle = others && !ST.all ? `<button id="sall" style="font-size:12px;align-self:center">show ${others} earlier question${others === 1 ? "" : "s"} about other works</button>`
     : ST.all && others ? `<button id="sall" style="font-size:12px;align-self:center">only this work</button>` : "";
   log.innerHTML = toggle + mine.map((m) => `<div class="smsg ${m.role}">${m.unit ? `<span class="about">about <a href="#read=${encodeURIComponent(m.unit)}">${esc(m.unit)}</a>${m.quote ? `: «${esc(m.quote.length > 80 ? m.quote.slice(0, 80) + "…" : m.quote)}»` : ""}</span>` : ""}${fmt(m.text)}${
-    m.cites ? `<div class="cites">${m.cites.map((c) => `<a href="#read=${encodeURIComponent(c)}" title="Read in context">${esc(c)}</a>`).join("")}</div>` : ""}</div>`).join("")
+    m.cites ? `<div class="cites">${m.cites.map((c) => `<a href="#read=${encodeURIComponent(c)}" title="Read in context">${esc(c)}</a>`).join("")}</div>` : ""}${
+    m.role === "claude" ? `<div class="ssave">${saved.has(m.id) ? '<span class="muted">saved to your notes</span>' : `<button data-save="${esc(m.id)}" title="Keep this answer as your own private note on the passage, marked as Claude's">Save to my notes</button>`}</div>` : ""}</div>`).join("")
     + (mine.length ? "" : `<p class="muted" style="font-size:13px">No questions about this work yet. Ask about the outlined passage (or select words in it): Claude answers from the library only, quoting the original with a translation, and every passage it relies on is a link you can read in context.</p>`);
   if ($("sall")) $("sall").onclick = () => { ST.all = !ST.all; ST.seen = null; studyLoad(); };
+  log.querySelectorAll("button[data-save]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try { await api("/api/librarian/notes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from_message: b.dataset.save }) });
+      b.replaceWith(Object.assign(document.createElement("span"), { className: "muted", textContent: "saved to your notes" })); }
+    catch (e) { b.disabled = false; b.insertAdjacentText("afterend", " " + e.message); }
+  }));
   const waiting = mine.length && mine[mine.length - 1].role === "user";
   $("sinfo").textContent = waiting ? (d.listening ? "Claude is reading…" : "waiting for Claude to listen") : "";
   if (atEnd || waiting) log.scrollTop = log.scrollHeight;
