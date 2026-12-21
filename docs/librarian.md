@@ -169,6 +169,17 @@ translation or a ruling on practice.
 Your own notes on the passage go with a question only if you tick **include my notes on it**; otherwise
 Claude never sees them.
 
+**Read with Claude:** select a sūtra and its commentary (or any passage) and press **Read with Claude**
+beside the selection, or in a *Look up words* list: the study panel opens on your selection with a request
+filled in (word by word, compounds split, grammar and sense in context, then what the passage says and how
+its argument runs). Change it if you like and ask. The answer is your own Claude's, made when you ask.
+**Save to my notes**, under any of Claude's answers, keeps it as your private note on that passage, marked
+*Claude's reading* with the question you asked (*edited* once you change it), so *Read with my notes* shows
+the text and your kept readings together. The local AI was tried on the same request (Pratyabhijñāhṛdaya 15
+with Kṣemarāja's commentary, December 2026): fluent, but it misread the key words (*ātmasāt* as *ātman + sat*,
+a perfect tense; the covering *submerged* read as an immersion *into* it) and invented doctrine, so it is
+not offered for this.
+
 ### Your notes and commentary
 
 **✎ Notes** under any passage opens your notes on it; select words in the passage first to write about

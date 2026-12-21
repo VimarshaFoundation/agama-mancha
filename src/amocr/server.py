@@ -929,6 +929,8 @@ class Handler(BaseHTTPRequestHandler):
 
                 b = self._body()
                 me = (members.who() if Handler.hosted else None) or notes.LOCAL
+                if parts[3:] == [] and b.get("from_message"):     # keep one of Claude's answers as one's own note
+                    return self._json(notes.from_answer(me, str(b["from_message"]), members.who() if Handler.hosted else None))
                 if parts[3:] == []:
                     return self._json(notes.add(me, str(b.get("work") or ""), str(b.get("text") or ""), str(b.get("unit") or "") or None,
                                                 str(b.get("quote") or "") or None, bool(b.get("shared"))))
