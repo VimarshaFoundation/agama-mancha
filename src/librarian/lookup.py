@@ -65,6 +65,9 @@ PREFIXES = sorted(["pra", "parA", "apa", "sam", "anu", "ava", "nis", "nir", "niz
                    "api", "ati", "su", "ud", "ut", "aBi", "prati", "pari", "upa", "pratyA", "samA", "vyA", "aByA", "upA",
                    "vyapa", "vyava", "samud", "aDyA", "anvA", "paryA"], key=len, reverse=True)
 SHORT_OK = {"ca", "na", "vA", "hi", "tu", "iti", "api", "eva", "iva", "yaTA", "taTA", "tat", "yat", "sa", "sA", "ka", "a"}
+# Suffixes that end a word as a member of their own (śakrajāla-vat "like Indra's net", nāda-maya "made of
+# sound"): small dictionary entries, but a natural last piece, so their size doesn't count against them.
+SUFFIXES = {"vat", "mat", "maya", "tva", "tA", "tara", "tama"}
 PARTICLES = {"api", "eva", "ca", "vA", "iti", "iva", "hi", "tu", "adas", "svid", "cit", "cana"}
 # Pronoun forms (SLP1) → MW headword: a closed set, given exactly.
 PRONOUNS: dict[str, list[str]] = {}
@@ -373,6 +376,10 @@ def split(s: str, k: int = 2) -> list[list[tuple[str, str]]]:
             if j == n:
                 if len(printed) >= 2 or carry:
                     for st, q in _last(seg, whole=i == 0)[:1]:    # q already counts the entry's size
+                        if i >= 3:                                 # a suffix after a stem of its own
+                            sfx = [c for c, _ in _last(seg, whole=False) if c in SUFFIXES]
+                            if sfx:
+                                st, q = sfx[0], -0.3
                         c = 1.0 + q + (0.7 if len(printed) <= 2 and printed not in SHORT_OK and st not in SHORT_OK else 0)
                         found.append((c + (0.05 if carry in ("A", "I", "U") else 0), -len(seg) ** 2, ((printed, st),)))
                 continue
@@ -381,6 +388,8 @@ def split(s: str, k: int = 2) -> list[list[tuple[str, str]]]:
             st = "a" if (i == 0 and printed == "a" and s[1:2] not in "aAiIuUeEoO") else _stem_ok(seg)
             if i == 0 and seg in PRONOUNS and len(seg) >= 3:     # kasya svid, yasya + …: the pronoun's headword
                 st = PRONOUNS[seg][0]
+            if not st and seg[-1:] in ("I", "U") and s[j:].startswith(CVI_NEXT):
+                st = _cvi(seg)                              # antarmukhI-BAva: becoming antarmuKa (Pāṇ. 5.4.50)
             if st:
                 extra = 0.3 if (st == "a" and i == 0 and printed == "a") else 0.0     # the negative a-
                 for c, sq, rest in best(j, ""):
@@ -426,6 +435,32 @@ def _mw_classes(e: dict) -> set[str]:
     after = re.sub(r"\([^)]*\)", "", after).strip()
     m = re.match(r"((?:(?:ind|mfn|mf|m|f|n)\.\s*)+)", after)
     return _classes(m.group(1)) if m else set()
+
+
+# cvi (Pāṇini 5.4.50): before a form of √bhū, √kṛ or √as a stem's final a/i becomes ī, u becomes ū, "becoming
+# what it was not": antarmuKa → antarmuKI-BAva "turning inward", ekI-kf "make one". Only before these.
+CVI_NEXT = ("BU", "BA", "Bav", "Bv", "kf", "kar", "kAr", "kur", "kriy", "kftv", "syAt", "asti")
+
+
+def _cvi(seg: str) -> str | None:
+    """The stem behind a cvi form: antarmuKI → antarmuKa (also -i stems, and -U → -u)."""
+    H = _heads()
+    base = seg[:-1]
+    for cand in ((base + "a", base + "i", base + "an") if seg.endswith("I") else (base + "u",)):
+        if cand in H:
+            return cand
+    return None
+
+
+CASES = ("nominative", "accusative", "instrumental", "dative", "ablative", "genitive", "locative", "vocative")
+
+
+def _gram_order(g: str) -> tuple:
+    """The commoner analyses first: singular, plural, dual; within a number, the cases in their usual
+    order, the vocative last (an address is rarer in a text than a subject)."""
+    num = 2 if "dual" in g else 1 if "plural" in g else 0
+    case = next((i for i, c in enumerate(CASES) if c in g), len(CASES))
+    return num, case
 
 
 def _clash(st: str, grammar: list[str]) -> float:
@@ -507,7 +542,7 @@ def analyse(word: str) -> dict:
     forms = _kosha_forms(s)
     verbs = [r for r in forms if "root" in r and "participle" not in r]
     parts_ = [r for r in forms if "participle" in r]
-    if not verbs and len(s) > 4:                            # a verb the grammar knows only without its prefix
+    if not forms and len(s) > 4:                            # a verb the grammar knows only without its prefix
         for pre in PREFIXES:
             if s.startswith(pre):
                 rs = [r for r in _kosha_forms(s[len(pre):]) if "root" in r and "participle" not in r]
@@ -529,6 +564,10 @@ def analyse(word: str) -> dict:
             scored.append((1.0 + q, {"how": "form", "parts": [{"part": wi, "head": dictionary.to_iast(st), "grammar": g}]}))
     for c, sp in split(s):
         parts = [{"part": a, "head": b} for a, b in sp]
+        for x, nxt in zip(parts, parts[1:]):                # a cvi member: say why antarmukhī- is antarmukha
+            pa, hd = to_slp1(x["part"]), to_slp1(x["head"])
+            if pa[-1:] in ("I", "U") and hd[-1:] in ("a", "i", "u") and pa[:-1] == hd[:-1] and to_slp1(nxt["part"]).startswith(CVI_NEXT):
+                x["note"] = f"{x['part']}- before a form of √bhū or √kṛ: becoming {x['head']} (cvi, Pāṇini 5.4.50)"
         last = to_slp1(parts[-1]["head"])
         parts[-1]["grammar"] = next((r["grammar"] for r in _kosha_forms(to_slp1(sp[-1][0])) if r.get("stem") == last), [])
         if len(sp) == 1:
@@ -566,8 +605,56 @@ def analyse(word: str) -> dict:
             if p.get("grammar") and not p.get("verb") and len([x for x in r["parts"] if not x.get("prefix")]) == 1:
                 p["grammar"] = _by_gender(p["grammar"], p["entries"])   # a compound's last member takes its noun's gender
             if p.get("grammar"):                            # the commoner analyses first: singular, plural, dual
-                p["grammar"] = sorted(p["grammar"], key=lambda g: 2 if "dual" in g else 1 if "plural" in g else 0)[:4]
+                p["grammar"] = sorted(p["grammar"], key=_gram_order)[:4]
     first = readings[0] if readings else {"how": "not found", "parts": []}
     return {"word": word, "slp1": s, "how": first["how"], "parts": first["parts"], "readings": readings,
             "credit": dictionary.CREDIT, "licence": dictionary.LICENCE_URL,
             "apte_credit": apte.CREDIT if apte.available() else None, "apte_licence": apte.LICENCE_URL}
+
+
+def _plain(html_: str, n: int = 90) -> str:
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", html_ or "")).replace("&amp;", "&").replace("&#x27;", "'").strip()
+    return t if len(t) <= n else t[:n].rsplit(" ", 1)[0] + " …"
+
+
+def gloss(p: dict) -> str:
+    """A part's first senses, short, as the dictionary orders them (it can't know which one the verse means):
+    Apte's first two numbered senses, else Monier-Williams' first two."""
+    for e in p.get("apte") or []:
+        if e.get("senses"):
+            return "; ".join(_plain(x, 48) for x in e["senses"][:2])
+    out = []
+    for e in p.get("entries") or []:
+        for h in [e.get("html", "")] + list(e.get("senses") or []):
+            body = h.split("—", 1)[1] if "—" in h else h
+            body = re.sub(r"^\s*(?:(?:ind|mfn|mf|m|f|n|cl)\.\s*)+", "", re.sub(r"<[^>]+>", "", re.sub(r"\([^)]*\)", "", body)).strip())
+            if _plain(body) and not _plain(body).startswith("[") and len(out) < 2:   # not an etymology note
+                out.append(_plain(body, 48))
+        if len(out) >= 2:
+            break
+    return "; ".join(out)
+
+
+WORD = re.compile(r"[^\s|।॥/,;:.!?()\[\]{}\"'“”‘’0-9०-९\-–—]+")
+
+
+def phrase(text: str, reading: dict | None = None, limit: int = 40) -> dict:
+    """Each word of a selected phrase or verse, looked up as `analyse` does, in brief: how it reads, its grammar,
+    a short sense per part. With the verse's word-by-word reading, its word comes first, marked as such."""
+    by_surface = {to_slp1(w.get("surface", "")): w for w in (reading or {}).get("words", [])}
+    words = WORD.findall(text or "")[:limit]
+    out = []
+    for w in words:
+        a = analyse(w)
+        r = a["readings"][0] if a["readings"] else None
+        parts = [x for x in (r or {}).get("parts", []) if not x.get("prefix")]
+        out.append({"word": w, "how": a["how"],
+                    "label": " + ".join(("√" if x.get("verb") else "") + x["head"] for x in (r or {}).get("parts", [])
+                                        if not x.get("prefix")) if r else "",
+                    "prefixes": [x["head"] for x in (r or {}).get("parts", []) if x.get("prefix")],
+                    "grammar": (parts[-1].get("grammar") or [""])[0] if parts else "",
+                    "parts": [{"head": x["head"], "verb": bool(x.get("verb")), "gloss": gloss(x), "note": x.get("note")} for x in parts],
+                    "more": len(a["readings"]) > 1,
+                    "reading": by_surface.get(to_slp1(w))})
+    return {"text": text, "words": out, "truncated": len(WORD.findall(text or "")) > limit,
+            "credit": dictionary.CREDIT, "licence": dictionary.LICENCE_URL}

@@ -2706,3 +2706,29 @@ def test_word_lookup_shows_the_entry_that_fits(tmp_path, monkeypatch):
     ca = next(x for x in lookup.analyse("caiva")["readings"][0]["parts"] if x["head"] == "ca")
     assert ca["grammar"] == ["indeclinable"] and ca["apte"] == [] and [e["class"] for e in ca["apte_other"]] == ["a."]
     lookup._heads.cache_clear()
+
+
+def test_word_lookup_phrase_and_cvi(tmp_path, monkeypatch):
+    """A selected phrase is looked up word by word in brief (daṇḍas and numbers aside), each part with the
+    dictionary's first senses; a cvi compound (antarmukhī-bhāva) reads as its stem before √bhū/√kṛ."""
+    from librarian import apte, lookup
+    from librarian import dictionary as d
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    lookup._heads.cache_clear()
+    monkeypatch.setattr(lookup, "_kosha", lambda: None)
+    d.build("<L>1<pc>44,1<k1>antarmuKa<k2>antar—muKa<e>3\n<s>antar—muKa</s> ¦ <lex>mfn.</lex> going into the mouth\n<LEND>\n"
+            "<L>2<pc>44,1<k1>antarmuKa<k2>antar—muKa<e>3A\n¦ turned inwards, Mcar.\n<LEND>\n"
+            "<L>3<pc>754,1<k1>BAva<k2>BAva<e>1\n<s>BAva</s> ¦ <lex>m.</lex> becoming, being\n<LEND>\n"
+            "<L>4<pc>380,1<k1>ca<k2>ca<h>2<e>1\n<s>ca</s> ¦ <lex>ind.</lex> and, both\n<LEND>\n")
+    apte.build("")
+    heads = [p["head"] for p in lookup.analyse("अन्तर्मुखीभावेन")["readings"][0]["parts"]]
+    assert heads == ["antarmukha", "bhāva"]
+    first = lookup.analyse("antarmukhībhāvena")["readings"][0]["parts"][0]
+    assert "cvi" in first["note"]
+    r = lookup.phrase("antarmukhībhāvena ca | 12 ||", reading={"words": [{"surface": "ca", "gloss": "and"}]})
+    assert [w["word"] for w in r["words"]] == ["antarmukhībhāvena", "ca"]
+    assert r["words"][0]["label"] == "antarmukha + bhāva"
+    assert r["words"][0]["parts"][0]["gloss"] == "going into the mouth; turned inwards, Mcar."    # MW's order, both senses
+    assert r["words"][1]["grammar"] == "indeclinable" and r["words"][1]["reading"]["gloss"] == "and"
+    lookup._heads.cache_clear()
