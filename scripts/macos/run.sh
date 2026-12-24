@@ -18,6 +18,7 @@ main() {
   # uv keeps only the extras it is asked for, so every job asks for the same ones: with OCR on, Surya too.
   local extras=(--extra librarian)
   [ "${AMOCR_OCR:-off}" = on ] && extras+=(--extra surya)
+  [ "${AMOCR_SEGMENTER:-off}" = on ] && extras+=(--extra segmenter)   # ByT5-Sanskrit for the word lookup
   cd "$(dirname "$0")/../.." || exit 1
   mkdir -p data
   local job="${1:-}"

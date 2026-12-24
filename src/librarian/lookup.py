@@ -528,9 +528,69 @@ def _verb_parts(word_iast: str, r: dict) -> list[dict]:
     return parts
 
 
-def analyse(word: str) -> dict:
+def _split_root(lemma_slp1: str) -> tuple[list[str], str]:
+    """A verb's lemma as the model gives it (vijYA, ātmasAtkf, kaTay) → its prefixes and a root MW has."""
+    from . import dictionary as d
+
+    if d.root(d.to_iast(lemma_slp1)):
+        return [], lemma_slp1
+    for pre in PREFIXES:
+        rest = lemma_slp1[len(pre):]
+        if lemma_slp1.startswith(pre) and rest and d.root(d.to_iast(rest)):
+            return [pre], rest
+    if lemma_slp1.endswith("ay") and d.root(d.to_iast(lemma_slp1[:-2])):      # causative / class 10 stem
+        return [], lemma_slp1[:-2]
+    return [], lemma_slp1
+
+
+_PRONOUN_HEADS = {h for hs in PRONOUNS.values() for h in hs}
+
+
+def _model_head(s: str, lemma: str, tag: str) -> str:
+    """The dictionary headword for one of the model's tokens: a compound member as printed (its stem), else
+    the printed form's own headword when MW has it (a participle such as śruta keeps its entry), else the
+    model's lemma when MW has it, else the rule-based reading of the token."""
+    from . import segmenter
+
+    lem = to_slp1(lemma)
+    if tag.startswith("C") or "Cpd" in segmenter.features(tag).get("Case", ""):
+        st = _stem_ok(s)
+        if st:
+            return st
+    c = _last(s, whole=lem in _PRONOUN_HEADS)          # the pronoun table only where the model says pronoun
+    if c and segmenter.features(tag).get("VerbForm") in ("Part", "Gdv"):
+        return c[0][0]                                 # a participle keeps its own entry (vijñeya, unmukta)
+    if c and (c[0][0] == lem or c[0][1] <= 0.3 or not _stem_ok(lem)):
+        return c[0][0]
+    return _stem_ok(lem) or (c[0][0] if c else lem)
+
+
+def _model_reading(group: list[tuple[str, str, str]]) -> dict:
+    """ByT5-Sanskrit's reading of one printed word, in its sentence, as parts with dictionary headwords."""
+    from . import segmenter
+
+    parts: list[dict] = []
+    for surf, lemma, tag in group:
+        s, lem = to_slp1(surf), to_slp1(lemma)
+        gr = segmenter.english(tag)
+        if segmenter.is_verb(tag):
+            pres, root = _split_root(lem)
+            parts += [{"part": dictionary.to_iast(x), "head": dictionary.to_iast(x), "prefix": True} for x in pres]
+            parts.append({"part": surf, "head": dictionary.to_iast(root), "verb": True, "grammar": [gr] if gr else [],
+                          "with_prefixes": dictionary.to_iast(lem) if pres else None})
+            continue
+        head = _model_head(s, lemma, tag)
+        p = {"part": surf, "head": dictionary.to_iast(head), "grammar": [gr] if gr and gr != "compound member" else []}
+        if segmenter.features(tag).get("VerbForm") in ("Part", "Gdv") and lem != head:
+            p["note"] = f"from √{dictionary.to_iast(_split_root(lem)[1])}"
+        parts.append(p)
+    return {"how": "model", "parts": parts}
+
+
+def analyse(word: str, model_group: list[tuple[str, str, str]] | None = None) -> dict:
     """Up to two ways to read a word as printed, each a list of parts {part, head, entries, verb?, grammar?},
-    best first."""
+    best first. With `model_group` (ByT5-Sanskrit's tokens for this word, read in its sentence: segmenter.py),
+    that reading comes first and the rule-based one is the alternative."""
     s = to_slp1(word)
     if not s:
         return {"word": word, "readings": [], "parts": [], "how": "empty"}
@@ -583,6 +643,10 @@ def analyse(word: str) -> dict:
         if not readings:
             best_c = c
         readings.append(r)
+    if model_group:                                          # the model, in context, first
+        m = _model_reading(model_group)
+        heads = [p["head"] for p in m["parts"] if not p.get("prefix")]
+        readings = [m] + [x for x in readings if [p["head"] for p in x["parts"] if not p.get("prefix")] != heads]
     readings = readings[:2]
     from . import apte
 
@@ -641,11 +705,14 @@ WORD = re.compile(r"[^\s|।॥/,;:.!?()\[\]{}\"'“”‘’0-9०-९\-–—]
 def phrase(text: str, reading: dict | None = None, limit: int = 40) -> dict:
     """Each word of a selected phrase or verse, looked up as `analyse` does, in brief: how it reads, its grammar,
     a short sense per part. With the verse's word-by-word reading, its word comes first, marked as such."""
+    from . import segmenter
+
     by_surface = {to_slp1(w.get("surface", "")): w for w in (reading or {}).get("words", [])}
     words = WORD.findall(text or "")[:limit]
+    grp = segmenter.groups(" ".join(words), words) if words else None     # the model reads the phrase as a whole
     out = []
-    for w in words:
-        a = analyse(w)
+    for k, w in enumerate(words):
+        a = analyse(w, grp[k] if grp else None)
         r = a["readings"][0] if a["readings"] else None
         parts = [x for x in (r or {}).get("parts", []) if not x.get("prefix")]
         out.append({"word": w, "how": a["how"],
@@ -656,5 +723,5 @@ def phrase(text: str, reading: dict | None = None, limit: int = 40) -> dict:
                     "parts": [{"head": x["head"], "verb": bool(x.get("verb")), "gloss": gloss(x), "note": x.get("note")} for x in parts],
                     "more": len(a["readings"]) > 1,
                     "reading": by_surface.get(to_slp1(w))})
-    return {"text": text, "words": out, "truncated": len(WORD.findall(text or "")) > limit,
+    return {"text": text, "words": out, "truncated": len(WORD.findall(text or "")) > limit, "model": bool(grp),
             "credit": dictionary.CREDIT, "licence": dictionary.LICENCE_URL}

@@ -2762,3 +2762,39 @@ def test_keep_claudes_answer_as_a_note(tmp_path, monkeypatch):
     assert notes.update("anna", n["id"], text="my own words")["edited"] is True
     assert "Claude's reading" in notes.as_markdown("anna")
     store.reload()
+
+
+def test_byt5_segmenter_in_the_lookup(tmp_path, monkeypatch):
+    """ByT5-Sanskrit's tokens (given here: CI has no torch) are put back on the printed words despite sandhi
+    (kṣity-ādi, aparāyāś ca, ca + eva, śakrajāla + vat), mapped to dictionary headwords (a gerundive keeps its
+    own entry, with its root noted), and read first; without the model the lookup reads as before."""
+    from librarian import apte, lookup, segmenter
+    from librarian import dictionary as d
+
+    assert segmenter.english("SNNeGd") == "nominative singular neuter (gerundive)"
+    assert segmenter.english("SPr3InPv") == "present passive 3rd person singular" and segmenter.english("Cp") == "compound member"
+    toks = [("kṣiti", "kṣiti", "Cp"), ("ādi", "ādi", "Cp"), ("antam", "anta", "SANe"), ("aparāyāḥ", "apara", "SGF"),
+            ("ca", "ca", ""), ("eva", "eva", ""), ("śakra", "śakra", "Cp"), ("jāla", "jāla", "Cp"), ("vat", "vat", "")]
+    words = ["kṣityādyantaṃ", "aparāyāś", "caiva", "śakrajālavat"]
+    g = segmenter.align(words, toks)
+    assert [[t[0] for t in x] for x in g] == [["kṣiti", "ādi", "antam"], ["aparāyāḥ"], ["ca", "eva"], ["śakra", "jāla", "vat"]]
+    assert segmenter.align(["kṣityādyantaṃ", "viśvam"], toks[:3]) is None          # tokens missing: no reading
+
+    monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
+    lookup._heads.cache_clear()
+    monkeypatch.setattr(lookup, "_kosha", lambda: None)
+    d.build("<L>1<pc>1,1<k1>vijYeya<k2>vijYeya<e>1\n<s>vijYeya</s> ¦ <lex>mfn.</lex> to be known\n<LEND>\n"
+            "<L>2<pc>1,1<k1>jYA<k2>jYA<e>1\n<s>jYA</s> ¦ <ab>cl.</ab> 9. to know\n<LEND>\n"
+            "<L>3<pc>1,1<k1>devI<k2>devI<e>1\n<s>devI</s> ¦ <lex>f.</lex> a goddess\n<LEND>\n")
+    apte.build("")
+    monkeypatch.setattr(segmenter, "available", lambda: True)
+    monkeypatch.setattr(segmenter, "analyse_text", lambda text: [("devi", "devī", "SVF"), ("vijñeyam", "vijñā", "SNNeGd")])
+    r = lookup.phrase("devi vijñeyaṃ")
+    assert r["model"] and [w["how"] for w in r["words"]] == ["model", "model"]
+    v = lookup.analyse("vijñeyaṃ", [("vijñeyam", "vijñā", "SNNeGd")])["readings"][0]
+    assert v["how"] == "model" and v["parts"][0]["head"] == "vijñeya" and v["parts"][0]["note"] == "from √jñā"
+    assert v["parts"][0]["grammar"] == ["nominative singular neuter (gerundive)"]
+    monkeypatch.setattr(segmenter, "available", lambda: False)
+    monkeypatch.setattr(segmenter, "analyse_text", lambda text: None)
+    assert lookup.phrase("devi")["model"] is False                                   # without it: as before
+    lookup._heads.cache_clear()

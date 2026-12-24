@@ -135,18 +135,28 @@ full entries. Nothing is generated in advance: each lookup is made when it is as
    Apte's entries of another class are folded away as "other entries spelled …", and when Apte has none
    that fits (the particle *ca*), the panel says so and opens Monier-Williams instead.
 
-No AI is involved. The forms and grammar come from [vidyut](https://github.com/ambuda-org/vidyut) (MIT),
-which generates Sanskrit by Pāṇini's rules; the split is made over Monier-Williams' own headwords, and
-between candidates the one with the larger dictionary entry is preferred (*ātman* over *ātmanā*). A split
-is still a guess to check against the entries; a word it can't reduce is said to be not found.
+**How the split is made.** Where the server runs it, **ByT5-Sanskrit** reads the word in its sentence (a
+double-clicked word in its passage, a selection or verse as a whole) and says where words and compound
+members divide, with each one's lemma and grammar: *vyapadeṣṭum* is the infinitive of vi-apa √diś,
+*aśakyāsāv* is aśakya + asau, *kṣityādi* is kṣiti + ādi. It is a small model (0.6B parameters; Nehrdich,
+Hellwig and Keutzer, EMNLP 2024, Apache-2.0) trained on the Digital Corpus of Sanskrit, and it runs on the
+server itself: nothing is sent anywhere, so restricted books are read with it too. The panel labels its
+reading *Read in its sentence (ByT5-Sanskrit)*. Each member it finds is then given the dictionary's own
+headword, so a participle keeps its entry (*vijñeya*, "from √jñā"). Every meaning shown is still the
+dictionaries' own: the model splits, it never says what a word means.
 
-How well it does: on the 151 words of the 18 Vijñānabhairava verses read word by word, the first reading
-matches the reading's headwords for 91% (93% counting the second reading). The rules were tuned on those
-same verses, so take that as an upper bound; spot checks on the Spandakārikā, Śivasūtra and Īśopaniṣad were
-of the same quality. What it still misses: a few long compounds with a rare member, and choosing between
-equally possible forms (*ākṛtau*: ākṛti or akṛta) without the sentence's sense. Local AI models were tested
-on this in November 2026 and again with Qwen4 in December: they invent roots and misread exactly the hard
-words (*parāyāḥ* for *parāyana*), so they are not used here.
+Beside it, and wherever ByT5 isn't running, the rule-based reading: forms and grammar from
+[vidyut](https://github.com/ambuda-org/vidyut) (MIT), which generates Sanskrit by Pāṇini's rules, and a split
+over Monier-Williams' own headwords, preferring the candidate with the larger entry (*ātman* over *ātmanā*).
+Either split is a guess to check against the entries; a word that can't be reduced is said to be not found.
+
+How well it does, on the 237 dictionary forms (compound members counted one by one) of the 18
+Vijñānabhairava verses read word by word: with ByT5 reading in context, 78% of the readings' forms are found,
+and 84% of the forms it gives are right; the rule-based reading alone finds 68% and gets 74% right. Most of
+what remains is convention (whether *nādabindu* is one word or two) rather than error. The rules were tuned
+on those same verses, so take the rule-based figure as an upper bound. Large general models were tested on
+the same task in November and December 2026 (Qwen 3.x, Gemma 4, Qwen4): they invent roots and misread
+exactly the hard words (*parāyāḥ* for *parāyana*), so they are not used here.
 
 **Where each passage comes from.** Every passage carries its status: *draft* (machine reading or a first
 transcription, not yet proofread), *proofread* (read against the scan by one person), *validated* (by two),
@@ -307,6 +317,8 @@ indexed in a second into `data/library/dictionaries/mw.sqlite`):
 
 ```sh
 uv run librarian dictionary fetch          # also Apte (CC BY-NC-SA, as MW) and vidyut's word forms (≈77 MB, MIT)
+# ByT5-Sanskrit (optional, reads words in context): AMOCR_SEGMENTER=on and the segmenter extra
+#   uv sync --extra librarian --extra segmenter   # torch + transformers; the model (2.3 GB) downloads once
 uv run librarian dictionary show śakti     # or: dictionary root gam
 uv run librarian dictionary word cakrārūḍham   # a word as printed: its possible splits
 ```
