@@ -1058,7 +1058,7 @@ async function lookupPhrase(text, uid) {
       ${w.grammar ? `<div class="lkgram">${esc(w.grammar)}</div>` : ""}
       ${w.parts.map((p) => `<div class="lkgl">${w.parts.length > 1 || p.verb ? `<i>${p.verb ? "√" : ""}${esc(p.head)}</i>: ` : ""}${esc(p.gloss || "")}${p.note ? ` <span class="muted">(${esc(p.note)})</span>` : ""}</div>`).join("")}
       ${w.reading ? `<div class="lkgl muted">this verse's reading (${esc(ST_[d.reading_status] || d.reading_status || "")}): ${esc(w.reading.gloss || "")}</div>` : ""}</div>`).join("")}
-    <div class="credit">Found without AI: vidyut's grammar and the dictionaries' headwords; the senses are the dictionaries' first ones, in their order. ${esc(d.credit || "")}</div>`;
+    <div class="credit">${d.model ? "Split and grammar read in context by ByT5-Sanskrit (a small model trained on the Digital Corpus of Sanskrit, run on this server)" : "Found without AI: vidyut's grammar and the dictionaries' headwords"}; the senses are the dictionaries' first ones, in their order. ${esc(d.credit || "")}</div>`;
   box.querySelector(".lkx").onclick = lookupClose;
   box.querySelectorAll(".lkrow").forEach((el) => (el.onclick = () => lookupWord(d.words[+el.dataset.i].word, uid, true)));
   $("lkclaude").onclick = () => readWithClaude(text, uid);
@@ -1088,9 +1088,9 @@ async function lookupWord(word, uid, fromPhrase = false) {
     ${r0 ? `<div class="lkread"><div class="muted" style="font-size:12px">In this verse's word-by-word reading (${esc(ST_[d.reading.status] || d.reading.status)}):</div>
       <div><b>${esc(r0.word || r0.surface)}</b>${r0.lemma ? ` · ${esc(r0.lemma)}` : ""}${r0.root ? ` · √${esc(r0.root)}` : ""}${r0.form ? ` · <span class="muted">${esc(r0.form)}</span>` : ""}</div>
       <div>${esc(r0.gloss || "")}</div>${(r0.parts || []).length ? `<div class="muted" style="font-size:13px">${r0.parts.map((x) => esc(x.word) + (x.gloss ? " " + esc(x.gloss) : "")).join(" · ")}</div>` : ""}</div>` : ""}
-    ${d.readings.length ? d.readings.map((r, i) => `<div class="lkr"><div class="lkhead">${i ? "Or perhaps" : d.readings.length > 1 ? "Most likely" : "In the dictionary"}: <b>${label(r)}</b></div>${r.parts.map(part).join("")}</div>`).join("")
+    ${d.readings.length ? d.readings.map((r, i) => `<div class="lkr"><div class="lkhead">${r.how === "model" ? "Read in its sentence (ByT5-Sanskrit)" : i ? "Or perhaps" : d.readings.length > 1 ? "Most likely" : "In the dictionary"}: <b>${label(r)}</b></div>${r.parts.map(part).join("")}</div>`).join("")
       : `<p class="muted">Not found in Monier-Williams, as it is or split into parts.</p>`}
-    <div class="credit">Found without AI: the grammar of the form from vidyut (Pāṇini's rules), the split from the dictionary's own headwords. A split is a guess to check against the entries. ${d.apte_credit ? esc(d.apte_credit) + " (<a href=\"" + esc(d.apte_licence) + "\" target=\"_blank\" rel=\"noopener\">licence</a>). " : ""}${esc(d.credit || "")} (<a href="${esc(d.licence || "#")}" target="_blank" rel="noopener">licence</a>).</div>`;
+    <div class="credit">${d.readings.some((r) => r.how === "model") ? "The split and grammar in its sentence are by ByT5-Sanskrit, a small model trained on the Digital Corpus of Sanskrit, run on this server; the other reading is from vidyut (Pāṇini's rules) and the dictionary's headwords." : "Found without AI: the grammar of the form from vidyut (Pāṇini's rules), the split from the dictionary's own headwords."} The meanings are only the dictionaries' own; a split is a guess to check against the entries. ${d.apte_credit ? esc(d.apte_credit) + " (<a href=\"" + esc(d.apte_licence) + "\" target=\"_blank\" rel=\"noopener\">licence</a>). " : ""}${esc(d.credit || "")} (<a href="${esc(d.licence || "#")}" target="_blank" rel="noopener">licence</a>).</div>`;
   box.querySelector(".lkx").onclick = lookupClose;
   if (fromPhrase && SLOOK.phrase) {
     const back = document.createElement("button"); back.className = "lkback"; back.textContent = "← all the words";

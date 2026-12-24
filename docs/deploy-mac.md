@@ -216,6 +216,21 @@ time 296 pages an hour; 4 together 439, with identical text; 8 together 446; 2 w
 So one worker is the default; `AMOCR_OCR_WORKERS=2` in `server.env` runs more. A deploy restarts the
 workers on the new code; a page being read goes back to the queue when its lease runs out.
 
+## Reading words in context (ByT5-Sanskrit)
+
+The word lookup splits words and compounds better when ByT5-Sanskrit reads them in their sentence
+(docs/librarian.md, "Look up a word"). It runs inside the server, on the Mac's GPU. Once, as the account:
+
+```sh
+echo 'AMOCR_SEGMENTER=on' >> ~/.config/agama-mancha/server.env
+cd ~/agama-mancha && uv sync --extra librarian --extra segmenter    # torch, transformers
+```
+
+Then deploy (or restart the server). The model (chronbmm/sanskrit5-multitask, 2.3 GB) downloads into the
+account's Hugging Face cache the first time and loads in the background at each start (about 15 s); until it
+is ready, lookups use the rule-based reading. `GET /api/librarian/lookup/status` says whether it is ready,
+and why not if it failed. It needs about 3 GB of memory.
+
 ## Reading aloud on the server's Mac
 
 The Librarian's **Read aloud** button (coordinators and admins) queues a work; the voice service reads its

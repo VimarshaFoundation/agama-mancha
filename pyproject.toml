@@ -16,6 +16,8 @@ dependencies = [
 surya = ["surya-ocr>=0.24,<0.25"]
 # The librarian (index + MCP tool over the library): docs/librarian.md.
 librarian = ["lancedb>=0.13", "pyarrow>=15", "mcp>=2.0", "vidyut>=0.4,<0.5"]
+# ByT5-Sanskrit, reading words in context for the lookup (librarian/segmenter.py; AMOCR_SEGMENTER=on).
+segmenter = ["torch>=2.4", "transformers>=4.44"]
 
 [project.scripts]
 amocr = "amocr.cli:main"

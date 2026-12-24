@@ -17,6 +17,7 @@ main() {
   local branch="${AMOCR_DEPLOY_BRANCH:-main}" port="${AMOCR_PORT:-8770}"
   local extras=(--extra librarian)                 # the same extras as run.sh's jobs, or uv removes Surya
   [ "${AMOCR_OCR:-off}" = on ] && extras+=(--extra surya)
+  [ "${AMOCR_SEGMENTER:-off}" = on ] && extras+=(--extra segmenter)   # ByT5-Sanskrit for the word lookup
   cd "$(dirname "$0")/../.."
   mkdir -p data
   exec > >(tee -a data/redeploy.log) 2>&1     # to whoever asked (GitHub's log) and to the Mac's log

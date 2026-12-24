@@ -1182,6 +1182,10 @@ def _librarian_get(parts: list[str], q: dict) -> object:
             return audio.queue_status(one("work") or None)
         except ValueError as e:
             raise LookupError(str(e)) from None
+    if parts == ["lookup", "status"]:                  # whether ByT5-Sanskrit is reading in context here
+        from librarian import segmenter
+
+        return segmenter.status()
     if parts == ["lookup"]:                            # a word as printed → MW entries (no AI); the verse's reading first
         from librarian import dictionary, lookup, words
 
@@ -1195,8 +1199,19 @@ def _librarian_get(parts: list[str], q: dict) -> object:
                 out["reading_status"] = rec.get("status", "ai")
             return out
         word = one("word").strip()[:80]
-        out = lookup.analyse(word)
         uid = one("unit")
+        grp = None
+        if uid:                                        # read in its passage: the model sees the sentence
+            from librarian import segmenter, store
+
+            u = store.get(uid, context=0)
+            if u and segmenter.available():
+                ws = lookup.WORD.findall(u.get("iast") or u.get("text") or "")
+                g = segmenter.groups(" ".join(ws), ws)
+                key = lookup.to_slp1(word)
+                k = next((i for i, w in enumerate(ws) if lookup.to_slp1(w) == key), None)
+                grp = g[k] if g and k is not None else None
+        out = lookup.analyse(word, grp)
         if uid:
             rec = words.get(uid.split("/")[0], uid)
             key = lookup.to_slp1(word)
@@ -1321,6 +1336,9 @@ def serve(port: int = 8791, open_browser: bool = True, page: str | None = None,
           host: str = "127.0.0.1", hosted: bool = False) -> None:
     Handler.works = load_works()
     Handler.hosted = hosted
+    from librarian import segmenter
+
+    segmenter.preload()                                # ByT5-Sanskrit, when AMOCR_SEGMENTER=on: loads in the background
     if host not in ("127.0.0.1", "localhost", "::1") and not hosted:
         raise SystemExit("refusing to serve beyond this machine without --hosted (members only): "
                          "the scans and text are for Vimarsha's internal use")
