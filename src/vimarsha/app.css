@@ -1,0 +1,92 @@
+/* The member site. Colours and type come from theme.css, shared with Agama Mancha. Written for a phone first;
+   the one query at the end is for wider screens. */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+:root { --bar: 56px; --safe: env(safe-area-inset-bottom, 0px); }
+body { color: var(--text); font-size: 17px; line-height: 1.55; padding: 0 0 calc(var(--bar) + var(--safe)); -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { font-family: Raleway, sans-serif; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
+h1 { font-size: 25px; } h2 { font-size: 19px; } h3 { font-size: 17px; }
+p { margin: 0 0 1em; }
+.muted { color: var(--muted); font-size: 15px; }
+.skip { position: absolute; left: -9999px; } .skip:focus { left: 8px; top: 8px; z-index: 99; background: var(--panel); padding: 8px; }
+main { max-width: 760px; margin: 0 auto; padding: 20px 16px 28px; } main:focus { outline: none; }
+
+.top { background: var(--brand); color: var(--brand-ink); padding: env(safe-area-inset-top, 0px) 16px 0; }
+.mark { display: flex; justify-content: center; align-items: baseline; gap: 10px; padding: 10px 0; color: inherit; text-decoration: none; }
+.mark .name { font: 600 15px Raleway, sans-serif; letter-spacing: .14em; text-transform: uppercase; }
+.mark .deva, [lang="sa"] { font-family: "Noto Serif Devanagari", "Devanagari Sangam MN", serif; }
+
+#tabs { position: fixed; inset: auto 0 0; z-index: 20; display: flex; height: calc(var(--bar) + var(--safe)); padding-bottom: var(--safe);
+  background: var(--panel); border-top: 1px solid var(--line); }
+#tabs a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: 12px; color: var(--muted); text-decoration: none; }
+#tabs a::before { content: ""; width: 24px; height: 24px; background: currentColor; -webkit-mask: var(--ic) center/contain no-repeat; mask: var(--ic) center/contain no-repeat; }
+#tabs a[aria-current] { color: var(--accent); font-weight: 600; }
+#tabs [data-tab="home"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linejoin='round'%3E%3Cpath d='M4 11l8-7 8 7v9h-5v-6H9v6H4z'/%3E%3C/svg%3E"); }
+#tabs [data-tab="courses"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linejoin='round'%3E%3Cpath d='M3 5h18v14H3zM10 9l5 3-5 3z'/%3E%3C/svg%3E"); }
+#tabs [data-tab="library"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linejoin='round'%3E%3Cpath d='M12 6c-2-1.500-5-2-9-2v14c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14'/%3E%3C/svg%3E"); }
+#tabs [data-tab="me"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7'/%3E%3C/svg%3E"); }
+
+button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 18px; border-radius: 12px;
+  border: 1px solid var(--accent); background: transparent; color: var(--accent); font: 600 16px/1.2 inherit; font-family: inherit; text-decoration: none; cursor: pointer; text-align: center; }
+button.main, .button.main { background: var(--accent); color: var(--panel); }
+button:disabled { opacity: .5; }
+.wide { width: 100%; }
+input { width: 100%; min-height: 48px; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+label { display: block; margin: 14px 0 4px; font-size: 15px; color: var(--muted); }
+form button { margin-top: 18px; }
+.error { color: var(--accent); min-height: 1.5em; margin-top: 12px; }
+
+.card { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin: 12px 0; color: inherit; text-decoration: none; }
+.card p { margin: 4px 0 0; }
+.card .button { margin-top: 14px; }
+progress { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 6px; margin: 12px 0 4px; border: 0; border-radius: 6px; overflow: hidden; background: var(--line); }
+progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-progress-value { background: var(--accent); } progress::-moz-progress-bar { background: var(--accent); }
+.tag { display: inline-block; font-size: 13px; padding: 2px 10px; border-radius: 99px; background: var(--here); color: var(--here-text); margin: 8px 6px 0 0; }
+
+.chips { display: flex; gap: 8px; overflow-x: auto; margin: 12px -16px 4px; padding: 0 16px 4px; scrollbar-width: none; }
+.chips button { flex: none; min-height: 44px; border-radius: 99px; border-color: var(--line); color: var(--text); font-weight: 400; font-size: 15px; }
+.chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+
+.section { margin: 26px 0 0; } .section h2, .sheet h3 { display: flex; justify-content: space-between; gap: 12px; }
+.steps { list-style: none; margin: 8px 0 0; padding: 0; }
+.steps li + li { border-top: 1px solid var(--line); }
+.steps a, .steps span.row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 4px; color: inherit; text-decoration: none; }
+.steps .row { color: var(--muted); }
+.steps [aria-current] { color: var(--accent); font-weight: 600; }
+.dot { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--rose); display: grid; place-items: center; font-size: 13px; }
+.dot.done { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+
+/* A lesson: the recording edge to edge, then the reading, and one bar for the thumb in place of the tabs. */
+.lesson main { padding-top: 0; } .lesson #tabs, .lesson .top { display: none; }
+.crumb { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 -16px; padding: calc(4px + env(safe-area-inset-top, 0px)) 8px 4px; }
+.crumb a, .crumb button { border: 0; min-height: 44px; padding: 8px; font-size: 15px; font-weight: 500; }
+.crumb a { display: flex; align-items: center; min-width: 0; text-decoration: none; }
+.crumb a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumb button { flex: none; }
+.media { margin: 0 -16px 20px; }
+.media video, .media iframe { display: block; width: 100%; aspect-ratio: 16/9; border: 0; background: #000; }
+.media audio { display: block; width: calc(100% - 32px); margin: 8px 16px; }
+.media figcaption { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 16px 0; font-size: 15px; color: var(--muted); }
+.media figcaption button { flex: none; min-height: 44px; min-width: 60px; padding: 4px 10px; font-size: 15px; }
+.lesson h1 { margin: 4px 0 14px; } .lesson article h2 { margin: 26px 0 8px; }
+article p { font-size: 18px; line-height: 1.65; overflow-wrap: anywhere; }
+.actions { position: fixed; inset: auto 0 0; z-index: 20; background: var(--panel); border-top: 1px solid var(--line); padding: 8px 16px calc(8px + var(--safe)); }
+.actions div { display: flex; gap: 10px; max-width: 728px; margin: 0 auto; } .actions .main { flex: 1; }
+.lesson { padding-bottom: calc(74px + var(--safe)); }
+.sheet { width: 100%; max-width: 760px; max-height: 80dvh; margin: auto auto 0; border: 0; border-radius: 20px 20px 0 0; padding: 16px 16px calc(16px + var(--safe)); background: var(--panel); color: var(--text); overflow-y: auto; }
+.sheet::backdrop { background: rgba(0, 0, 0, .45); }
+.sheet header { position: sticky; top: -16px; display: flex; align-items: center; justify-content: space-between; margin: -16px 0 0; padding: 8px 0; background: var(--panel); }
+.sheet header button { border: 0; } .sheet section { margin-top: 12px; }
+
+@media (min-width: 801px) {
+  body { padding-bottom: 0; }
+  .top { display: flex; align-items: center; justify-content: space-between; padding: 0 28px; }
+  #tabs { position: static; height: auto; padding: 0; background: none; border: 0; gap: 4px; }
+  #tabs a { flex: none; padding: 8px 14px; font-size: 15px; color: var(--brand-ink); border-radius: 99px; } #tabs a::before { display: none; }
+  #tabs a[aria-current] { background: var(--brand-ink); color: #812911; }
+  .lesson .top { display: flex; } .lesson #tabs { display: flex; }
+  main { padding-top: 32px; } h1 { font-size: 30px; }
+  .media { margin: 0 0 24px; } .media video, .media iframe { border-radius: 14px; } .crumb { margin: 0; }
+  .sheet { margin: auto; border-radius: 20px; max-width: 560px; }
+}
