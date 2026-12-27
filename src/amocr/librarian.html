@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Agama Mancha">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Librarian · Agama Mancha</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%23812911%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 text-anchor=%27middle%27 fill=%27%23f0e1da%27 font-family=%27serif%27%3E%E0%A4%86%3C/text%3E%3C/svg%3E">
 <style>
@@ -146,7 +151,33 @@ body.study-open main { margin-right: 444px; max-width: none; }
 .smsg .cites a { font-size: 11px; font-family: ui-monospace, monospace; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; text-decoration: none; }
 #study .sfoot { border-top: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 #sin { width: 100%; min-height: 64px; resize: vertical; }
-@media (max-width: 1100px) { #study { left: 12px; width: auto; top: auto; height: 55vh; } body.study-open main { margin-right: 0; } }
+@media (max-width: 1100px) { #study { left: 12px; width: auto; top: auto; height: 55vh; } body.study-open main { margin-right: 0; padding-bottom: 60vh; } }
+.lkbtn.touch { position: fixed; left: 12px; right: 12px; bottom: calc(12px + var(--tabs, 0px) + var(--safe, 0px)); } .lkbtn.touch button { flex: 1; min-height: 44px; }
+@media (max-width: 800px), (max-height: 500px) {   /* phones: one column; wide tables scroll inside themselves, never the page */
+  header { padding: 8px 12px; } header .grow { display: none; } main { padding: 12px 12px 40px; }
+  #hint { font-size: 12px; }
+  .tabs { flex: 1 1 100%; gap: 2px; padding: 2px; border-radius: 11px; background: var(--here); overflow-x: auto; scrollbar-width: none; }   /* a segmented control */
+  .tabs button { flex: 1 0 auto; padding: 4px 10px; white-space: nowrap; border: 0; background: none; border-radius: 9px; min-height: 32px; font-size: 13px; }
+  .tabs button.on { outline: 0; } main .tabs { flex: 1 1 auto; }
+  .unit { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 8px; }
+  .unit .ref { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding-top: 0; }
+  .unit .ref .pst { margin-top: 0; }
+  .unit.l-com { margin-left: 10px; }
+  .unit .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .unit .acts code { flex-basis: 100%; }
+  .unit .acts a, .wbtn, .lbtn { margin: 0; }
+  .wordsbox { grid-column: 1; min-width: 0; }
+  .nriast, .nrow .acts, .nrow .mynote { margin-left: 0; } .more .hit { margin-left: 6px; }
+  main table { display: block; overflow-x: auto; }
+  .wordsbox table.ed input { min-width: 110px; }
+  .q table, .q tbody { width: 100%; }
+  #wlist table, #wlist tbody { display: block; } #wlist thead { display: none; }
+  #wlist tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 10px; border-bottom: 1px solid var(--line); }
+  #wlist td { border: 0; padding: 0; } #wlist td:first-child, #wlist td:nth-child(5) { flex: 1 1 100%; }
+  #wlist td:nth-child(4)::after { content: " passages"; } #wlist td:last-child { margin-left: auto; }
+  .unit { border-radius: 12px; } .hit, .note { border-radius: 12px; }
+  #study, .lookup { left: 0; right: 0; bottom: 0; width: auto; border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding-bottom: calc(8px + var(--safe)); box-shadow: 0 -8px 30px rgba(0,0,0,.25); }
+  #study { height: 65vh; height: 65dvh; z-index: 45; }
+}
 
 .aloud:empty { display: none; }
 .aloud { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
@@ -570,7 +601,7 @@ function scanLink(book, u) {
 }
 async function renderReader(id, chapter, build) {
   contStop();
-  $("hint").textContent = "Read in context: the cited passage is outlined. Double-click a word to look it up.";
+  $("hint").textContent = "Read in context: the cited passage is outlined. " + (TOUCH ? "Press and hold a word to look it up." : "Double-click a word to look it up.");
   $("main").innerHTML = `<p class="muted">Reading…</p>`;
   const c = await api(`/api/librarian/read?id=${encodeURIComponent(id)}${chapter ? "&chapter=" + encodeURIComponent(chapter) : ""}${build ? "&build=" + encodeURIComponent(build) : ""}`);
   if (c.error) { $("main").innerHTML = `<p class="err">${esc(c.error)}</p>`; return; }
@@ -917,7 +948,8 @@ async function notesWire(work) {
     const host = () => document.getElementById("u-" + b.dataset.notes);
     b.onmousedown = () => {               // the words selected in this passage, kept before the click can clear them
       const sel = window.getSelection(), h = host();
-      b._quote = sel && !sel.isCollapsed && h && h.contains(sel.anchorNode) ? sel.toString().trim().slice(0, 2000) : "";
+      b._quote = sel && !sel.isCollapsed && h && h.contains(sel.anchorNode) ? sel.toString().trim().slice(0, 2000)
+        : TOUCH && ST.focus === b.dataset.notes && ST.quote || "";      // a tap clears a phone's selection first
     };
     b.onclick = (e) => { e.stopPropagation(); notesToggle(b.dataset.notes, work, host(), b._quote || null); b._quote = ""; };
   });
@@ -1097,33 +1129,45 @@ async function lookupWord(word, uid, fromPhrase = false) {
     back.onclick = () => lookupPhrase(SLOOK.phrase.text, SLOOK.phrase.uid); box.prepend(back);
   }
 }
+// A finger can't double-click a word, and selecting by press and hold sends no mouseup: on a phone or tablet
+// the selection itself is watched, one word is enough, and the buttons sit at the bottom of the screen,
+// clear of the system's own Copy menu.
+const TOUCH = matchMedia("(pointer: coarse)").matches;
+const oneWord = (t) => t.trim().replace(/[\s.,;:!?'"“”‘’()\[\]{}।॥|0-9०-९\-–—]+/g, " ").trim().split(" ")[0];
+if (TOUCH) {
+  let timer = null;
+  document.addEventListener("selectionchange", () => { clearTimeout(timer); timer = setTimeout(() => { lookupOffer(); selectionFocus(); }, 350); });
+}
 document.addEventListener("mouseup", (e) => {           // two or more words selected in a passage: offer to look them up
-  if (e.target.closest && e.target.closest(".lookup, .lkbtn, textarea, input")) return;
-  setTimeout(() => {
+  if (TOUCH || (e.target.closest && e.target.closest(".lookup, .lkbtn, textarea, input"))) return;
+  setTimeout(lookupOffer, 10);
+});
+function lookupOffer() {
     lookupBtnClose();
     const sel = window.getSelection(); if (!sel || sel.isCollapsed) return;
     const t = sel.toString().trim();
     const host = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
     const sa = host && host.closest(".deva, .iast, .nriast, .nrtext");
-    if (!sa || !/\s/.test(t) || t.length > 6000) return;
+    const single = !/\s/.test(t);
+    if (!sa || host.closest(".lookup") || (single && !(TOUCH && oneWord(t))) || t.length > 6000) return;
     const lang = sa.getAttribute("lang"); if (lang && !/^sa/.test(lang)) return;
     const u = host.closest("[id^='u-']"), r = sel.getRangeAt(0).getBoundingClientRect();
     const b = document.createElement("div"); b.className = "lkbtn";
-    b.innerHTML = `<button data-a="look" title="Each word: how it reads, its grammar, its dictionary senses (no AI, at once)">Look up these words</button><button data-a="claude" title="Your own Claude reads the selection word by word in context and explains it (Study with Claude)">Read with Claude</button>`;
-    b.style.left = `${Math.max(8, r.left + window.scrollX)}px`; b.style.top = `${r.bottom + window.scrollY + 6}px`;
+    b.innerHTML = `<button data-a="look" title="Each word: how it reads, its grammar, its dictionary senses (no AI, at once)">${single ? "Look up this word" : "Look up these words"}</button><button data-a="claude" title="Your own Claude reads the selection word by word in context and explains it (Study with Claude)">Read with Claude</button>`;
+    if (TOUCH) b.classList.add("touch");
+    else { b.style.left = `${Math.max(8, r.left + window.scrollX)}px`; b.style.top = `${r.bottom + window.scrollY + 6}px`; }
     b.onmousedown = (ev) => ev.preventDefault();
     const uid = u ? u.id.slice(2) : null;
-    b.querySelector("[data-a=look]").onclick = () => lookupPhrase(t, uid);
+    b.querySelector("[data-a=look]").onclick = () => single ? lookupWord(oneWord(t), uid) : lookupPhrase(t, uid);
     b.querySelector("[data-a=claude]").onclick = () => readWithClaude(t, uid);
     document.body.append(b); SLOOK.btn = b;
-  }, 10);
-});
+}
 document.addEventListener("dblclick", (e) => {
   const host = e.target.closest && e.target.closest(".deva, .iast, .nriast, .nrtext");
   if (!host || e.target.closest("textarea, input, .lookup, header")) return;
   const lang = host.getAttribute("lang");
   if (lang && !/^sa/.test(lang)) return;                 // the dictionary is Sanskrit's: not a Hindi commentary
-  const w = (window.getSelection().toString() || "").trim().replace(/[\s.,;:!?'"“”‘’()\[\]{}।॥|0-9०-९\-–—]+/g, " ").trim().split(" ")[0];
+  const w = oneWord(window.getSelection().toString() || "");
   if (!w || w.length > 80) return;
   const u = e.target.closest("[id^='u-']");
   lookupWord(w, u ? u.id.slice(2) : null);
@@ -1198,19 +1242,20 @@ function setFocus(id, quote = null) {
   if (ST.open) studyLoad();        // the conversation follows the work in focus
 }
 // Selecting words in the reader makes them the subject of the next question.
-document.addEventListener("mouseup", () => {
+document.addEventListener("mouseup", () => { if (!TOUCH) selectionFocus(); });
+function selectionFocus() {
   const sel = window.getSelection(), t = sel ? sel.toString().trim() : "";
   if (!t || !sel.anchorNode) return;
   const u = (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement).closest(".unit");
   if (u && t.length <= 2000) setFocus(u.id.slice(2), t);
-});
+}
 function studyToggle(open) {
   ST.open = open ?? !ST.open;
   $("study").classList.toggle("open", ST.open); document.body.classList.toggle("study-open", ST.open);
   // below the page's tabs when they are in view; at the window's top when the reader has scrolled past them
   document.documentElement.style.setProperty("--study-top", Math.round(Math.max(12, $("main").getBoundingClientRect().top + 4)) + "px");
   clearInterval(ST.timer);
-  if (ST.open) { studyLoad(); ST.timer = setInterval(studyLoad, 3000); $("sin").focus(); }
+  if (ST.open) { studyLoad(); ST.timer = setInterval(studyLoad, 3000); if (!TOUCH) $("sin").focus(); }   // no keyboard over the text until asked for
   store.set("study", ST.open ? "1" : "");
 }
 const fmt = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");

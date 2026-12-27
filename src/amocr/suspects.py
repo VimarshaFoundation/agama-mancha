@@ -256,16 +256,14 @@ def score(reasons: list[str]) -> int:
 def page_suspects(work: Work, page: int, text: str, types: list[str] | None = None, min_score: int = 2) -> list[dict]:
     """The lines of a page being proofread that are worth a second look, scored as the proofreader
     types: [{line, score, notes[], words[]}] for lines scoring min_score or more. Tesseract's reading
-    is compared only while the lines still match the engine's (boxes are per engine line)."""
+    is compared where the line's place on the scan is known."""
     m = book_model(work, max_age=300)
     rows = [ln for ln in text.split("\n") if ln.strip()]
-    d = pat.draft(work, page)
-    boxes = (d or {}).get("boxes") or []
-    tess = _tess_lines(work, page) if len(boxes) == len(rows) else []
+    boxes, tess = pat.line_boxes(work, page, text), _tess_lines(work, page)
     out = []
     for k, line in enumerate(rows):
         typ = types[k] if types and k < len(types) else "other"
-        r = score_line(m, line, typ, boxes[k] if tess else None, tess)
+        r = score_line(m, line, typ, boxes[k], tess)
         s = score(r["reasons"])
         if s >= min_score:
             out.append({"line": k + 1, "score": s, "notes": r["notes"], "words": r["words"]})

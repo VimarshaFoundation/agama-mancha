@@ -14,6 +14,7 @@ src/amocr/
   claude_session.py  Claude as an engine inside Claude Code: packets, result.json schema, import
   claude_review.py   review and screen modes: numbered line sheets, apply corrections
   patterns.py        rules learned from corrections (on every save); fixes suggested on their pages in Proofread
+  linematch.py       which box on the scan each line of text is in, matched by text (viewer.html, alignLines, does the same)
   suspects.py        lines worth a second look, scored from the text alone
   brief.py           the book's brief and glossary
   chat.py            the viewer's chat panel, answered from a Claude Code session

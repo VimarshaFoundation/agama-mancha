@@ -130,6 +130,18 @@ relearned from one book to the next. From top to bottom:
    it), the note, **Save**, **Save and next**, **Check with Claude**, **Ask someone**. This bar stays at the
    bottom of the text pane while you scroll, so you never have to scroll down to save.
 
+**On a phone** the same view shows the page as **cards, one per line**: the printed line enlarged (folded
+in two or more pieces if it is long), and its text right under it, with the same tags, highlights and
+suggested fixes. Tap the text to edit it: the hard characters, romanised typing, *Check with Claude*, *Ask
+someone*, *Add a line below* and *Delete line* open under that line. Return splits a line; Backspace at its
+start joins it to the one above. Tap the printed line to see it on the whole scan. The bar at the top opens
+all the pages (▦), turns pages, jumps to the next line worth a second look (⚑) and saves; **⋯** opens the menu
+(book, Corrections, View, Compare, image, Chat, Lines). The sections are tabs at the bottom, and Sign out is under
+your name. To open the site like an app: in Safari, **Share → Add to Home Screen**. **Save as** is at the end of the page. Fitting line boxes (**Lines**) is easier on a computer.
+
+The box on the scan, and the image on a card, are found by comparing your line with the engines' reading of
+each place, so a heading cut in two or a missing line doesn't shift the rest. A card says so when no place was found.
+
 The tags are always one of: `header` (with `ch N` on a chapter heading),
 `verse` (with its number on the last line), `comm.` (with `→ N`, the verse it
 explains, on its last line), `footnote N`, `colophon`, `signature`. The

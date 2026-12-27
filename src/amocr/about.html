@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Agama Mancha">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>About · Agama Mancha</title>
 <meta name="description" content="Agama Mancha, a project of the Vimarsha Foundation: a reliable source of the āgamas and a place to study them slowly. By invitation only.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%23812911%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 text-anchor=%27middle%27 fill=%27%23f0e1da%27 font-family=%27serif%27%3E%E0%A4%86%3C/text%3E%3C/svg%3E">
@@ -220,7 +225,7 @@ footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line);
 // Signed in: the usual sections in the bar, and the button goes to the Library.
 fetch("/api/me").then((r) => r.ok ? r.json() : null).then((me) => {
   if (!me || !me.name) return;
-  document.getElementById("nav").innerHTML = '<a href="/about" aria-current="page">About</a><a href="/library">Library</a><a href="/proofread">Proofreading</a><a href="/librarian">Librarian</a>';
+  document.getElementById("nav").innerHTML = '<a href="/about" aria-current="page">About</a><a href="/library">Library</a><a href="/proofread">Proofreading</a><a href="/librarian">Librarian</a><a href="/account" class="ph">Account</a>';
   const cta = document.getElementById("cta"); cta.textContent = "Go to the Library"; cta.href = "/library";
 }).catch(() => {});
 </script>

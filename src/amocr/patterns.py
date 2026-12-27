@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import config as cfgmod
-from . import members
+from . import linematch, members
 from .catalog import Work
 
 BASES = ("surya-2.5-", "tesseract-")
@@ -69,27 +69,33 @@ def best_reading(work: Work, page: int) -> tuple[str, dict] | None:
     return None
 
 
+def line_boxes(work: Work, page: int, text: str, best: tuple[str, dict] | None = None) -> list[list | None]:
+    """The box on the scan of each non-blank line of `text`, or None where no place was found: matched by
+    their text (linematch) to the best reading's lines when they have boxes, else to the base engine's. best: the page's best_reading, if already read."""
+    best = best or best_reading(work, page)
+    lines = best[1].get("lines") or [] if best else []
+    if not lines or not all(ln.get("bbox") for ln in lines):
+        base = base_result(work, page)
+        lines = base[1].get("lines") or [] if base else []
+    return linematch.match([ln for ln in text.split("\n") if ln.strip()], lines)
+
+
 def draft(work: Work, page: int) -> dict | None:
     """The text a proofreader works on, the same as the viewer's Proofread starts from:
-    saved ground truth, else the best reading. Boxes come from that reading's lines when it
-    has them, else from the base engine's."""
+    saved ground truth, else the best reading. `boxes`: one for each non-blank line (line_boxes)."""
     t, m = gt_paths(work, page)
-    best, base = best_reading(work, page), base_result(work, page)
-
-    def boxes_of(rec):
-        return [ln.get("bbox") for ln in (rec.get("lines") or [])]
-
-    boxes = boxes_of(best[1]) if best and all(boxes_of(best[1])) and boxes_of(best[1]) else (boxes_of(base[1]) if base else [])
     if t.exists():
+        text = t.read_text(encoding="utf-8")
         meta = json.loads(m.read_text(encoding="utf-8")) if m.exists() else {}
         from . import ladder
 
         # "verified" here means: leave the page alone (a person checked every line, or it has no text).
-        return {"text": t.read_text(encoding="utf-8"), "source": "groundtruth",
+        return {"text": text, "source": "groundtruth",
                 "verified": ladder.of(meta) in ("proofread", "validated", "blank"),
-                "meta": meta, "boxes": boxes}
+                "meta": meta, "boxes": line_boxes(work, page, text)}
+    best = best_reading(work, page)
     if best:
-        return {"text": best[1]["text"], "source": best[0], "verified": False, "meta": {}, "boxes": boxes}
+        return {"text": best[1]["text"], "source": best[0], "verified": False, "meta": {}, "boxes": line_boxes(work, page, best[1]["text"], best)}
     return None
 
 
