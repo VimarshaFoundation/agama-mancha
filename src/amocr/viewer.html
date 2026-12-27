@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Agama Mancha">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Proofreading · Agama Mancha</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%23812911%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 text-anchor=%27middle%27 fill=%27%23f0e1da%27 font-family=%27serif%27%3E%E0%A4%86%3C/text%3E%3C/svg%3E">
 <style>
@@ -217,7 +222,73 @@ i.wn { position: absolute; top: -6px; right: -6px; min-width: 15px; height: 15px
 .rules { font-size: 13px; border-collapse: collapse; width: 100%; }
 .rules td { border-bottom: 1px solid var(--line); padding: 2px 6px; vertical-align: top; }
 .draftnote { background: var(--low); color: var(--low-text); border-radius: 6px; padding: 4px 8px; margin-bottom: 8px; font-size: 13px; }
-@media (max-width: 800px) { main { grid-template-columns: 1fr; } #imgpane { border-right: 0; border-bottom: 1px solid var(--line); max-height: 50vh; } header { padding: 8px 16px; } }
+/* Phones: the page scrolls as a whole under one slim bar; the rest of the tools open with ⋯. Proofread shows the
+   page as cards (drawCards): each printed line enlarged, its text right under it. PHONE in the script is the same query. */
+#more, #mnext, #msave, #mpages, #sheet, #sheetback, #cards, #scanx { display: none; }
+@media (max-width: 800px), (max-height: 500px) {
+  html, body { height: auto; } body { background: var(--panel); }
+  main { display: block; } .pane { overflow: visible; }
+  body.cards, body.cards #textpane { background: var(--bg); }
+  body .brand { display: contents; } body .brand .mark { display: none; }          /* the bar with the page is the title here */
+  header { padding: 6px 10px; gap: 6px; }
+  #topbar { position: sticky; top: 0; z-index: 6; flex-wrap: nowrap; gap: 0; padding: 4px 6px; padding-top: calc(4px + env(safe-area-inset-top, 0px));
+    background: color-mix(in srgb, var(--panel) 90%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+  #topbar button { display: block; border: 0; background: none; color: var(--accent); min-width: 40px; min-height: 42px; padding: 0 8px; font-size: 16px; }
+  #topbar button.on { background: var(--here); }
+  #page { flex: 0 1 auto; width: auto; min-width: 0; border: 0; background-color: transparent; font-weight: 600; padding: 0 22px 0 4px; background-position: right 6px center; }
+  #topbar .grow { display: none; } #more { margin-left: auto; } #zoom-lb, #status { display: none; }
+  body:not(.cards) #mnext, body:not(.cards) #msave { display: none !important; } #msave { font-weight: 600; }
+  #modebar { display: none; } body:has(#m-view.on) #modebar, body:has(#m-diff.on) #modebar { display: flex; } #modebar select { flex: 1; min-width: 0; }
+  /* the menu (⋯): the toolbar's own controls, moved into a sheet by placeTools */
+  #sheetback { display: block; position: fixed; inset: 0; z-index: 47; background: rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: opacity .22s; }
+  #sheet { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 48; max-height: 86vh; overflow: auto; padding: 8px 16px calc(18px + var(--safe)); visibility: hidden;
+    background: var(--panel); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.3); transform: translateY(102%); transition: transform .26s cubic-bezier(.2,.8,.2,1), visibility 0s .26s; }
+  body.tools #sheetback { opacity: 1; pointer-events: auto; } body.tools #sheet { transform: none; visibility: visible; transition: transform .26s cubic-bezier(.2,.8,.2,1); }
+  #sheet .grab { width: 38px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 10px; }
+  #sheet .lab { font-size: 12px; color: var(--muted); margin: 12px 4px 5px; }
+  #sheet select, #sheet input { width: 100%; min-height: 44px; }
+  #sheet .list { border-radius: 12px; background: var(--bg); overflow: hidden; }
+  #sheet .list button { display: flex; width: 100%; min-height: 46px; align-items: center; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 0 14px; font-size: 16px; text-align: left; }
+  #sheet .list button:last-child { border-bottom: 0; } #sheet .list button.on { color: var(--accent); font-weight: 600; } #sheet .list button.on::after { content: "✓"; margin-left: auto; }
+  #sheet .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; } #sheet .tiles button { min-height: 50px; border: 0; background: var(--here); color: var(--here-text); border-radius: 12px; }
+  #imgpane { overflow: auto; position: sticky; top: calc(50px + env(safe-area-inset-top, 0px)); z-index: 4; height: 34vh; height: 34dvh; border-right: 0; border-bottom: 2px solid var(--line); }
+  #imgwrap { margin: 0 auto; }
+  body:has(#linebar.on) #imgpane { height: 60vh; height: 60dvh; }
+  body:has(#m-grid.on) #imgpane, body:has(#m-corr.on) #imgpane { display: none; }   /* these are about the book, not this page */
+  #linebar { padding: 6px 12px; }
+  table.corr, table.corr tbody { display: block; } table.corr tr { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+  table.corr td { border: 0; padding: 0; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  #textpane { padding: 10px 10px 24px; } .actbar { position: static; box-shadow: none; margin: 14px 0 0; padding: 8px 0 0; }
+  #chat { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 65vh; height: 65dvh; border-radius: 16px 16px 0 0; border-width: 1px 0 0; z-index: 45; padding-bottom: var(--safe); }
+  body.chat-open main { margin-right: 0; }
+
+  body.cards #cards { display: block; } html:has(body.cards) { overflow-anchor: none; }
+  body.cards:not(:has(#linebar.on)) #imgpane { display: none; }
+  body.cards .ed { position: absolute; left: -9999px; width: 300px; height: 60px; overflow: hidden; }   /* still the page's text: the cards edit it */
+  body.cards .sushint, body.cards .keys, body.cards .howto, body.cards #checkline, body.cards #asksomeone, body.cards #textpane > .pal, body.cards #textpane > .rom { display: none; }
+  body.cards .pfix .fxrow + .fxrow, body.cards .pfix [data-fxall] { display: none; }   /* each is on its own card */
+  body.cards #saved:not(:empty) { position: fixed; left: 12px; right: 12px; bottom: calc(12px + var(--tabs) + var(--safe)); z-index: 41; padding: 11px 14px; border-radius: 12px; background: var(--text); color: var(--panel); }
+  body.cards.scan #imgpane { display: block !important; position: fixed; inset: 0; height: auto; z-index: 45; }
+  body.cards.scan #imgwrap { width: 230% !important; }
+  body.cards.scan #scanx { display: block; position: fixed; right: 16px; bottom: calc(16px + var(--safe)); z-index: 46; padding: 11px 20px; border-radius: 999px; }
+  .actbar { background: none; border: 0; } .actbar .ladder { border: 0; border-radius: 14px; background: var(--panel); padding: 8px 14px 10px; } .actbar .ladder label { min-height: 34px; align-items: center; } .actbar #note { background: var(--panel); flex-basis: 100% !important; }
+  .actbar #save, .actbar #savenext { flex: 1; min-height: 46px; } .actbar #savenext { background: var(--accent); color: var(--panel); border-color: var(--accent); font-weight: 600; }
+}
+.card { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 14px; margin: 0 0 12px; background: var(--panel); overflow: hidden; scroll-margin: 64px; }
+.card.on { border-color: var(--accent); }
+.card.flag { border-left-color: var(--sus); } .card.low:not(.flag) { border-left-color: #d9a400; } .card.fix:not(.flag) { border-left-color: var(--fix); }
+.card .chead { display: flex; gap: 8px; align-items: baseline; padding: 4px 8px 2px; font-size: 12px; color: var(--muted); }
+.card .chead b { color: var(--text); }
+.card .strip { background: #fff; padding: 2px 4px; cursor: zoom-in; } .card .strip canvas { display: block; max-width: 100%; }
+.card .nostrip { padding: 4px 8px; font-size: 12px; color: var(--muted); }
+.card textarea { display: block; width: 100%; min-height: 0; resize: none; overflow: hidden; border: 0; border-radius: 0; background: transparent; padding: 6px 8px; font-size: 19px !important; line-height: 1.7; }
+.card .cnote { padding: 0 8px 6px; font-size: 13px; } .card .cnote:empty { display: none; }
+.card .cnote del { background: var(--del); color: var(--del-text); } .card .cnote ins { background: var(--ins); color: var(--ins-text); text-decoration: none; }
+#ctools { padding: 6px 8px 8px; border-top: 1px solid var(--line); }
+#ctools .pal { flex-wrap: nowrap; overflow-x: auto; } #ctools .pal button { flex: none; min-width: 38px; }
+#ctools .cacts { display: flex; flex-wrap: wrap; gap: 6px; } #ctools .cacts button { font-size: 13px; }
+.cgap { height: 8px; }
+#lineed.adding { touch-action: none; }
 </style>
 <link rel="stylesheet" href="/theme.css">
 <script src="/me.js" defer></script>
@@ -230,19 +301,23 @@ i.wn { position: absolute; top: -6px; right: -6px; min-width: 15px; height: 15px
   <span class="by">Vimarsha Foundation · for internal use</span>
   <nav aria-label="Sections"><a href="/about">About</a><a href="/library">Library</a><a href="/proofread" aria-current="page">Proofreading</a><a href="/librarian">Librarian</a></nav>
 </div>
-<header>
+<header id="topbar">
+  <button id="mpages" aria-label="All pages of the book" title="All pages">▦</button>
   <select id="work" aria-label="Work"></select>
   <button id="prev" title="Previous page (←)">◀</button>
   <select id="page" aria-label="Page"></select>
   <button id="next" title="Next page (→)">▶</button>
-  <span class="muted">zoom</span><input id="zoom" type="range" min="40" max="500" value="100" aria-label="Image zoom">
+  <button id="mnext" title="The next line worth a second look" aria-label="Next line worth a second look">⚑</button>
+  <button id="msave" title="Save the page with the status chosen under the text">Save</button>
+  <button id="more" aria-label="More tools" aria-expanded="false">⋯</button>
+  <span class="muted" id="zoom-lb">zoom</span><input id="zoom" type="range" min="40" max="500" value="100" aria-label="Image zoom">
   <select id="imgfx" aria-label="Image" title="How the scan is shown (for faded or dark pages and leaves)"><option value="">Image: normal</option><option value="contrast(1.8)">More contrast</option><option value="brightness(1.35) contrast(1.4)">Brighter</option><option value="grayscale(1) contrast(2.2)">Strong contrast</option><option value="invert(1) contrast(1.3)">Invert</option></select>
   <button id="linesbtn" title="Check where each written line is on the image: move, add, split, join or delete boxes, then confirm (what the box beside the text follows, and what a manuscript's models learn from)">Lines</button>
   <span class="grow"></span>
   <button id="chatbtn" title="Ask Claude, or have the local AI make a change you describe">Chat</button>
   <button id="theme" title="Toggle theme">◐</button>
 </header>
-<header>
+<header id="modebar">
   <button id="m-edit" class="on">Proofread</button>
   <button id="m-grid" title="Every page of the book, coloured by status">Pages</button>
   <button id="m-corr" title="Every change made to the book's text, line by line: who made it, when and how">Corrections</button>
@@ -254,6 +329,12 @@ i.wn { position: absolute; top: -6px; right: -6px; min-width: 15px; height: 15px
   <span class="grow"></span>
   <span id="status" class="muted"></span>
 </header>
+<div id="sheetback"></div>
+<div id="sheet" role="dialog" aria-label="Menu"><div class="grab"></div>
+  <div class="lab">Book</div><div data-put="work"></div>
+  <div class="lab">Show</div><div class="list" data-put="m-edit m-grid m-corr m-view m-diff"></div>
+  <div class="lab">Scan</div><div data-put="imgfx zoom" style="display:grid;gap:8px"></div>
+  <div class="tiles" data-put="chatbtn linesbtn theme"></div></div>
 <div id="linebar" role="toolbar" aria-label="Line positions">
   <b id="lcount"></b>
   <button id="ladd" title="Draw a new box: drag across a line on the image">Add</button>
@@ -280,6 +361,7 @@ i.wn { position: absolute; top: -6px; right: -6px; min-width: 15px; height: 15px
 <main>
   <div class="pane" id="imgpane"><div id="imgwrap"><img id="img" alt="Page scan"><div id="box"></div><div id="lineed" aria-label="Line boxes"></div></div></div>
   <div class="pane" id="textpane"></div>
+  <button id="scanx">Close the scan</button>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -302,9 +384,26 @@ $("theme").onclick = () => { const cur = document.documentElement.dataset.theme 
 $("zoom").value = store.get("zoom") || 100;
 const applyZoom = () => { $("imgwrap").style.width = $("zoom").value + "%"; store.set("zoom", $("zoom").value); };
 $("zoom").oninput = applyZoom; applyZoom();
+// A phone (or a very narrow window): Proofread as cards, one per line. The same query as in the styles.
+const PHONE = matchMedia("(max-width: 800px), (max-height: 500px)");
+// On a phone the toolbars' controls sit in the menu sheet (⋯); elsewhere they go back to their own places.
+const PLACES = [...document.querySelectorAll("#sheet [data-put]")].flatMap((to) => to.dataset.put.split(" ").map((id) => {
+  const el = $(id), home = document.createComment(id); el.before(home); return { el, home, to }; }));
+const placeTools = () => PLACES.forEach((p) => (PHONE.matches ? p.to.append(p.el) : p.home.after(p.el)));
+placeTools();
+PHONE.addEventListener("change", () => { sheet(false); placeTools(); if (S.pages) pageOptions(); if (S.mode === "edit") render(); });
+function sheet(open) { document.body.classList.toggle("tools", open); $("more").setAttribute("aria-expanded", open); }
+$("more").onclick = () => sheet(true);
+$("sheetback").onclick = () => sheet(false);
+$("sheet").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && b.id !== "theme" || e.target.className === "grab") sheet(false); });
+$("sheet").addEventListener("change", (e) => { if (e.target.id === "work") sheet(false); });
+$("mpages").onclick = () => $(S.mode === "grid" ? "m-edit" : "m-grid").click();
+$("mnext").onclick = () => S.edit && S.edit.jump(1);
+$("msave").onclick = () => S.edit && S.edit.saveHere();
+$("scanx").onclick = () => document.body.classList.remove("scan");
 $("imgfx").value = store.get("imgfx") || "";
 const applyFx = () => { $("img").style.filter = $("imgfx").value; store.set("imgfx", $("imgfx").value); };
-$("imgfx").onchange = applyFx; applyFx();
+$("imgfx").onchange = () => { applyFx(); if (S.edit) S.edit.strips(); }; applyFx();
 
 async function init() {
   const works = await api("/api/works");
@@ -379,12 +478,12 @@ async function loadPage(page) {
 }
 
 function pageOptions() {
-  $("page").innerHTML = S.pages.map((p) => `<option value="${p.page}">${S.simple
+  $("page").innerHTML = S.pages.map((p) => `<option value="${p.page}">${PHONE.matches ? `Page ${p.page}` : S.simple
     ? `Page ${p.page}${p.groundtruth ? " · saved" : ""}`
     : `p${p.page} · ${p.engines.length} output${p.engines.length === 1 ? "" : "s"}${p.groundtruth ? " · GT" : ""}`}</option>`).join("");
   if (S.page) $("page").value = S.page;
 }
-function setMode(m) { S.mode = m; for (const k of ["view", "diff", "edit", "grid", "corr"]) $("m-" + k).classList.toggle("on", k === m); render(); }
+function setMode(m) { S.mode = m; $("mpages").classList.toggle("on", m === "grid"); for (const k of ["view", "diff", "edit", "grid", "corr"]) $("m-" + k).classList.toggle("on", k === m); render(); }
 $("m-view").onclick = () => setMode("view");
 $("m-diff").onclick = () => setMode("diff");
 $("m-edit").onclick = () => setMode("edit");
@@ -557,6 +656,7 @@ $("lineed").addEventListener("pointerdown", (e) => {
   const hits = document.elementsFromPoint(e.clientX, e.clientY).map((n) => n.closest && n.closest(".lb")).filter(Boolean);
   const el = hits.find((n) => +n.dataset.i === LE.sel) || hits[0] || null;
   e.preventDefault();
+  if (e.pointerType !== "mouse" && (LE.adding || el)) $("lineed").setPointerCapture(e.pointerId);   // the box under the finger is redrawn as it moves
   if (LE.adding || !el) {                    // draw a new box
     if (!LE.adding && !el) { LE.sel = -1; linesDraw(); return; }
     const start = [x, y]; let made = -1;
@@ -566,11 +666,11 @@ $("lineed").addEventListener("pointerdown", (e) => {
       LE.sel = made; LE.dirty = true; linesDraw();
     };
     const up = () => {
-      removeEventListener("pointermove", move); removeEventListener("pointerup", up);
+      removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
       if (made >= 0) { const b = LE.lines[made]; if (b[2] - b[0] < 8 || b[3] - b[1] < 8) LE.lines.splice(made, 1); }
       LE.lines.sort((a, b) => midY(a) - midY(b)); LE.adding = false; linesDraw();
     };
-    addEventListener("pointermove", move); addEventListener("pointerup", up);
+    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
     return;
   }
   // On a box: select it; drag near an edge to move that edge, elsewhere to move the box; the round
@@ -585,15 +685,16 @@ $("lineed").addEventListener("pointerdown", (e) => {
     LE.lines[i] = linesDragged(orig, edge, dx, dy); LE.dirty = true; linesDraw();
   };
   const up = () => {
-    removeEventListener("pointermove", move); removeEventListener("pointerup", up);
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
     if (moved) { const keep = LE.lines[i]; LE.lines.sort((a, b) => midY(a) - midY(b)); LE.sel = LE.lines.indexOf(keep); linesDraw(); }
   };
-  addEventListener("pointermove", move); addEventListener("pointerup", up);
+  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
 });
 // Which part of box b the image point (x, y) is on: its top or bottom edge (which slant with the box),
-// its left or right end, or the middle; within 8 screen pixels.
+// its left or right end, or the middle; within 8 screen pixels,
+// but never more than a third of its height, so a thin box (a phone, a small zoom) can still be moved.
 function linesEdge(b, x, y) {
-  const img = $("img"), tol = 8 * img.naturalWidth / Math.max(1, img.clientWidth);
+  const img = $("img"), tol = Math.min(8 * img.naturalWidth / Math.max(1, img.clientWidth), (b[3] - b[1]) / 3);
   const along = (x - b[0]) / Math.max(1, b[2] - b[0]), top = b[1] + slantOf(b) * along, bot = b[3] + slantOf(b) * along;
   return Math.abs(y - top) < tol ? "t" : Math.abs(y - bot) < tol ? "b" : Math.abs(x - b[0]) < tol ? "l" : Math.abs(x - b[2]) < tol ? "r" : "m";
 }
@@ -707,6 +808,51 @@ function readingName(l) {
   if (l.startsWith("tesseract")) { const t = l.match(/^tesseract-([a-z+]+)/); return `Tesseract${t ? " (" + t[1] + ")" : ""}`; }
   return l;
 }
+// Which box each line of text is in. Counting alone goes wrong for the rest of the page once an engine cuts one
+// printed line into two boxes (a heading and its page number) or misses a line, so lines are matched to the
+// boxes' own readings, in order; with nothing to go by (boxes without text, an empty page), they are counted.
+const BIGRAMS = new Map();
+function bigrams(t) {
+  let g = BIGRAMS.get(t);
+  if (!g) {
+    const c = t.replace(/[\s।॥|.,;:'"’‘“”\-–—]/g, ""); g = new Map();
+    for (let i = 0; i < c.length - 1; i++) { const b = c.slice(i, i + 2); g.set(b, (g.get(b) || 0) + 1); }
+    g.n = Math.max(0, c.length - 1);
+    if (BIGRAMS.size > 3000) BIGRAMS.clear();
+    BIGRAMS.set(t, g);
+  }
+  return g;
+}
+function likeness(a, b) {
+  const x = bigrams(a), y = bigrams(b); if (!x.n || !y.n) return a.replace(/\s/g, "") === b.replace(/\s/g, "") ? 1 : 0;
+  let k = 0; for (const [g, n] of x) k += Math.min(n, y.get(g) || 0);
+  const d = 2 * k / (x.n + y.n);
+  return d < 0.4 ? 0 : d;                                       // below this it is chance, and the count decides
+}
+function alignLines(texts, B, off = []) {                        // off[i]: line i is a mark that may have no box (a folio number)
+  if (!B.some((b) => b.text)) { let p = 0; return texts.map((_, i) => (off[i] ? null : B[p++] || null)); }
+  const side = (a, b) => { const h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]); return h > 0.5 * Math.min(a[3] - a[1], b[3] - b[1]) && (a[2] <= b[0] || b[2] <= a[0]); };
+  const pair = B.map((b, j) => {                                // this box and the next, when they are on one printed line
+    const c = B[j + 1]; if (!c || !side(encl(b.bbox), encl(c.bbox))) return null;
+    const [l, m] = b.bbox[0] <= c.bbox[0] ? [b, c] : [c, b], x = encl(l.bbox), y = encl(m.bbox);
+    return { text: l.text + " " + m.text, conf: Math.min(b.conf, c.conf), bbox: [x[0], Math.min(x[1], y[1]), y[2], Math.max(x[3], y[3])] };
+  });
+  const n = texts.length, m = B.length, SKIP = 0.6, F = Array.from({ length: n + 1 }, () => new Float64Array(m + 1)), W = Array.from({ length: n + 1 }, () => new Uint8Array(m + 1));
+  for (let i = n; i >= 0; i--) for (let j = m; j >= 0; j--) {
+    if (i === n) { F[i][j] = (m - j) * SKIP; W[i][j] = 3; continue; }
+    let best = Infinity, w = 0;
+    const take = (c, k) => { if (c < best - 1e-9) { best = c; w = k; } };
+    if (j < m) take(1 - likeness(texts[i], B[j].text) + F[i + 1][j + 1], 1);
+    if (j < m - 1 && pair[j]) take(1 - likeness(texts[i], pair[j].text) + F[i + 1][j + 2], 2);
+    if (j < m) take(SKIP + F[i][j + 1], 3);
+    take((off[i] ? 0 : SKIP) + F[i + 1][j], 4);
+    F[i][j] = best; W[i][j] = w;
+  }
+  const out = []; let i = 0, j = 0;
+  while (i < n) { const w = W[i][j]; if (w === 1) out[i++] = B[j++]; else if (w === 2) { out[i++] = pair[j]; j += 2; } else if (w === 3) j++; else out[i++] = null; }
+  return out;
+}
+
 function bestReading(res) {
   const labels = Object.keys(res).filter((l) => l !== "groundtruth");
   for (const p of DRAFT_ORDER) { const hit = labels.filter((l) => l.startsWith(p)).sort().pop(); if (hit) return hit; }
@@ -754,12 +900,13 @@ function renderEdit() {
   const restored = draft && draft.text !== res[src].text;
   $("textpane").innerHTML = `
     <div class="meta"><span class="stchip st-${esc(L.status)}">${esc(STATUS_LABEL[L.status] || L.status)}</span><span>${res.groundtruth ? "Editing the saved text" : `No saved text yet; <label>start from <select id="startfrom" title="The reading to start correcting from, or an empty page (until the first save)">${choices.sort((a, b) => readingRank(a) - readingRank(b) || a.localeCompare(b)).map((l) => `<option value="${esc(l)}"${l === src ? " selected" : ""}>${esc(readingName(l))}${l === best ? " (best)" : ""}</option>`).join("")}</select></label>`}</span>${L.proofread_by ? `<span class="muted">proofread by ${esc(L.proofread_by)}</span>` : ""}${L.validated_by ? `<span class="muted">validated by ${esc(L.validated_by)}</span>` : ""}<span id="others" class="others" role="status"></span></div>
-    <p class="muted" style="font-size:13px;margin-top:0">Type what is on the page, as it is printed or written: one line per line, blank line between paragraphs. Keep headers, footnote markers and signature marks.</p>
+    <p class="muted howto" style="font-size:13px;margin-top:0">Type what is on the page, as it is printed or written: one line per line, blank line between paragraphs. Keep headers, footnote markers and signature marks.</p>
     ${restored ? `<div class="draftnote">Restored your unsaved edits from ${esc(new Date(draft.at).toLocaleString())}. <button id="discard">Discard them</button></div>` : ""}
     <div class="pal" id="pal">${PALETTE.map((c) => `<button class="deva" data-c="${c}" title="insert ${c}">${c}</button>`).join("")}</div>
     <div class="rom"><input id="rom" placeholder="romanised (IAST kṛṣṇa or Harvard-Kyoto kRSNa), Enter inserts" autocomplete="off" spellcheck="false"><span id="romout" class="deva"></span></div>
     <div class="pagebar" id="pagebar"></div><div class="pwarn" id="pwarn"></div><div class="pfix" id="pfix"></div><div class="phelp" id="phelp"></div>
     <div class="ed withgut"><div id="gut" aria-hidden="true"></div><div id="hl" class="deva" aria-hidden="true"></div><textarea id="gt" class="deva" spellcheck="false" wrap="off"></textarea></div>
+    <div id="cards"></div>
     <p class="sushint muted" id="sushint" role="status"></p>
     <p class="keys muted"><span class="ln low" style="padding:0 4px">yellow</span> Tesseract was unsure · <span class="ln" style="padding:0 4px;background:color-mix(in srgb, var(--sus) 30%, transparent)">orange</span> worth a second look (the number beside the tag: darker and higher, more likely misread) · <span style="box-shadow:inset 0 -3px 0 var(--fix);padding:0 2px">green</span> a suggested fix (Apply or Reject it below the page bar) · <kbd>F2</kbd> or <kbd>Alt ↓</kbd> next unsure or orange line, with <kbd>Shift</kbd> / <kbd>Alt ↑</kbd> previous · <kbd>⌘/Ctrl S</kbd> save · <kbd>⌘/Ctrl ↵</kbd> save and next page · <kbd>⌘/Ctrl K</kbd> Claude checks the line(s) · <kbd>⌘/Ctrl ⇧ ↵</kbd> apply Claude's latest fix · edits are kept in this browser until saved</p>
     <div class="actbar" id="actbar">
@@ -777,7 +924,7 @@ function renderEdit() {
     ${res.groundtruth ? `<details class="hist" id="hist"><summary>History and changes since the OCR</summary><div id="histbody" class="muted">Loading…</div></details>` : ""}`;
   S.flash = "";
   const ta = $("gt"), hl = $("hl"), gut = $("gut");
-  let TL = positionLines(), TLfrom = S.data.lines;
+  let TL = positionLines(), TLfrom = S.data.lines, TLat = null, TLmap = [];
   ta.value = restored ? draft.text : res[src].text;
   const pick = (s) => { const r = document.querySelector(`#ladder input[value="${s}"]`); if (r && !r.disabled) r.checked = true; };
   pick(restored && draft.status ? draft.status : (L.status === "none" ? "draft" : L.status));
@@ -792,8 +939,9 @@ function renderEdit() {
   const curRow = () => ta.value.slice(0, ta.selectionStart).split("\n").length - 1;
   const curN = () => { const rs = rows(), c = curRow(); return rs[c] && rs[c].k != null ? rs[c].k + 1 : null; };
   const tl = (r) => {                       // confirmed lines (Lines) apply at once
-    if (S.data.lines !== TLfrom) { TL = positionLines(); TLfrom = S.data.lines; }
-    return r && r.p != null ? TL[r.p] : null;
+    if (S.data.lines !== TLfrom) { TL = positionLines(); TLfrom = S.data.lines; TLat = null; }
+    if (TLat !== ta.value) { TLat = ta.value; const ls = rows().filter((x) => x.k != null); TLmap = alignLines(ls.map((x) => x.t), TL, ls.map((x) => x.p == null)); }
+    return r && r.k != null ? TLmap[r.k] || null : null;
   };
   const isLow = (r) => { const x = tl(r); return !!x && x.conf < LOW; };
   const sync = () => { hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; gut.scrollTop = ta.scrollTop; };
@@ -834,13 +982,7 @@ function renderEdit() {
     $("pagebar").innerHTML = bits.join("");
     $("pwarn").innerHTML = ST.warnings.map((w) => `<button data-line="${w.line}" title="${w.ref ? "reference: " + esc(w.ref) + " · " : ""}go to line ${w.line}">line ${w.line}: ${esc(w.text)}</button>`).join("");
     $("pwarn").querySelectorAll("button").forEach((b) => b.onclick = () => {
-      const want = +b.dataset.line, rs = rows();
-      const i = rs.findIndex((r) => r.k === want - 1);
-      if (i < 0) return;
-      const start = rs.slice(0, i).reduce((n, r) => n + r.t.length + 1, 0);
-      ta.focus(); ta.setSelectionRange(start, start + rs[i].t.length);
-      ta.scrollTop = Math.max(0, i * parseFloat(getComputedStyle(ta).lineHeight) - ta.clientHeight / 3);
-      paint();
+      goLine(+b.dataset.line);
     });
   }
   let HELP = [];
@@ -938,7 +1080,15 @@ function renderEdit() {
     const rs = rows(), i = rs.findIndex((r) => r.k === want - 1);
     if (i < 0) return;
     const start = rs.slice(0, i).reduce((n, r) => n + r.t.length + 1, 0);
-    ta.focus(); ta.setSelectionRange(start, start + rs[i].t.length);
+    selectRow(start, i, rs[i].t.length);
+  }
+  function selectRow(start, i, len) {
+    if (PHONE.matches) {                                        // bring its card into view; the keyboard waits for a tap
+      ta.setSelectionRange(start, start + len); paint(); cardOn(i);
+      const el = $("cards").querySelector(`[data-i="${i}"]`); if (el) el.scrollIntoView({ block: "center" });
+      return;
+    }
+    ta.focus(); ta.setSelectionRange(start, start + len);
     ta.scrollTop = Math.max(0, i * parseFloat(getComputedStyle(ta).lineHeight) - ta.clientHeight / 3);
     paint();
   }
@@ -985,7 +1135,7 @@ function renderEdit() {
       const fw = r.k != null ? fixesAt(r.k + 1).map((f) => f.from) : [];
       return `<div class="${[su ? susLevel(su) : isLow(r) ? "lowl" : "", i === c ? "cur" : ""].join(" ").trim()}">${markWords(susWords(marks(r.t), su), fw, "fixw") || " "}</div>`;
     }).join("");
-    sync();
+    sync(); drawCards();
     const cs = rs[c] && rs[c].k != null ? susAt(rs[c].k + 1) : null;
     const cf = rs[c] && rs[c].k != null ? fixesAt(rs[c].k + 1) : [];
     $("sushint").innerHTML = (cs ? `<b>Line ${cs.line}, worth a second look (${cs.score}):</b> <span class="deva">${esc(cs.notes.join(" · "))}</span> ` : "") +
@@ -1005,15 +1155,144 @@ function renderEdit() {
     }
     keepDraft(); paint(); structure();
   }
-  function insert(s) { ta.setRangeText(s, ta.selectionStart, ta.selectionEnd, "end"); onInput(); }
+  function insert(s) {
+    const el = PHONE.matches && $("cards").querySelector(".card.on textarea");
+    if (el) { el.setRangeText(s, el.selectionStart, el.selectionEnd, "end"); el.dispatchEvent(new Event("input")); return; }
+    ta.setRangeText(s, ta.selectionStart, ta.selectionEnd, "end"); onInput();
+  }
+
+  // ---- Phones: the page as cards, one per line: the printed line enlarged, its text under it. The page's text
+  // stays in the one text box (hidden here), so saving, drafts, checks and suggestions work as on a computer.
+  let cardRow = -1, blankRow = -1;                               // blankRow: a line being typed or emptied, kept as a card
+  const startOf = (i) => ta.value.split("\n").slice(0, i).reduce((n, t) => n + t.length + 1, 0);
+  const fit = (el) => { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; };
+  function drawCards() {
+    if (!PHONE.matches || !$("cards")) return;
+    document.body.classList.add("cards");
+    const rs = rows(), box = $("cards"), shape = rs.map((r, i) => (r.k == null && i !== blankRow ? "-" : "x")).join("");
+    if (box.dataset.shape !== shape) {
+      const tools = $("ctools"); if (tools) tools.remove();
+      box.innerHTML = rs.map((r, i) => (shape[i] === "-" ? `<div class="cgap"></div>` : `<div class="card" data-i="${i}"><div class="chead"></div>
+        <div class="strip" title="Tap to see it on the whole scan"></div><textarea class="deva" rows="1" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="${r.k == null ? "New line" : `Line ${r.k + 1}`}" placeholder="Type the line as printed"></textarea><div class="cnote"></div></div>`)).join("");
+      box.dataset.shape = shape;
+      if (tools) $("textpane").append(tools);
+      box.querySelectorAll(".card").forEach(cardWire);
+      if (cardRow >= 0) cardOn(Math.min(cardRow, rs.length - 1));
+    }
+    box.querySelectorAll(".card").forEach((el) => {
+      const i = +el.dataset.i, r = rs[i], n = r.k == null ? 0 : r.k + 1, su = susAt(n), fx = fixesAt(n), t = ST && ST.lines[r.k], area = el.querySelector("textarea");
+      if (area.value !== r.t) { area.value = r.t; fit(area); }
+      el.classList.toggle("flag", !!su); el.classList.toggle("low", isLow(r)); el.classList.toggle("fix", !!fx.length);
+      const warn = (ST && ST.warnings || []).filter((w) => w.line === n);
+      const head = `<b>${n || "empty"}</b><span>${esc(TAG(t))}</span>${su ? `<span>⚑ second look (${su.score})</span>` : isLow(r) ? "<span>unsure</span>" : ""}${helpAt(n).length ? "<span>? question</span>" : ""}`;
+      if (el._head !== head) { el._head = head; el.querySelector(".chead").innerHTML = head; }
+      const note = warn.map((w) => `<div>⚠ ${esc(w.text)}</div>`).join("") + (su ? `<div class="deva" style="font-size:14px">${esc(su.notes.join(" · "))}</div>` : "") +
+        fx.map((f) => `<div><span class="deva"><del>${esc(f.from)}</del> → <ins>${esc(f.to)}</ins></span> <button data-f="${esc(f.id)}" data-a="apply">Apply</button> <button data-f="${esc(f.id)}" data-a="reject">Reject</button></div>`).join("");
+      if (el._note !== note) {
+        el._note = note; el.querySelector(".cnote").innerHTML = note;
+        el.querySelectorAll(".cnote button").forEach((b) => (b.onclick = () => { const f = fixesAt(+el.querySelector(".chead b").textContent).find((x) => x.id === b.dataset.f); if (f) fixAction(f, b.dataset.a); }));
+      }
+      const x = tl(r), key = x ? x.bbox.join() : "none";
+      if (el._strip !== key) { el._strip = key; drawStrip(el, x && x.bbox); }
+    });
+  }
+  // The printed line, cut from the scan and folded into as many pieces as it takes to be read: each cut falls
+  // in a white gap between words where there is one. Every line of the page is drawn at the same scale.
+  function drawStrip(el, bbox) {
+    const at = el.querySelector(".strip"), img = $("img");
+    if (!bbox) { at.innerHTML = `<div class="nostrip">No place found for this line on the scan. Tap to see the page.</div>`; return; }
+    if (!img.complete || !img.naturalWidth) return;             // drawn when the scan has loaded (strips)
+    const W = $("cards").clientWidth - 16; if (W < 50) return;
+    const b = encl(bbox), hs = TL.map((x) => x.bbox[3] - x.bbox[1]).sort((p, q) => p - q), mid = hs[hs.length >> 1] || 60;
+    const pad = Math.round(mid * 0.22), x0 = Math.max(0, b[0] - pad), x1 = Math.min(img.naturalWidth, b[2] + pad), y0 = Math.max(0, b[1] - pad), y1 = Math.min(img.naturalHeight, b[3] + pad);
+    const wide = Math.max(...TL.map((x) => x.bbox[2] - x.bbox[0])) + 2 * pad, parts = Math.max(1, Math.min(4, Math.round(wide * (34 / mid) / W)));
+    const piece = wide / parts * (parts > 1 ? 1.12 : 1), s = W / piece, dpr = Math.min(3, devicePixelRatio || 1);
+    const w = x1 - x0, h = y1 - y0, src = document.createElement("canvas"); src.width = w; src.height = h;
+    const g = src.getContext("2d", { willReadFrequently: true }); g.drawImage(img, x0, y0, w, h, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data, ink = new Float64Array(w);
+    for (let x = 0; x < w; x++) for (let y = pad; y < h - pad; y += 2) ink[x] += 255 - px[(y * w + x) * 4 + 1];
+    const cuts = [0];
+    while (w - cuts[cuts.length - 1] > piece) {
+      // the last real gap between words that still fits; inside one long word, the thinnest place near the end
+      const from = cuts[cuts.length - 1], hi = Math.floor(from + piece);
+      let best = 0, run = 0;
+      for (let x = Math.floor(from + piece * 0.25); x <= hi; x++) { if (x < hi && ink[x] < 400) run++; else { if (run >= mid * 0.1) best = x - (run >> 1); run = 0; } }
+      if (!best) { best = hi; for (let x = Math.floor(from + piece * 0.75); x < hi; x++) if (ink[x] < ink[best]) best = x; }
+      cuts.push(best);
+    }
+    cuts.push(w);
+    at.innerHTML = "";
+    for (let k = 0; k < cuts.length - 1; k++) {
+      const c = document.createElement("canvas"), cw = cuts[k + 1] - cuts[k];
+      c.width = Math.round(cw * s * dpr); c.height = Math.round(h * s * dpr); c.style.width = cw * s + "px"; c.style.filter = $("imgfx").value;
+      c.getContext("2d").drawImage(src, cuts[k], 0, cw, h, 0, 0, c.width, c.height); at.append(c);
+    }
+  }
+  function strips() { document.querySelectorAll("#cards .card").forEach((el) => (el._strip = null)); drawCards(); }
+  function cardOn(i) {                                          // this line is the one worked on: its tools open under it
+    cardRow = i;
+    const seen = $("cards").querySelector(`[data-i="${i}"]`), was = seen && seen.getBoundingClientRect().top;
+    $("cards").querySelectorAll(".card.on").forEach((x) => x.classList.remove("on"));
+    const el = $("cards").querySelector(`[data-i="${i}"]`); if (!el) return;
+    el.classList.add("on");
+    let tools = $("ctools");
+    if (!tools) {
+      tools = document.createElement("div"); tools.id = "ctools";
+      tools.append($("pal"), document.querySelector("#textpane .rom"));
+      tools.insertAdjacentHTML("beforeend", `<div class="cacts"><button data-c="check">Check with Claude</button><button data-c="ask">Ask someone</button><button data-c="add">Add a line below</button><button data-c="del">Delete line</button></div>`);
+      tools.querySelector(".cacts").onclick = (e) => {
+        const c = e.target.dataset.c, lines = ta.value.split("\n"), at = cardRow;
+        if (c === "check") check();
+        if (c === "ask") askSomeone().then(() => { if ($("phelp").textContent) $("phelp").scrollIntoView({ block: "center" }); });
+        if (c === "add") { lines.splice(at + 1, 0, ""); relines(lines, at + 1, 0); }
+        if (c === "del" && confirm(`Delete line ${curN()} from the text? (Only if it isn't printed on the page.)`)) { lines.splice(at, 1); relines(lines, Math.max(0, at - 1), 0); }
+      };
+    }
+    el.append(tools);
+    scrollBy(0, el.getBoundingClientRect().top - was);          // the tools left a card above: keep this one under the finger
+  }
+  function relines(lines, i, from) {                 // the lines themselves changed: redraw, and go to row i
+    ta.value = lines.join("\n"); const p = startOf(i); ta.setSelectionRange(p + from, p + from);
+    cardRow = i; blankRow = lines[i].trim() ? -1 : i; $("cards").dataset.shape = ""; onInput();
+    const a = $("cards").querySelector(`[data-i="${i}"] textarea`); if (a) { a.focus(); a.setSelectionRange(from, from); }
+  }
+  function cardWire(el) {
+    const i = +el.dataset.i, a = el.querySelector("textarea");
+    const caret = () => { const p = startOf(i); ta.setSelectionRange(p + a.selectionStart, p + a.selectionEnd); };
+    a.onfocus = () => { caret(); if (cardRow !== i || !$("ctools")) cardOn(i); };
+    a.onkeyup = a.onclick = caret;
+    a.oninput = () => {
+      const lines = ta.value.split("\n");
+      if (a.value.includes("\n")) {                             // Return: the rest is a new line, as in the page's text
+        const parts = a.value.split("\n"), pos = a.selectionStart, before = a.value.slice(0, pos).split("\n");
+        lines.splice(i, 1, ...parts); let to = i + before.length - 1, at = before[before.length - 1].length;
+        while (to < i + parts.length - 1 && !lines[to].trim()) { to++; at = 0; }
+        return relines(lines, to, at);
+      }
+      const pos = fixBars(a.value.slice(0, a.selectionStart)), whole = pos + fixBars(a.value.slice(a.selectionStart));
+      if (whole !== a.value) { a.value = whole; a.setSelectionRange(pos.length, pos.length); }
+      blankRow = whole.trim() ? -1 : i;
+      lines[i] = whole; fit(a);
+      ta.value = lines.join("\n"); caret();
+      onInput();
+    };
+    a.onkeydown = (e) => {                                       // Backspace at the start joins it to the line above
+      if (e.key !== "Backspace" || a.selectionStart || a.selectionEnd || !i) return;
+      e.preventDefault();
+      const lines = ta.value.split("\n"), at = lines[i - 1].length; lines.splice(i - 1, 2, lines[i - 1] + a.value); relines(lines, i - 1, at);
+    };
+    el.querySelector(".strip").onclick = () => {
+      const x = tl(rows()[i]); document.body.classList.add("scan");
+      if (x) { showBox(x.bbox); const s = $("img").clientWidth / $("img").naturalWidth; $("imgpane").scrollTo(x.bbox[0] * s - 12, x.bbox[1] * s - innerHeight / 3); }
+    };
+  }
+  async function saveHere() { const n = curN(); S.hintLine = n; await save(false); S.hintLine = null; }
   function jump(dir) {
     const rs = rows();
     for (let i = curRow() + dir; i >= 0 && i < rs.length; i += dir) {
       if (!isLow(rs[i]) && !(rs[i].k != null && susAt(rs[i].k + 1))) continue;
       const start = rs.slice(0, i).reduce((n, r) => n + r.t.length + 1, 0);
-      ta.focus(); ta.setSelectionRange(start, start + rs[i].t.length);
-      ta.scrollTop = Math.max(0, i * parseFloat(getComputedStyle(ta).lineHeight) - ta.clientHeight / 3);
-      paint(); return;
+      selectRow(start, i, rs[i].t.length); return;
     }
     $("saved").textContent = dir > 0 ? "No more unsure or orange lines below." : "No more unsure or orange lines above.";
   }
@@ -1022,7 +1301,7 @@ function renderEdit() {
     try {
       const r = await api(`/api/${S.work}/${S.page}/groundtruth`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, status: chosen(), note: $("note").value, base: res.groundtruth ? undefined : src, rev: S.data.rev || "" }) });
       store.del(draftKey);
-      S.flash = `Saved p${S.page} to ${r.saved}` + (fixed ? " (verse numbers changed to Devanagari digits)" : "");
+      S.flash = (PHONE.matches ? `Saved p${S.page}` : `Saved p${S.page} to ${r.saved}`) + (fixed ? " (verse numbers changed to Devanagari digits)" : "");
       const i = S.pages.findIndex((p) => p.page === S.page), n = next ? S.pages[i + 1] : null;
       if (next && !n) S.flash += " · this was the last page";
       await loadPage(n ? n.page : S.page); // still in Proofread mode, so this redraws the editor
@@ -1082,7 +1361,12 @@ function renderEdit() {
   }
   $("checkline").onclick = check;
   $("asksomeone").onclick = askSomeone;
-  S.edit = { save, jump, curN, dirty, saveQuiet, check, lines: selectedLines, goLine };
+  if (PHONE.matches) {                                         // messages show at the bottom of the screen; good news goes away by itself
+    const m = $("saved"), show = () => { if (m.textContent) { m.getAnimations().forEach((x) => x.cancel()); if (!/fail|^Not /i.test(m.textContent)) m.animate([{ opacity: 1 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], 4500).onfinish = () => (m.textContent = ""); } };
+    new MutationObserver(show).observe(m, { childList: true, characterData: true, subtree: true }); show();
+    m.onclick = () => (m.textContent = "");
+    drawCards(); $("img").onload = strips; if ($("img").complete) strips(); }
+  S.edit = { save, saveHere, strips, jump, curN, dirty, saveQuiet, check, lines: selectedLines, goLine };
   paint(false);
   loadHelp();
   if (S.hintLine) { const n = S.hintLine; S.hintLine = null; setTimeout(() => goLine(n), 0); }
@@ -1370,7 +1654,7 @@ function chatToggle(open) {
   $("chatbtn").classList.toggle("on", CH.open);
   clearInterval(CH.timer);
   $("briefln").href = `/brief/${S.work}`;
-  if (CH.open) { chatWhere(); chatLoad(); CH.timer = setInterval(() => { chatWhere(); chatLoad(); }, 3000); $("chatin").focus(); }
+  if (CH.open) { chatWhere(); chatLoad(); CH.timer = setInterval(() => { chatWhere(); chatLoad(); }, 3000); if (!matchMedia("(pointer: coarse)").matches) $("chatin").focus(); }
   store.set("chat", CH.open ? "1" : "");
 }
 // The scan changes size when the chat panel opens or closes, the window resizes or the zoom moves:
@@ -1557,6 +1841,7 @@ function renderTranscribeStart() {
 function render() {
   if (!S.data) return;
   S.edit = null;
+  document.body.classList.remove("cards", "scan");
   if (!Object.keys(S.data.results).length) {
     if (S.mode === "grid") return renderGrid();
     if (S.mode === "corr") return renderCorrections();

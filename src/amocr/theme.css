@@ -95,9 +95,40 @@ header { background: var(--panel); }
 header h1 { font-family: Raleway, sans-serif; letter-spacing: .03em; }
 th { font-family: Raleway, sans-serif; letter-spacing: .02em; }
 
-@media (max-width: 600px) {
-  .brand { gap: 2px 12px; }
-  .brand .name { font-size: 17px; }
-  .brand .by { display: none; }
-  .brand nav { margin-left: 0; }
+/* Phones: shaped like an app. The sections are tabs at the bottom, the title band is one slim bar, and each page's
+   own styles say how its layout folds. The same query everywhere (and PHONE in viewer.html). */
+.brand nav a { white-space: nowrap; }
+@media (min-width: 801px) and (min-height: 501px) { .brand nav a.ph { display: none; } }   /* a tab on phones only */
+select { max-width: 100%; }
+@media (max-width: 800px), (max-height: 500px) {
+  :root { --tabs: 0px; --safe: env(safe-area-inset-bottom, 0px); color-scheme: light dark; -webkit-text-size-adjust: 100%; }
+  :root[data-theme="light"] { color-scheme: light; } :root[data-theme="dark"] { color-scheme: dark; }
+  body { padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); -webkit-tap-highlight-color: transparent; }
+  .brand { padding: 9px 14px; justify-content: center; border-bottom-width: 0; }
+  .brand .name { font-size: 14px; } .brand .deva { font-size: 15px; } .brand .by { display: none; }
+  body:has(.brand nav a[href="/library"]) { --tabs: 52px; padding-bottom: calc(var(--tabs) + var(--safe)); }
+  .brand nav:has(a[href="/library"]):not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0; gap: 0; justify-content: space-around;
+    height: calc(var(--tabs) + var(--safe)); padding: 0 env(safe-area-inset-right, 0px) var(--safe) env(safe-area-inset-left, 0px);
+    background: color-mix(in srgb, var(--panel) 96%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border-top: 1px solid var(--line); }
+  .brand nav:has(a[href="/library"]) a:not([hidden]) { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    padding: 0 2px; border: 0; border-radius: 0; background: none; color: var(--muted); font: 500 10.5px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: 0; overflow: hidden; }
+  .brand nav:has(a[href="/library"]) a[aria-current="page"] { color: var(--accent); font-weight: 600; background: none; }
+  .brand nav:has(a[href="/library"]) a::before { content: ""; width: 25px; height: 25px; flex: none; background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+  .brand nav a[href="/library"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4v16M9 4v16M13 4.5l5 15M3 20h18'/%3E%3C/svg%3E"); }
+  .brand nav a[href="/proofread"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 4H6v16h12v-7M10 14l1-3 8-8 2 2-8 8z'/%3E%3C/svg%3E"); }
+  .brand nav a[href="/librarian"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6c-2-1.500-5-2-9-2v14c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14'/%3E%3C/svg%3E"); }
+  .brand nav a[href="/account"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7'/%3E%3C/svg%3E"); }
+  #helpbell { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4'/%3E%3C/svg%3E"); color: var(--accent) !important; }
+  .brand nav:has(a[href="/library"]) a[href="/about"], .brand nav #signout { display: none !important; }   /* both are on the Account page */
+
+  button, select, input, textarea { border-radius: 10px; }
+  select { -webkit-appearance: none; appearance: none; padding-right: 26px; text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%239a8076' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.500l5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 9px center; background-size: 10px; }
+  button:active { opacity: .55; }
+}
+/* Fingers: controls big enough to hit, and fields at 16px, below which iPhones zoom the page on focus. */
+@media (pointer: coarse) {
+  button, select, input:not([type="checkbox"]):not([type="radio"]) { min-height: 36px; }
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; }
+  input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; }
 }

@@ -117,7 +117,9 @@ or in *Read with my notes*. To look up several words at once, select them (a *Lo
 appears by the selection), or press **Look up words** under a passage for all of it: a list gives each word
 as it reads, its grammar and the dictionaries' first two senses (in their order: the dictionary can't know
 which the verse means), and the verse's own word-by-word reading where there is one; click a word for its
-full entries. Nothing is generated in advance: each lookup is made when it is asked for. A panel shows:
+full entries. On a phone or tablet, press and hold a word (or drag the selection over several): *Look up this word* and
+*Read with Claude* appear at the bottom of the screen.
+Nothing is generated in advance: each lookup is made when it is asked for. A panel shows:
 
 1. **The verse's own word-by-word reading** of that word, if it has one, and whether a person checked it.
 2. **What the word is.** For an inflected form, its exact grammar from Pāṇini's rules (*jñānam*: nominative

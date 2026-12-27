@@ -235,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
 
     hosted = False
 
-    PUBLIC = {"/about", "/login", "/invite", "/theme.css", "/api/auth/login", "/api/auth/invite", "/api/version"}
+    PUBLIC = {"/about", "/login", "/invite", "/theme.css", "/manifest.json", "/icon-180.png", "/icon-512.png", "/api/auth/login", "/api/auth/invite", "/api/version"}
 
     def _cookie(self, name: str) -> str | None:
         for part in (self.headers.get("Cookie") or "").split(";"):
@@ -488,6 +488,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(files("amocr").joinpath("me.js").read_bytes(), "text/javascript; charset=utf-8")
             if parts == ["theme.css"]:
                 return self._send(files("amocr").joinpath("theme.css").read_bytes(), "text/css; charset=utf-8")
+            if parts == ["manifest.json"]:               # added to a phone's Home Screen, the site opens like an app
+                return self._json({"name": "Agama Mancha", "short_name": "Agama Mancha", "start_url": "/library", "scope": "/", "display": "standalone",
+                                   "background_color": "#f8f2ee", "theme_color": "#812911",
+                                   "icons": [{"src": f"/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png"} for n in (180, 512)]})
+            if parts in (["icon-180.png"], ["icon-512.png"]):
+                return self._send(files("amocr").joinpath(parts[0]).read_bytes(), "image/png")
             if parts == ["api", "catalog"]:
                 return self._json(_library(self.works))
             if parts == ["api", "works"]:

@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Agama Mancha">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Sign in · Agama Mancha</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%23812911%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 text-anchor=%27middle%27 fill=%27%23f0e1da%27 font-family=%27serif%27%3E%E0%A4%86%3C/text%3E%3C/svg%3E">
 <style>
@@ -22,6 +27,7 @@ button.quiet { background: transparent; color: var(--accent); }
 .token { font-family: ui-monospace, monospace; font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; overflow-wrap: anywhere; margin-top: 8px; }
 section + section { margin-top: 18px; }
 .brand nav[hidden] { display: none; }
+@media (max-width: 800px), (max-height: 500px) { main { margin: 20px auto; } }
 </style>
 <link rel="stylesheet" href="/theme.css">
 </head>
@@ -31,7 +37,7 @@ section + section { margin-top: 18px; }
     <span class="name">Agama Mancha</span><span class="deva" lang="sa">आगम मञ्च</span>
   </a>
   <span class="by">Vimarsha Foundation · by invitation only</span>
-  <nav aria-label="Sections" id="nav" hidden><a href="/about">About</a><a href="/library">Library</a><a href="/proofread">Proofreading</a><a href="/librarian">Librarian</a></nav>
+  <nav aria-label="Sections" id="nav" hidden><a href="/about">About</a><a href="/library">Library</a><a href="/proofread">Proofreading</a><a href="/librarian">Librarian</a><a href="/account" aria-current="page" class="ph">Account</a></nav>
 </div>
 <main id="main"></main>
 <script>
@@ -84,7 +90,7 @@ async function account() {
     <section><label>For Claude Code users: a listener token</label>
       <p>A new token replaces the old one. It is shown once: put it in <code>~/.config/agama-mancha/hosted.env</code> on your machine, nowhere else, as <code>AGAMA_TOKEN=…</code>, with this server's address on the line before: <code>AGAMA_SERVER=${esc(location.origin)}</code>.</p>
       <button class="quiet" id="tok" type="button">Issue a new listener token</button><div id="tout"></div></section>
-    <section><button class="quiet" id="out" type="button">Sign out</button></section></div>`;
+    <section><button class="quiet" id="out" type="button">Sign out</button> <a href="/about" style="margin-left:12px">About Agama Mancha</a></section></div>`;
   $("pw").onsubmit = async (ev) => { ev.preventDefault(); $("pe").className = "err"; $("pe").textContent = "";
     try { await post("/api/auth/password", { current: $("c").value, new: $("n1").value }); $("pe").className = "ok"; $("pe").textContent = "Password changed."; $("c").value = $("n1").value = ""; }
     catch (err) { $("pe").textContent = err.message; } };

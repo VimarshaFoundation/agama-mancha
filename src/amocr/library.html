@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Agama Mancha">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Library · Agama Mancha</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%23812911%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2720%27 text-anchor=%27middle%27 fill=%27%23f0e1da%27 font-family=%27serif%27%3E%E0%A4%86%3C/text%3E%3C/svg%3E">
 <style>
@@ -57,7 +62,19 @@ tr.gone td { opacity: .6; }
 .stage { white-space: nowrap; } .prog { font-size: 12px; color: var(--muted); white-space: nowrap; }
 td.act { white-space: nowrap; text-align: right; } td.act button { font-size: 12px; padding: 2px 8px; }
 .empty { padding: 24px; text-align: center; color: var(--muted); }
-@media (max-width: 700px) { .hide-sm { display: none; } }
+@media (max-width: 800px), (max-height: 500px) {   /* phones: each book a card, the sortable headings a row above them */
+  .hide-sm { display: none !important; }
+  header { position: static; padding: 8px 12px; gap: 8px; }
+  header select { flex: 1 1 40%; min-width: 0; } #q { flex: 1 1 100%; max-width: none; order: -1; } header .grow { display: none; }
+  #status { padding: 8px 14px; font-size: 12px; } #status:not(:has(.err)) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-bottom: 0; margin-bottom: 8px; }
+  #list { border-radius: 14px; } main { padding: 0 12px 32px; }
+  #list table, #list tbody { display: block; }
+  #list thead tr { display: flex; background: var(--bg); } #list th { border: 0; padding: 10px; } #list th:not([data-k]) { display: none; }
+  #list tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px; border-top: 1px solid var(--line); }
+  #list td { border: 0; padding: 0; min-width: 0; } #list td:empty { display: none; }
+  #list td:first-child { flex: 1 1 100%; width: auto; }
+  #list td.act { margin-left: auto; white-space: normal; }
+}
 
 #proj:empty { display: none; }
 #proj { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 10px 0; }
