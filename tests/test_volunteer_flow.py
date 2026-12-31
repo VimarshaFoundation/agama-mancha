@@ -173,12 +173,17 @@ def test_claims_on_the_board(tmp_path, monkeypatch, drive, capsys):
     assert lib["me"] == "Bala" and lib["entries"][0]["board"]["holder"] == "Bala"
     assert "book" not in lib["entries"][0]  # not on Bala's machine yet
     assert board.release("Test Book")["ok"]
-    server._start_job("claim", key, server.Handler)
+    with pytest.raises(ValueError, match="restricted"):          # not here yet: it must be said either way
+        server._start_job("claim", key, server.Handler)
+    server._start_job("claim", key, server.Handler, True)
     while server._job["running"]:
         time.sleep(0.05)
     assert server._job["error"] is None and server._job["result"]["ok"] and server._job["result"]["fetched"]
     lib = server._library(server.Handler.works)
     assert lib["entries"][0]["book"] and lib["entries"][0]["board"]["holder"] == "Bala"
+    assert lib["entries"][0]["restricted"] and server.Handler.works[lib["entries"][0]["book"]].restricted
+    assert "unread" not in lib["entries"][0]                       # only for those who may start OCR
+    assert "unread" in server._library(server.Handler.works, can_queue=True)["entries"][0]
 
 
 def test_board_merge_earliest_claim_wins():

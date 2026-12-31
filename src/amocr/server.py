@@ -117,8 +117,10 @@ _refresh = {"running": False, "started": None, "result": None, "error": None}
 _job = {"running": False, "what": None, "started": None, "result": None, "error": None}  # claim / release / fetch
 
 
-def _library(works: dict[str, Work]) -> dict:
-    from . import board, inventory, library
+def _library(works: dict[str, Work], can_queue: bool = False) -> dict:
+    """The catalog as the Library page shows it. can_queue: this person may start a book's OCR here, so
+    say which of the server's books still have pages to read."""
+    from . import board, inventory, library, ocrqueue
 
     cat = library.load()
     facts = inventory.merged()
@@ -126,11 +128,15 @@ def _library(works: dict[str, Work]) -> dict:
     here = {w.remote: w.id for w in works.values() if w.remote}
     me = members.who()
     b = board.merge(board.load_all())
+    jobs = ocrqueue._load()["jobs"] if can_queue else {}
     entries = []
     for e in cat.get("entries", []):
         e = dict(e)
         if f"{root}/{e['path']}" in here:
             e["book"] = here[f"{root}/{e['path']}"]
+            e["restricted"] = works[e["book"]].restricted
+            if can_queue:
+                e["unread"] = ocrqueue.unread(works[e["book"]], "surya", jobs)
         inv = inventory.short(facts.get(e.get("sha1") or ""))
         if inv:
             e["inv"] = inv
@@ -183,9 +189,17 @@ def _start_refresh() -> dict:
     return _background(_refresh, go)
 
 
-def _start_job(action: str, key: str, handler) -> dict:
-    """Claim (and fetch the PDF if it isn't here), release, or sync the board, in the background."""
+def _start_job(action: str, key: str, handler, restricted: bool | None = None) -> dict:
+    """Claim (and fetch the PDF if it isn't here), release, or sync the board, in the background.
+    A book not here yet needs `restricted` said either way: a restricted one must never reach Claude."""
     from . import board, book, library
+
+    if action == "claim" and not isinstance(restricted, bool):
+        cat = library.load()
+        root = cat.get("root", "").rstrip("/")
+        path = next((e["path"] for e in cat.get("entries", []) if e.get("sha1") == key), None)
+        if path and not any(w.remote == f"{root}/{path}" for w in handler.works.values()):
+            raise ValueError("say whether this book is restricted (reload the page if it didn't ask)")
 
     def work_on():
         r = board.claim(key)
@@ -194,7 +208,7 @@ def _start_job(action: str, key: str, handler) -> dict:
         root = library.load().get("root", "").rstrip("/")
         remote = f"{root}/{r['entry']['path']}"
         if not any(w.remote == remote for w in handler.works.values()):
-            w, _ = book.fetch(remote)
+            w, _ = book.fetch(remote, restricted=bool(restricted))
             handler.works = load_works()
             r["fetched"] = w.id
         board.refresh_board()
@@ -495,7 +509,7 @@ class Handler(BaseHTTPRequestHandler):
             if parts in (["icon-180.png"], ["icon-512.png"]):
                 return self._send(files("amocr").joinpath(parts[0]).read_bytes(), "image/png")
             if parts == ["api", "catalog"]:
-                return self._json(_library(self.works))
+                return self._json(_library(self.works, self.hosted and self._role() in ("coordinator", "admin")))
             if parts == ["api", "works"]:
                 return self._json([{"id": w.id, "title": w.title} for w in self.works.values()])
             if parts[0] == "api" and len(parts) == 3 and parts[2] == "pages":
@@ -981,10 +995,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(_start_refresh())
         if len(parts) == 3 and parts[:2] == ["api", "board"]:
             try:
-                key = str(self._body().get("key", "")) if parts[2] != "sync" else ""
+                b = self._body() if parts[2] != "sync" else {}
+                key = str(b.get("key", ""))
                 if parts[2] != "sync" and not re.fullmatch(r"[0-9a-f]{40}", key):
                     raise ValueError("key: the book's SHA-1")
-                return self._json(_start_job(parts[2], key, type(self)))
+                return self._json(_start_job(parts[2], key, type(self), b.get("restricted")))
             except LookupError as e:
                 return self._err(str(e), HTTPStatus.NOT_FOUND)
             except (ValueError, json.JSONDecodeError) as e:

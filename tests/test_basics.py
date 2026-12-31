@@ -961,8 +961,10 @@ def test_ocr_queue(tmp_path, monkeypatch):
 
     monkeypatch.setenv("AMOCR_DATA", str(tmp_path))
     w = _queue_book(tmp_path)
+    assert ocrqueue.unread(w, "tesseract")
     assert ocrqueue.add(w, "tesseract") == 2                          # p2 has a usable text layer
     assert ocrqueue.add(w, "tesseract") == 0                          # already queued
+    assert not ocrqueue.unread(w, "tesseract") and ocrqueue.unread(w, "surya")
     got = ocrqueue.lease("anna", ["tesseract"], n=5, host="mac")
     assert [j["page"] for j in got] == [1, 3] and ocrqueue.lease("bala", ["tesseract"]) == []
     with pytest.raises(ValueError, match="isn't leased to you"):
@@ -977,6 +979,7 @@ def test_ocr_queue(tmp_path, monkeypatch):
         ocrqueue.release("anna", j["job"], j["key"], "boom")
     st = ocrqueue.status()["books"][f"{w.id} · tesseract"]
     assert st == {"queued": 0, "leased": 0, "done": 1, "failed": 1}
+    assert ocrqueue.unread(w, "tesseract")                            # set aside: it can be tried again
 
 
 def test_ocr_worker_end_to_end(tmp_path, monkeypatch):

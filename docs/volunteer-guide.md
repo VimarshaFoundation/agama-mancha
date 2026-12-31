@@ -82,7 +82,8 @@ More on each in [hosted-server.md](hosted-server.md), "Members' machines".
 ## 4. OCR a book on your own computer
 
 1. **Claim it.** On the app's **Library** page (`uv run amocr start`), find a book nobody is working on
-   and press **Work on this**. That tells the team it's yours and downloads it. Or tell Claude
+   and press **Work on this**. It asks whether the text is
+   restricted, tells the team the book is yours and downloads it. Or tell Claude
    > Start OCR on /shared-with-me/<library>/<path>/<book>.pdf
 
    and it claims, downloads and starts. Say if the book is restricted: restricted books are never sent
