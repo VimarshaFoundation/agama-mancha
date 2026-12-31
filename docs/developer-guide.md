@@ -43,6 +43,8 @@ src/amocr/
 src/librarian/       the Librarian (docs/librarian.md): etext/gretil/importer (works), index and store (search,
                      reading), study (the study chat), evals, words (word-by-word readings, scansion, roots),
                      audio (recordings), remote (calls to a hosted server), mcp_server (the librarian tool)
+src/vimarsha/        the Foundation's member site (docs/vimarsha-site.md): courses (the format, lessons in order), store
+                     (members, grants, progress), server, cli; app.html, app.js, app.css
 scripts/voice/       read_aloud.py: verses read aloud by the local voice, in its own environment
 scripts/windows/     a server at home on Windows: serve, redeploy, sync, their scheduled tasks (docs/hosted-server.md)
 scripts/linux/       a VPS: deploy.sh, systemd units, Caddy/nginx examples (docs/deploy-vps.md)
@@ -71,6 +73,7 @@ data/works/<id>/brief.md, glossary.json, patterns.json, chat.jsonl
 data/library/                       catalog.json, board/, inventory/ (local copies of the shared ones);
                                     texts/, index/ (the Librarian's works and index); study/, eval/;
                                     words/<work>.json, audio/<work>/ (study readings, recordings)
+data/vimarsha/                      the member site: site.db (members, courses, progress), media/ (recordings)
 data/hosted/                        on a server: members, sessions, tokens (hashes only), the OCR queue
 data/sync.log, data/works/<id>/sync.json   what amocr sync did, and what it last pushed
 data/merged.json, data/trash/       books merged into another (amocr merge)

@@ -1,0 +1,23 @@
+[
+ {"slug": "demo-first-steps", "title": "Demo: First Steps", "teacher": "A teacher", "language": "English", "topic": "Practice", "access": "free",
+  "about": "A made-up course to try the site with. None of this is the Foundation's teaching material.",
+  "sections": [
+   {"title": "Welcome", "steps": [
+     {"id": "welcome", "title": "How this course works", "blocks": [{"type": "text", "text": "This is placeholder text for a reading lesson.\n\nA lesson can hold text, recordings and links, in any order."}]},
+     {"id": "first-lecture", "title": "A lecture with its Q&A", "blocks": [
+       {"type": "video", "title": "Lecture", "file": "demo.mp4", "captions": {"en": "demo.en.vtt"}},
+       {"type": "text", "text": "Notes for the lecture go here."},
+       {"type": "heading", "text": "Questions and answers"},
+       {"type": "audio", "title": "Q&A, sound only", "file": "demo.m4a"},
+       {"type": "link", "label": "Read the passage in Agama Mancha", "url": "https://agamamancha.org/librarian"}]}]},
+   {"title": "One after another", "ordered": true, "steps": [
+     {"id": "one", "title": "The first of three", "blocks": [{"type": "text", "text": "The next lesson opens when this one is done."}]},
+     {"id": "two", "title": "The second of three", "blocks": [{"type": "text", "text": "Placeholder."}]},
+     {"id": "three", "title": "The third of three", "blocks": [{"type": "text", "text": "Placeholder."}]}]}]},
+ {"slug": "demo-paid", "title": "Demo: Ślokas and Sūtras", "teacher": "A teacher", "language": "English", "topic": "Texts", "access": "paid", "in_plan": true, "price": "$40",
+  "about": "A made-up paid course.", "sections": [{"title": "Lectures", "steps": [{"id": "l1", "title": "Lecture one", "blocks": [{"type": "text", "text": "Placeholder."}]}]}]},
+ {"slug": "demo-hindi", "title": "डेमो: हिंदी पाठ्यक्रम", "teacher": "A teacher", "language": "हिन्दी", "topic": "Practice", "access": "free",
+  "sections": [{"title": "पाठ", "steps": [{"id": "l1", "title": "पहला पाठ", "blocks": [{"type": "text", "text": "यह केवल नमूना है।"}]}]}]},
+ {"slug": "demo-initiates", "title": "Demo: For Initiates", "teacher": "A teacher", "language": "English", "access": "initiates",
+  "about": "Shown to initiates only.", "sections": [{"title": "Lessons", "steps": [{"id": "l1", "title": "A title only initiates see", "blocks": [{"type": "text", "text": "Placeholder."}]}]}]}
+]
