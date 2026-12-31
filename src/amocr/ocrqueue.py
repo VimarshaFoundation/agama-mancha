@@ -55,6 +55,19 @@ def _has_reading(work: Work, page: int, engine: str) -> bool:
     return ocr.exists() and any(ocr.glob(f"{engine}*.json"))
 
 
+def unread(work: Work, engine: str, jobs: dict | None = None) -> bool:
+    """Whether the book has a page `add` would queue for this engine (the Library's Start OCR button)."""
+    from .pages import read_jsonl
+
+    jobs = _load()["jobs"] if jobs is None else jobs
+    for p, row in enumerate(read_jsonl(work.workdir / "inventory.jsonl"), 1):
+        if row.get("text_layer") in ("none", "suspect") and not _has_reading(work, p, engine):
+            j = jobs.get(f"{work.id}-{p:04d}-{engine}")
+            if not j or j["state"] == "failed":
+                return True
+    return False
+
+
 def add(work: Work, engine: str, pages: list[int] | None = None) -> int:
     """Queue the pages of a book that still need this engine. Returns how many were added."""
     from .pages import read_jsonl

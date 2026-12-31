@@ -60,7 +60,9 @@ tr.gone td { opacity: .6; }
 .c-stale { background: var(--chg); color: var(--chg-text); }
 .inv { font-size: 12px; min-width: 170px; } .inv.bad { color: var(--gone-text); }
 .stage { white-space: nowrap; } .prog { font-size: 12px; color: var(--muted); white-space: nowrap; }
-td.act { white-space: nowrap; text-align: right; } td.act button { font-size: 12px; padding: 2px 8px; }
+td.act { white-space: nowrap; text-align: right; } td.act button + button { margin-left: 4px; }
+.askr { font-size: 13px; white-space: normal; text-align: left; width: 300px; margin-left: auto; } .askr p { margin: 0 0 6px; }
+.c-restricted { background: var(--gone); color: var(--gone-text); } .note { font-size: 12px; white-space: normal; max-width: 260px; } td.act button { font-size: 12px; padding: 2px 8px; }
 .empty { padding: 24px; text-align: center; color: var(--muted); }
 @media (max-width: 800px), (max-height: 500px) {   /* phones: each book a card, the sortable headings a row above them */
   .hide-sm { display: none !important; }
@@ -73,7 +75,8 @@ td.act { white-space: nowrap; text-align: right; } td.act button { font-size: 12
   #list tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px; border-top: 1px solid var(--line); }
   #list td { border: 0; padding: 0; min-width: 0; } #list td:empty { display: none; }
   #list td:first-child { flex: 1 1 100%; width: auto; }
-  #list td.act { margin-left: auto; white-space: normal; }
+  #list td.act { margin-left: auto; white-space: normal; } #list td.act:has(.askr) { flex: 1 1 100%; margin: 4px 0 0; } .askr { width: auto; } .askr button { margin-bottom: 4px; }
+  .stage, .prog { white-space: normal; }
 }
 
 #proj:empty { display: none; }
@@ -132,7 +135,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = { get: (k) => { try { return localStorage.getItem("lib." + k); } catch { return null; } },
                 set: (k, v) => { try { localStorage.setItem("lib." + k, v); } catch {} } };
-const S = { cat: null, sort: store.get("sort") || "path", dir: +(store.get("dir") || 1), q: null };
+const S = { cat: null, sort: store.get("sort") || "path", dir: +(store.get("dir") || 1), q: null,
+            ask: null, note: {} };   // ask: the book whose "restricted?" question is open; note: a line under a book's stage
 
 const theme = store.get("theme"); if (theme) document.documentElement.dataset.theme = theme;
 $("theme").onclick = () => {
@@ -366,6 +370,7 @@ function render() {
   const arrow = (k) => S.sort === k ? (S.dir > 0 ? " ▲" : " ▼") : "";
   const chips = (e) => [
     e.book ? `<a class="chip c-here" href="/proofread#${encodeURIComponent(e.book)}" title="Open in the viewer">on this machine · open</a>` : "",
+    e.restricted ? `<span class="chip c-restricted" title="Never sent to Claude: only the local engines and people read it">restricted</span>` : "",
     ["new", "changed", "moved", "gone"].includes(e.state) ? `<span class="chip c-${e.state}" title="${esc(e.state === "moved" ? "was at " + (e.moved_from || []).slice(-1)[0] : e.state === "gone" ? "not in the library since " + day(e.gone_since) : "")}">${e.state}</span>` : "",
   ].join("");
   const who = (e) => {
@@ -377,7 +382,8 @@ function render() {
   };
   const stage = (e) => {
     const b = e.board;
-    const ocr = e.book && S.q ? (S.q.queue || []).filter((r) => r.book === e.book).map(ocrLine).join("") : "";
+    const ocr = (e.book && S.q ? (S.q.queue || []).filter((r) => r.book === e.book).map(ocrLine).join("") : "")
+      + (S.note[e.sha1] ? `<div class="note" role="status">${esc(S.note[e.sha1])}</div>` : "");
     if (!b) return ocr;
     const p = b.progress || {};
     const prog = p.pages ? `${p.read || 0}/${p.pages} read · ${p.proofread || 0} saved · ${p.checked ?? p.verified ?? 0} proofread · ${p.validated || 0} validated` : "";
@@ -394,8 +400,16 @@ function render() {
     const pe = P.editing && cur();
     if (pe && e.sha1) return `<label class="inproj"><input type="checkbox" data-proj="${e.sha1}"${inProject(pe, e) ? " checked" : ""}${(pe.folders || []).some((f) => e.path.startsWith(f + "/")) ? " disabled title=\"in the project through its folder\"" : ""}> in ${esc(pe.name)}</label>`;
     if (e.state === "gone" || !e.sha1) return "";
+    const jb = S.cat.job;
+    if (jb.running && jb.what === "claim " + e.sha1) return `<span class="muted">${e.book ? "Claiming…" : "Downloading…"}</span>`;
+    if (S.ask === e.sha1) return `<div class="askr"><p>Is this a restricted text, one reserved by lineage or initiation? A restricted text is never sent to Claude. If you aren't sure, cancel and ask a coordinator.</p>
+      <button data-do="claim" data-key="${e.sha1}" data-restricted="0">Not restricted</button><button data-do="claim" data-key="${e.sha1}" data-restricted="1">Restricted</button><button data-do="cancel">Cancel</button></div>`;
+    const failed = e.book && S.q && (S.q.queue || []).some((r) => r.book === e.book && r.engine === "surya" && r.failed);
+    return (e.unread ? `<button data-do="ocr" data-key="${e.sha1}" title="Queue every page that has no usable text yet, to be read by Surya. No Claude is used.">${failed ? "Retry OCR" : "Start OCR"}</button>` : "") + claimBtn(e);
+  };
+  const claimBtn = (e) => {
     const h = e.board && e.board.holder;
-    if (!h) return `<button data-do="claim" data-key="${e.sha1}" title="Claim it${e.book ? "" : " and download the PDF to this machine"}">Work on this</button>`;
+    if (!h) return `<button data-do="${e.book ? "claim" : "ask"}" data-key="${e.sha1}" title="Claim it${e.book ? "" : " and download the PDF to this machine"}">Work on this</button>`;
     if (h === S.cat.me) return `<button data-do="release" data-key="${e.sha1}" title="Let someone else take it; your progress stays on the board">Release</button>`;
     if (e.board.stale) return `<button data-do="release" data-key="${e.sha1}" data-confirm="1" title="Release ${esc(h)}'s stale claim (recorded with your name)">Release stale claim</button>`;
     return "";
@@ -416,7 +430,10 @@ function render() {
     b.disabled = S.cat.job.running;
     b.onclick = async () => {
       if (b.dataset.confirm && b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Sure? Release it"; return; }
-      await job(b.dataset.do, b.dataset.key);
+      if (b.dataset.do === "ask" || b.dataset.do === "cancel") { S.ask = b.dataset.key || null; render(); return; }
+      if (b.dataset.do === "ocr") { b.disabled = true; await startOcr(b.dataset.key); return; }
+      S.ask = null;
+      await job(b.dataset.do, b.dataset.key, b.dataset.restricted && b.dataset.restricted === "1");
     };
   }
   for (const c of document.querySelectorAll("input[data-proj]")) c.onchange = async () => {
@@ -441,10 +458,20 @@ function jobText(what) {
   const t = e ? title(e) : "";
   return a === "claim" ? `claiming ${t} (and downloading it if needed)` : a === "release" ? `releasing ${t}` : "syncing the board";
 }
-async function job(action, key) {
-  const r = await fetch(`/api/board/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
+// Start OCR: queue the book's unread pages for Surya, which the server's OCR worker (or a member's) reads.
+async function startOcr(key) {
+  const e = S.cat.entries.find((x) => x.sha1 === key);
+  try {
+    const { added } = await postJ("/api/ocr/queue", { book: e.book, engine: "surya" });
+    e.unread = false;
+    S.note[key] = added ? "" : "Nothing to read: every page already has text or is in the queue.";
+  } catch (err) { S.note[key] = "OCR didn't start: " + err.message; }
+  await loadQueue(); status(); render();
+}
+async function job(action, key, restricted) {
+  const r = await fetch(`/api/board/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, restricted }) });
   const j = await r.json();
-  if (j.error) { $("status").innerHTML += ` · <span class="err">${esc(j.error)}</span>`; return; }
+  if (j.error && !j.running) { render(); $("status").innerHTML += ` · <span class="err">${esc(j.error)}</span>`; return; }
   S.cat.job = j; status(); render(); poll();
 }
 $("sync").onclick = () => job("sync", "");

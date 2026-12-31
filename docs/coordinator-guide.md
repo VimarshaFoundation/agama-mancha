@@ -93,8 +93,11 @@ machines"). For each book:
 1. **Check its languages**, which decide the Tesseract models every reading uses: `uv run amocr
    languages <book>`. A book with English (a translation, a commentary) needs `eng` too:
    `uv run amocr languages <book> san hin eng` ([engines](engines.md)).
-2. **Queue it:** `uv run amocr queue <book> --engine tesseract`, then `--engine surya`. Only pages with
-   no usable text layer and no reading from that engine are queued.
+2. **Queue it:** on the server's Library page, once the book is downloaded (*Work on this*), press
+   **Start OCR** on its row: it queues the book for Surya. Coordinators and admins see the button, while
+   the book has pages to read; **Retry OCR** queues pages that were set aside. By hand, on the server:
+   `uv run amocr queue <book> --engine surya` (or `--engine tesseract`). Only pages with no usable text
+   layer and no reading from that engine are queued.
 3. **Follow it** on the Library page: each queued book's row shows how far it has got and roughly how
    long is left, and the status line names the workers online, or says none is. `uv run amocr queue`
    prints the same, with any pages set aside and why.
@@ -104,7 +107,7 @@ Then Claude's review (by members, in their sessions), proofreading and validatio
 ## Restricted texts
 
 Pages processed with Claude are sent to Anthropic. A work restricted by lineage or initiation is marked
-restricted (`amocr fetch --restricted`); every Claude step then refuses to run for it, and only the local
+restricted (*Work on this* asks before it downloads a book; by hand, `amocr fetch --restricted`); every Claude step then refuses to run for it, and only the local
 engines and people read it. Deciding which works are restricted is the coordinator's call.
 
 ## Assembling a book
