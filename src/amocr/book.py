@@ -233,6 +233,8 @@ def _need_material(cfg: cfgmod.Config) -> None:
 def _mirror(remote_pdf: str, cfg: cfgmod.Config) -> str:
     _need_material(cfg)
     try:
+        if cfg.own_folder and remote_pdf.startswith(cfg.own_folder + "/"):   # its results go under its name
+            return mirror_dir(remote_pdf, cfg.own_folder, posixpath.join(results_root(cfg.proton_root, cfg.material), cfg.own_name))
         return mirror_dir(remote_pdf, cfg.proton_root, cfg.material)
     except ValueError as e:
         raise SystemExit(str(e)) from None

@@ -318,6 +318,7 @@ def run(limit: int | None = None, folder: str | None = None, max_mb: float | Non
             and (redo or e["sha1"] not in known or known[e["sha1"]].get("v") != VERSION)
             and (not folder or library.split_path(e["path"])[0] == folder)
             and (max_mb is None or (e.get("size") or 0) <= max_mb * 1048576)]
+    todo = [e for e in todo if e["sha1"] in here or library.remote_of(e, root, cfg)]  # not someone's own folder we can't read
     todo.sort(key=lambda e: e.get("size") or 0)  # small first: the most books soonest
     if limit:
         todo = todo[:limit]
@@ -332,6 +333,8 @@ def run(limit: int | None = None, folder: str | None = None, max_mb: float | Non
 
 
 def _run_loop(todo, here, root, pd, cfg, mine, lazy, share, log, started) -> dict:
+    from . import library
+
     done = failed = 0
     for i, e in enumerate(todo, 1):
         try:
@@ -339,7 +342,7 @@ def _run_loop(todo, here, root, pd, cfg, mine, lazy, share, log, started) -> dic
                 facts = record(mine, e["sha1"], here[e["sha1"]].source, lazy)
             else:
                 with tempfile.TemporaryDirectory(dir=_scratch()) as td:
-                    pd.download(f"{root}/{e['path']}", Path(td))
+                    pd.download(library.remote_of(e, root, cfg), Path(td))
                     got = Path(td) / e["name"]
                     if not got.exists():
                         pdfs = list(Path(td).glob("*.pdf"))
@@ -475,6 +478,7 @@ def run_quality(limit: int | None = None, share: bool = True, redo: bool = False
         return f.get("layer") == "ocr" and (redo or (f.get("quality") or {}).get("grade") in (None, "unknown"))
 
     todo = [e for e in cat.get("entries", []) if e.get("state") != "gone" and candidate(facts.get(e.get("sha1") or "", {}))]
+    todo = [e for e in todo if e["sha1"] in here or library.remote_of(e, root, cfg)]  # not someone's own folder we can't read
     todo.sort(key=lambda e: e.get("size") or 0)
     if limit:
         todo = todo[:limit]
@@ -488,7 +492,7 @@ def run_quality(limit: int | None = None, share: bool = True, redo: bool = False
                     if key in here:
                         pdf = here[key].source
                     else:
-                        pd.download(f"{root}/{e['path']}", Path(td))
+                        pd.download(library.remote_of(e, root, cfg), Path(td))
                         pdf = Path(td) / e["name"]
                     f = facts.get(key, {})
                     if "layer" not in f:

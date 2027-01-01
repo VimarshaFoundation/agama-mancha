@@ -21,6 +21,28 @@ class Config:
     # proton_root. It must be a folder volunteers can write to while the library stays
     # view-only for them (docs/drive-setup.md). There is no default: amocr won't guess.
     material: str = ""
+    # A second folder of PDFs, listed in the Library beside the team's, under own_name (docs/drive-setup.md,
+    # "A folder of your own"). Only ever read: its books' results go to the material folder like any other's.
+    own_folder: str = ""  # e.g. "/my-files/My Books"
+    own_name: str = ""  # e.g. "Bala's texts"; the same on every machine that reads the folder
+
+
+def check_own_folder(cfg: "Config") -> None:
+    """Refuse a second folder that would list books twice, or the results as books."""
+    from .proton import _inside, results_root
+
+    if not cfg.own_folder:
+        return
+    if not cfg.own_folder.startswith("/"):
+        raise SystemExit(f'the folder of your own must be a full Proton path like "/my-files/My Books", not {cfg.own_folder!r}')
+    if not cfg.own_name.strip() or "/" in cfg.own_name or cfg.own_name in (".", ".."):
+        raise SystemExit(f"the name of your own folder can't be empty or hold a slash: {cfg.own_name!r}")
+    others = [("team folder", cfg.proton_root)] if cfg.proton_root else []
+    if cfg.proton_root and cfg.material.strip():
+        others.append(("material folder", results_root(cfg.proton_root, cfg.material)))
+    for what, other in others:
+        if _inside(cfg.own_folder, other) or _inside(other, cfg.own_folder):
+            raise SystemExit(f"your own folder {cfg.own_folder!r} and the {what} {other!r} overlap; keep them apart")
 
 
 def path():

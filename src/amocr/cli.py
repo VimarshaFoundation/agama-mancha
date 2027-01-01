@@ -975,6 +975,12 @@ def cmd_init(args) -> None:
         v = getattr(args, k)
         if v is not None:
             setattr(cfg, k, v.rstrip("/") if k == "proton_root" else v)
+    if args.own_folder is not None:
+        cfg.own_folder = args.own_folder.rstrip("/")
+        cfg.own_name = (cfg.own_name or cfg.own_folder.rsplit("/", 1)[-1]) if cfg.own_folder else ""
+    if args.own_name is not None:
+        cfg.own_name = args.own_name.strip()
+    cfgmod.check_own_folder(cfg)
     cfgmod.save(cfg)
     print(f"saved {cfgmod.path()}")
     for k, v in vars(cfg).items():
@@ -1021,6 +1027,9 @@ def cmd_doctor(args) -> None:
 
             line(pd.exists(cfg.proton_root), "team folder reachable (logged in, shared with you)",
                  "run `proton-drive auth login`, and ask for the folder to be shared with your Proton account")
+            if cfg.own_folder:
+                line(pd.exists(cfg.own_folder), f"your own folder reachable: {cfg.own_folder} (listed as {cfg.own_name!r})",
+                     "check the folder's name on Proton Drive, and that you're signed in to the account that has it")
             if not cfg.material.strip():
                 line(False, "material folder set", 'run `amocr init --material "/shared-with-me/<material folder>"`')
             else:
@@ -1115,9 +1124,12 @@ def cmd_board(args) -> None:
         r = board.claim(args.book)
         print(("claimed: " if r["ok"] else "not claimed: ") + r["entry"]["path"])
         print(f"   {r.get('shared', '')}" if r["ok"] else f"   {r['why']}")
-        if r["ok"] and not any(w.remote and w.remote.endswith("/" + r["entry"]["path"]) for w in load_works().values()):
-            root = library.load().get("root", "")
-            print(f'next: amocr fetch "{root}/{r["entry"]["path"]}"')
+        if r["ok"]:
+            remote = library.remote_for(library.load(), r["entry"]["sha1"])
+            if not remote:
+                print(f"   {library.not_readable_here(r['entry'])}")
+            elif not any(w.remote == remote for w in load_works().values()):
+                print(f'next: amocr fetch "{remote}"')
         return
     if args.action == "release":
         r = board.release(args.book, args.why or "")
@@ -1403,6 +1415,9 @@ def main(argv: list[str] | None = None) -> None:
     p = plain_cmd("init", cmd_init, "save your name and the team folder")
     p.add_argument("--operator", help="your name, credited on every page you process")
     p.add_argument("--proton-root", dest="proton_root", help='team folder, e.g. "/shared-with-me/Library"')
+    p.add_argument("--own-folder", dest="own_folder",
+                   help='a second folder of PDFs to list in the Library, e.g. "/my-files/My Books" (only read; "" removes it)')
+    p.add_argument("--own-name", dest="own_name", help="the name that folder is listed under (default: the folder's own name)")
     p.add_argument("--proton-bin", dest="proton_bin", help="path to the proton-drive program")
     p.add_argument("--proton-store", dest="proton_store", choices=["keychain", "pass"],
                    help="where the Proton sign-in is kept: keychain (default) or pass (for a server's background jobs)")

@@ -92,6 +92,28 @@ uv run amocr init --operator "Name" --proton-root "/shared-with-me/<library>" --
 uv run amocr doctor      # checks Tesseract langs, CLI, login, both folders
 ```
 
+## A folder of your own
+
+Someone who can't add books to the team library can have the Library list a second folder, from their own
+Proton Drive, beside the team's. On the server (signed in to Proton as an account that can see the folder):
+
+```sh
+uv run amocr init --own-folder "/my-files/My Books" --own-name "Bala's texts"
+uv run amocr doctor            # "your own folder reachable"
+uv run amocr catalog refresh   # or Refresh on the Library page
+```
+
+- **Every member sees its books**, under that name in the folder filter: keep only books meant for the team in it.
+- **The tool only reads it.** Readings and proofread text go to the material folder, under the same name.
+- **On members' own computers** the books are listed but can't be downloaded, unless the folder is shared with
+  them (viewer) and they set `--own-folder "/shared-with-me/My Books"` with the **same** `--own-name`.
+  Refreshing from a computer without the setting leaves these books as they are.
+- **Everyone who refreshes needs this version or later**: an older one marks these books *gone* in the shared
+  catalog, until the next refresh on the server.
+- Choose the name once: under a new name the books are listed again, beside the old entries.
+- It can't overlap the team folder or the material folder, or share a name with a folder of the team library.
+  `--own-folder ""` removes the setting; books already listed stay in the catalog.
+
 ## Decisions for the folder owner
 
 1. **Restricted works.** Claude-processed pages go to Anthropic. A book marked restricted

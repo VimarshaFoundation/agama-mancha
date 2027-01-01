@@ -121,8 +121,10 @@ def _library(works: dict[str, Work], can_queue: bool = False) -> dict:
     """The catalog as the Library page shows it. can_queue: this person may start a book's OCR here, so
     say which of the server's books still have pages to read."""
     from . import board, inventory, library, ocrqueue
+    from . import config as cfgmod
 
     cat = library.load()
+    cfg = cfgmod.load()
     facts = inventory.merged()
     root = cat.get("root", "").rstrip("/")
     here = {w.remote: w.id for w in works.values() if w.remote}
@@ -132,8 +134,9 @@ def _library(works: dict[str, Work], can_queue: bool = False) -> dict:
     entries = []
     for e in cat.get("entries", []):
         e = dict(e)
-        if f"{root}/{e['path']}" in here:
-            e["book"] = here[f"{root}/{e['path']}"]
+        remote = library.remote_of(e, root, cfg)
+        if remote in here:
+            e["book"] = here[remote]
             e["restricted"] = works[e["book"]].restricted
             if can_queue:
                 e["unread"] = ocrqueue.unread(works[e["book"]], "surya", jobs)
@@ -194,19 +197,22 @@ def _start_job(action: str, key: str, handler, restricted: bool | None = None) -
     A book not here yet needs `restricted` said either way: a restricted one must never reach Claude."""
     from . import board, book, library
 
-    if action == "claim" and not isinstance(restricted, bool):
+    if action == "claim":
         cat = library.load()
-        root = cat.get("root", "").rstrip("/")
-        path = next((e["path"] for e in cat.get("entries", []) if e.get("sha1") == key), None)
-        if path and not any(w.remote == f"{root}/{path}" for w in handler.works.values()):
+        entry = next((e for e in cat.get("entries", []) if e.get("sha1") == key and e.get("state") != "gone"), None)
+        remote = library.remote_for(cat, key)
+        if entry and not remote:
+            raise ValueError(library.not_readable_here(entry))
+        if entry and not isinstance(restricted, bool) and not any(w.remote == remote for w in handler.works.values()):
             raise ValueError("say whether this book is restricted (reload the page if it didn't ask)")
 
     def work_on():
         r = board.claim(key)
         if not r["ok"]:
             return r
-        root = library.load().get("root", "").rstrip("/")
-        remote = f"{root}/{r['entry']['path']}"
+        remote = library.remote_for(library.load(), key)
+        if not remote:
+            raise ValueError(library.not_readable_here(r["entry"]))
         if not any(w.remote == remote for w in handler.works.values()):
             w, _ = book.fetch(remote, restricted=bool(restricted))
             handler.works = load_works()

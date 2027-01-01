@@ -190,8 +190,9 @@ def sha1_of(work: Work) -> str | None:
 
 
 def catalog_path(work: Work, root: str) -> str | None:
-    root = root.rstrip("/")
-    return work.remote[len(root) + 1:] if work.remote and root and work.remote.startswith(root + "/") else None
+    from . import library
+
+    return library.path_of(work.remote, root)
 
 
 def update_mine(mine: dict, works: dict[str, Work], root: str) -> dict:
