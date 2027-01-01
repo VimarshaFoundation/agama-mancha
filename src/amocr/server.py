@@ -628,9 +628,11 @@ class Handler(BaseHTTPRequestHandler):
                 from . import presence
 
                 presence.touch(work.id, page, me)
-                from . import pagelines
+                from . import assemble, pagelines
 
+                saved = [ln.strip() for ln in res.get(GT, {}).get("text", "").split("\n") if ln.strip()]
                 return self._json({"page": page, "results": res, "rev": _rev(work, page),
+                                   "types": assemble.place_types(saved, (meta or {}).get("line_types") or []),
                                    "lines": pagelines.load(work, page),
                                    "proposed": pagelines.load_proposed(work, page),
                                    "others": presence.others(work.id, page, me),
@@ -721,7 +723,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(text, str) or len(text) > 200_000:
                 raise ValueError("text: the page's text")
             page = int(body.get("page") or 0)
-            st = assemble.page_structure(work, page, text)
+            st = assemble.page_structure(work, page, text, assemble.check_types(body["types"]) if "types" in body else None)
             try:  # lines worth a second look, from the text alone (a place to look, never a correction)
                 from . import suspects
 
@@ -1080,6 +1082,13 @@ class Handler(BaseHTTPRequestHandler):
             meta = ladder.change(old_meta, status, members.who(), str(body.get("note", ""))[:2000])
             if body.get("base") and not meta.get("base"):      # the reading the page started from
                 meta["base"] = str(body["base"])[:200]
+            from . import assemble
+
+            # The types a person set on lines (an older viewer doesn't send them: those saved are kept).
+            kept = assemble.check_types(body["types"]) if "types" in body else meta.get("line_types") or []
+            meta["line_types"] = assemble.place_types([ln.strip() for ln in text.split("\n") if ln.strip()], kept)
+            if not meta["line_types"]:
+                del meta["line_types"]
             from . import history
 
             history.record(work, page, text, meta, "save")       # every version is kept

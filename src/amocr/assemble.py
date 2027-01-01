@@ -9,6 +9,9 @@ colophon), because the layout is regular and the engines' own labels are not:
 - footnotes start with a number and a full stop (१. क० पु० …) at the foot of the page;
 - the running header names the chapter (त्रयोदशोऽधिकारः); the colophon starts with इति.
 
+Where that is wrong (a quoted verse that ends in a quotation mark), a person sets the line's type in
+Proofread; it is saved with the page (`line_types` in its meta) and comes before the guess.
+
 Verses and commentary are two streams: a verse is complete at its number, a commentary passage at
 the number of the verse(s) it explains (॥ ३५-३६ ॥), which gives `explains`; both run on across pages.
 Builds are written to data/works/<id>/units/vNNN/ and never changed; an unchanged result makes no
@@ -107,6 +110,59 @@ def classify(lines: list[str]) -> list[str]:
                 and VERSE_NO.search(lines[k]):
             types[k - 1] = "verse"
     return types
+
+
+# --- Types a person set -------------------------------------------------------------------------
+
+LINE_TYPES = ("verse", "commentary", "header", "footnote", "colophon", "signature")
+
+
+def place_types(lines: list[str], saved: list[dict]) -> list[dict]:
+    """The types people set ({n, type, text}), at the lines as they are now. Lines move and change as a page
+    is corrected, so each is found by its text: the same line nearest its old place, else the most similar one
+    within three lines. One whose line is gone is dropped."""
+    from difflib import SequenceMatcher
+
+    taken: dict[int, str] = {}
+    left = []
+    for s in saved:
+        hits = [i for i, t in enumerate(lines, 1) if t == s["text"] and i not in taken]
+        if hits:
+            taken[min(hits, key=lambda i: abs(i - s["n"]))] = s["type"]
+        else:
+            left.append(s)
+    for s in left:
+        near = [(SequenceMatcher(None, s["text"], lines[i - 1], autojunk=False).ratio(), -abs(i - s["n"]), i)
+                for i in range(max(1, s["n"] - 3), min(len(lines), s["n"] + 3) + 1) if i not in taken]
+        if near and max(near)[0] >= 0.6:
+            taken[max(near)[2]] = s["type"]
+    return [{"n": n, "type": taken[n], "text": lines[n - 1]} for n in sorted(taken)]
+
+
+def check_types(saved: object) -> list[dict]:
+    """Types as sent by the viewer, checked."""
+    if not isinstance(saved, list) or len(saved) > 1000:
+        raise ValueError("types must be a list")
+    out = []
+    for s in saved:
+        if not isinstance(s, dict) or s.get("type") not in LINE_TYPES or not isinstance(s.get("text"), str) \
+                or not isinstance(s.get("n"), int) or isinstance(s["n"], bool):
+            raise ValueError(f"a line's type must be one of {', '.join(LINE_TYPES)}, with its number and text")
+        out.append({"n": s["n"], "type": s["type"], "text": s["text"].strip()})
+    return out
+
+
+def saved_types(work: Work, page: int) -> list[dict]:
+    _, meta = gt_paths(work, page)
+    return (json.loads(meta.read_text(encoding="utf-8")).get("line_types") or []) if meta.exists() else []
+
+
+def line_types(lines: list[str], saved: list[dict]) -> tuple[list[str], list[dict]]:
+    """Each line's type: the one a person set, else the guess. And the set ones, at their lines."""
+    types, placed = classify(lines), place_types(lines, saved)
+    for s in placed:
+        types[s["n"] - 1] = s["type"]
+    return types, placed
 
 
 # --- Devanagari -> IAST (for Sanskrit; Hindi would need schwa deletion) -----------------------
@@ -249,7 +305,8 @@ def build_units(work: Work, pages: list[int], layers: dict, chapter_at: dict[int
              "lines": [{"page": pi["page"], "n": ln["n"], **({"bbox": ln["bbox"]} if ln.get("bbox") else {})}
                        for ln, pi in lines],
              "status": _unit_status([pi["verified"] for _, pi in lines]),
-             "source": sorted({pi["source"] for _, pi in lines}), "types": "guessed"}
+             "source": sorted({pi["source"] for _, pi in lines}),
+             "types": "set" if all(ln.get("set") for ln, _ in lines) else "guessed"}   # set: by a person, every line
         units.append(u)
         return u
 
@@ -271,7 +328,9 @@ def build_units(work: Work, pages: list[int], layers: dict, chapter_at: dict[int
             continue
         lines, source, verified = got
         texts = [ln["text"] for ln in lines]
-        types = classify(texts)
+        types, placed = line_types(texts, saved_types(work, p))
+        for s in placed:
+            lines[s["n"] - 1]["set"] = True
         found = next((c for t, ty in zip(texts, types) if ty == "header" for c in [chapter_of(t)] if c), None)
         new_ch = chapter_at.get(p) or (found if found and (chapter is None or found > chapter) else None)
         if new_ch and new_ch != chapter:
@@ -299,6 +358,7 @@ def build_units(work: Work, pages: list[int], layers: dict, chapter_at: dict[int
                 else:
                     note["text"] += " " + t
                     note["lines"].append({"page": p, "n": ln["n"]})
+                    note["types"] = note["types"] if ln.get("set") else "guessed"
                 continue
             if ty == "colophon":
                 hindi = (is_hindi(t) or "परिपूर्ण" in t or "सम्पन्न" in t) and com_lang != langs[0]
@@ -308,6 +368,7 @@ def build_units(work: Work, pages: list[int], layers: dict, chapter_at: dict[int
                 if prev:       # a colophon printed over two lines
                     prev["text"] += " " + t
                     prev["lines"].append({"page": p, "n": ln["n"], **({"bbox": ln["bbox"]} if ln.get("bbox") else {})})
+                    prev["types"] = prev["types"] if ln.get("set") else "guessed"
                 else:
                     unit("colophon", layer, com_lang if hindi else langs[0], (com_buf if hindi else verse_buf) + [(ln, pi)])
                     if hindi:
@@ -425,10 +486,11 @@ def _context(work: Work, page: int) -> dict:
     return {"chapter": chapter, "last_verse": last, "build": b.name}
 
 
-def page_structure(work: Work, page: int, text: str) -> dict:
-    """Per line: its type and number, as the assembler sees it; and warnings worth a look."""
+def page_structure(work: Work, page: int, text: str, saved: list[dict] | None = None) -> dict:
+    """Per line: its type and number, as the assembler sees it; and warnings worth a look.
+    saved: the types a person set (default: those saved with the page)."""
     lines = [t.strip() for t in text.split("\n") if t.strip()]
-    types = classify(lines)
+    types, placed = line_types(lines, saved_types(work, page) if saved is None else saved)
     ctx = _context(work, page)
     found = next((c for t, ty in zip(lines, types) if ty == "header" for c in [chapter_of(t)] if c), None)
     chapter = found or ctx["chapter"]
@@ -460,6 +522,8 @@ def page_structure(work: Work, page: int, text: str) -> dict:
         elif ty == "header" and chapter_of(t):
             tag["chapter"] = chapter_of(t)
         out.append(tag)
+    for s in placed:
+        out[s["n"] - 1]["set"] = True
     # Verse lines against the book's reference e-text, if it has one (a place to look, not a correction).
     from . import reference
     ref = reference.info(work)
@@ -488,7 +552,7 @@ def page_structure(work: Work, page: int, text: str) -> dict:
             if any(o["type"] == "verse" for o in out[k + 1:]):
                 warnings.append({"line": k + 1, "text": "verse lines end here without a number (॥ N ॥)"})
     return {"lines": out, "chapter": chapter, "printed_page": printed, "verses": verses, "commentary": comments,
-            "warnings": warnings, "build": ctx.get("build"), "reference": (ref or {}).get("name")}
+            "warnings": warnings, "types": placed, "build": ctx.get("build"), "reference": (ref or {}).get("name")}
 
 
 # --- Manuscripts: a transcription into passages, with its folios --------------------------------

@@ -144,7 +144,16 @@ each place, so a heading cut in two or a missing line doesn't shift the rest. A 
 
 The tags are always one of: `header` (with `ch N` on a chapter heading),
 `verse` (with its number on the last line), `comm.` (with `→ N`, the verse it
-explains, on its last line), `footnote N`, `colophon`, `signature`. The
+explains, on its last line), `footnote N`, `colophon`, `signature`.
+
+**Where a tag is wrong, set it.** Tags are guessed from the text, and the guess can miss: a quoted verse that
+ends in a quotation mark looks like commentary. Click the tag (or put the cursor on the line, or select several)
+and choose the **Line type**, beside the romanised typing box; on a phone it is under the line you tap. Then
+save. A tag set by a person is underlined, stays with its line as the page is corrected, and is what the Library
+uses; **Automatic** goes back to the guess. The type doesn't change the text. A verse is still closed by its
+number (॥ N ॥): verse lines without one are joined to the next numbered verse.
+
+The
 highlights are always: the current line (a bar at the left), yellow for an
 unsure line, orange for a line worth a second look (darker for a higher score,
 with the score beside its tag and the suspect words underlined), an outlined box
