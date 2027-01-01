@@ -74,7 +74,8 @@ units and citations use the permanent work id (`SL-0001`), never the path.
   people), `proofread` if checked by one, otherwise `draft`, which the Librarian can search but flags.
 - **Text** is NFC Devanagari, IAST generated from it; running headers, page numbers and signature marks
   are left out; words broken across lines with a hyphen are rejoined (the build counts them).
-- **Line types** are worked out from the text (`types: "guessed"`) until a person confirms them.
+- **Line types** are worked out from the text (`types: "guessed"`), except where a person set them in Proofread
+  (`line_types` in the page's `.meta.json`); `types: "set"` means a person set every line of the unit.
 
 ## Planned
 

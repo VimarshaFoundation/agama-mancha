@@ -95,6 +95,10 @@ sup.fn { color: var(--accent); font-weight: 700; font-size: .72em; line-height: 
 .ed.withgut textarea, .ed.withgut #hl { padding-left: 156px; }
 #gut { position: absolute; left: 0; top: 0; bottom: 0; width: 148px; overflow: hidden; pointer-events: none; padding: 10px 0 80px 0; border-right: 1px solid var(--line); z-index: 1; }
 #gut > div { height: var(--lh); line-height: var(--lh); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; padding: 0 6px; color: var(--muted); letter-spacing: .02em; }
+#gut > div[data-n] { pointer-events: auto; cursor: pointer; }
+#gut > div[data-n]:hover { background: var(--hl); }
+#gut .ty.set { text-decoration: underline; text-underline-offset: 3px; }
+.ltype { font-size: 13px; color: var(--muted); white-space: nowrap; }
 #gut .t-header, #gut .t-signature { opacity: .7; }
 #gut .t-verse { color: var(--accent); font-weight: 600; }
 #gut .t-footnote { font-style: italic; }
@@ -872,7 +876,7 @@ async function renderHistory() {
     ${vs.length ? vs.map((v, i) => {
       const prev = vs[i + 1];
       return `<div class="hrow"><span class="stchip st-${esc(v.status)}">${esc(STATUS_LABEL[v.status] || v.status)}</span>
-        <span><b>v${v.v}</b> · ${esc((v.at || "").replace("T", " ").slice(0, 16))} · ${esc(v.by || "unknown")} · ${esc(HOW[v.how] || v.how)}${v.note ? " · note: " + esc(v.note) : ""}</span>
+        <span><b>v${v.v}</b> · ${esc((v.at || "").replace("T", " ").slice(0, 16))} · ${esc(v.by || "unknown")} · ${esc(HOW[v.how] || v.how)}${v.note ? " · note: " + esc(v.note) : ""}${v.line_types ? " · types set: " + esc(v.line_types.map((t) => `line ${t.n} ${t.type}`).join(", ")) : ""}</span>
         ${prev ? `<button data-a="${prev.v}" data-b="${v.v}">what changed</button>` : (h.base ? `<button data-a="ocr" data-b="${v.v}">vs the OCR</button>` : "")}</div>`;
     }).join("") : `<div class="hrow">No saves recorded yet: saves from now on are kept here.</div>`}
     <div id="hdiff" class="deva diff"></div>`;
@@ -882,6 +886,7 @@ async function renderHistory() {
     $("hdiff").innerHTML = `<div class="meta" style="font-family:inherit"><span><del>${esc(name(b.dataset.a))}</del> → <ins>${esc(name(b.dataset.b))}</ins></span><span>${(d.cer * 100).toFixed(2)}% of characters differ</span></div>${diffHtml(d.ops)}`;
   }));
 }
+const LINE_TYPES = [["verse", "Verse (root text)"], ["commentary", "Commentary"], ["header", "Header"], ["footnote", "Footnote"], ["colophon", "Colophon"], ["signature", "Signature"]];
 const STATUS_LABEL = { none: "not proofread", draft: "draft", proofread: "proofread", validated: "validated", problem: "problem", blank: "no text" };
 function renderEdit() {
   const res = S.data.results;
@@ -897,13 +902,16 @@ function renderEdit() {
   const draftKey = `draft:${S.work}/${S.page}`;
   let draft = null; try { draft = JSON.parse(store.get(draftKey) || "null"); } catch {}
   const rv = (res.groundtruth && res.groundtruth.review) || {};
-  const restored = draft && draft.text !== res[src].text;
+  const savedTypes = JSON.stringify(S.data.types || []);          // the types people set on lines: [{n, type, text}]
+  const restored = draft && (draft.text !== res[src].text || (!!draft.types && JSON.stringify(draft.types) !== savedTypes));
+  let TYPES = restored && draft.types ? draft.types : JSON.parse(savedTypes), typesAt = 0;
   $("textpane").innerHTML = `
     <div class="meta"><span class="stchip st-${esc(L.status)}">${esc(STATUS_LABEL[L.status] || L.status)}</span><span>${res.groundtruth ? "Editing the saved text" : `No saved text yet; <label>start from <select id="startfrom" title="The reading to start correcting from, or an empty page (until the first save)">${choices.sort((a, b) => readingRank(a) - readingRank(b) || a.localeCompare(b)).map((l) => `<option value="${esc(l)}"${l === src ? " selected" : ""}>${esc(readingName(l))}${l === best ? " (best)" : ""}</option>`).join("")}</select></label>`}</span>${L.proofread_by ? `<span class="muted">proofread by ${esc(L.proofread_by)}</span>` : ""}${L.validated_by ? `<span class="muted">validated by ${esc(L.validated_by)}</span>` : ""}<span id="others" class="others" role="status"></span></div>
     <p class="muted howto" style="font-size:13px;margin-top:0">Type what is on the page, as it is printed or written: one line per line, blank line between paragraphs. Keep headers, footnote markers and signature marks.</p>
     ${restored ? `<div class="draftnote">Restored your unsaved edits from ${esc(new Date(draft.at).toLocaleString())}. <button id="discard">Discard them</button></div>` : ""}
     <div class="pal" id="pal">${PALETTE.map((c) => `<button class="deva" data-c="${c}" title="insert ${c}">${c}</button>`).join("")}</div>
-    <div class="rom"><input id="rom" placeholder="romanised (IAST kṛṣṇa or Harvard-Kyoto kRSNa), Enter inserts" autocomplete="off" spellcheck="false"><span id="romout" class="deva"></span></div>
+    <div class="rom"><input id="rom" placeholder="romanised (IAST kṛṣṇa or Harvard-Kyoto kRSNa), Enter inserts" autocomplete="off" spellcheck="false"><span id="romout" class="deva"></span>
+      <label class="ltype" title="What the selected line(s) are. The tag is guessed from the text; set it here where the guess is wrong">Line type <select id="ltype"><option value="">Automatic</option>${LINE_TYPES.map(([v, name]) => `<option value="${v}">${name}</option>`).join("")}</select></label></div>
     <div class="pagebar" id="pagebar"></div><div class="pwarn" id="pwarn"></div><div class="pfix" id="pfix"></div><div class="phelp" id="phelp"></div>
     <div class="ed withgut"><div id="gut" aria-hidden="true"></div><div id="hl" class="deva" aria-hidden="true"></div><textarea id="gt" class="deva" spellcheck="false" wrap="off"></textarea></div>
     <div id="cards"></div>
@@ -968,7 +976,7 @@ function renderEdit() {
       const t = ST.lines[r.k];
       const su = susAt(r.k + 1);
       const fx = fixesAt(r.k + 1), hq = helpAt(r.k + 1);
-      return `<div class="t-${esc(t ? t.type : "")}${warnAt.has(r.k + 1) ? " warn" : ""}" title="${esc(TAG(t))}${su ? " · worth a second look (" + su.score + "): " + esc(su.notes.join("; ")) : ""}${fx.length ? " · suggested: " + esc(fx.map((f) => f.from + " → " + f.to).join(", ")) : ""}">${su ? `<span class="sc ${susLevel(su)}">${su.score}</span>` : ""}${fx.length ? `<span class="fx">fix</span>` : ""}${hq.length ? `<span class="hq${hq.some((q) => q.status === "answered") ? " ans" : ""}" title="${esc(hq.map((q) => q.by + ": " + q.question).join("\n"))}">${hq.some((q) => q.status === "answered") ? "✓" : "?"}</span>` : ""}<span class="no">${r.k + 1}</span>${esc(TAG(t))}</div>`;
+      return `<div data-n="${r.k + 1}" class="t-${esc(t ? t.type : "")}${warnAt.has(r.k + 1) ? " warn" : ""}" title="${esc(TAG(t))}${t && t.set ? " (set by a person)" : ""} · click to change the line's type${su ? " · worth a second look (" + su.score + "): " + esc(su.notes.join("; ")) : ""}${fx.length ? " · suggested: " + esc(fx.map((f) => f.from + " → " + f.to).join(", ")) : ""}">${su ? `<span class="sc ${susLevel(su)}">${su.score}</span>` : ""}${fx.length ? `<span class="fx">fix</span>` : ""}${hq.length ? `<span class="hq${hq.some((q) => q.status === "answered") ? " ans" : ""}" title="${esc(hq.map((q) => q.by + ": " + q.question).join("\n"))}">${hq.some((q) => q.status === "answered") ? "✓" : "?"}</span>` : ""}<span class="no">${r.k + 1}</span><span class="ty${t && t.set ? " set" : ""}">${esc(TAG(t))}</span></div>`;
     }).join("");
     sync();
     const span = (a) => a.length ? (a.length === 1 ? a[0] : `${a[0].split("-")[0]}–${a[a.length - 1].split("-").pop()}`) : "none";
@@ -978,7 +986,7 @@ function renderEdit() {
     bits.push(`<span>verses <b>${esc(span(ST.verses))}</b></span>`);
     bits.push(`<span>commentary on <b>${esc(ST.commentary.length ? ST.commentary.join(", ") : "none closing here")}</b></span>`);
     if (ST.reference) bits.push(`<span class="expert">verses checked against <b>${esc(ST.reference)}</b></span>`);
-    bits.push(`<span class="muted expert">tags are guessed from the text, as the assembler will${ST.build ? "; context from build " + esc(ST.build) : ""}</span>`);
+    bits.push(`<span class="muted expert">tags are guessed from the text, as the assembler will; underlined ones were set by a person${ST.build ? "; context from build " + esc(ST.build) : ""}</span>`);
     $("pagebar").innerHTML = bits.join("");
     $("pwarn").innerHTML = ST.warnings.map((w) => `<button data-line="${w.line}" title="${w.ref ? "reference: " + esc(w.ref) + " · " : ""}go to line ${w.line}">line ${w.line}: ${esc(w.text)}</button>`).join("");
     $("pwarn").querySelectorAll("button").forEach((b) => b.onclick = () => {
@@ -1118,15 +1126,36 @@ function renderEdit() {
   function structure() {
     clearTimeout(stTimer);
     stTimer = setTimeout(async () => {
+      const at = typesAt;
       try {
-        ST = await api(`/api/${encodeURIComponent(S.work)}/structure`, { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ page: S.page, text: ta.value }) });
+        const st = await api(`/api/${encodeURIComponent(S.work)}/structure`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ page: S.page, text: ta.value, types: TYPES }) });
+        if (at !== typesAt) return;                               // a type was set meanwhile: its own answer is coming
+        ST = st; TYPES = ST.types;                                // at the lines as they are now
         drawStructure(); drawFixes(); paint(false);
       } catch (e) { $("pagebar").innerHTML = `<span class="muted">structure unavailable: ${esc(e.message)}</span>`; }
     }, 300);
   }
+  function drawType() {                                          // the current line's type (the first selected one's), in the menu
+    const el = $("ltype"), r = selectedLines(), t = r && ST && ST.lines[r[0] - 1];
+    if (!el || document.activeElement === el) return;
+    el.value = t && t.set ? t.type : "";
+    el.options[0].textContent = t && !t.set ? `Automatic (${TAG({ type: t.type })})` : "Automatic";
+  }
+  function setType(type) {
+    const r = selectedLines();
+    if (!r) { $("saved").textContent = "Put the cursor on a line of text (or select several) first."; return; }
+    const ls = rows().filter((x) => x.k != null);
+    TYPES = TYPES.filter((x) => x.n < r[0] || x.n > r[1]);
+    if (type) for (let n = r[0]; n <= r[1]; n++) TYPES.push({ n, type, text: ls[n - 1].t.trim() });
+    TYPES.sort((a, b) => a.n - b.n); typesAt++;
+    keepDraft(); structure();
+    const lines = r[0] === r[1] ? `Line ${r[0]}` : `Lines ${r[0]}–${r[1]}`;
+    $("saved").textContent = `${lines}: ${type ? LINE_TYPES.find(([v]) => v === type)[1].toLowerCase() : "automatic type"}. Save to keep it.`;
+  }
   function paint(follow = true) {
     const rs = rows(), c = curRow();
+    drawType();
     // A marker is a digit right after a letter (योगी२) or right before a word (१षट्…); a lone ० after a
     // letter is the abbreviation sign (क० पु०), not a marker.
     const marks = (t) => esc(t).replace(FNM_AFTER, '$1<span class="fnm">$2</span>').replace(FNM_BEFORE, '$1<span class="fnm">$2</span>');
@@ -1146,7 +1175,7 @@ function renderEdit() {
     if (LE.on) { if (rs[c] && rs[c].p != null && rs[c].p < LE.lines.length) { LE.sel = rs[c].p; linesDraw(); scrollToBox(LE.lines[LE.sel]); } }
     else if (x) { showBox(x.bbox); scrollToBox(x.bbox); } else $("box").style.display = "none";
   }
-  const keepDraft = () => store.set(draftKey, JSON.stringify({ text: ta.value, status: chosen(), note: $("note").value, at: new Date().toISOString() }));
+  const keepDraft = () => store.set(draftKey, JSON.stringify({ text: ta.value, types: TYPES, status: chosen(), note: $("note").value, at: new Date().toISOString() }));
   function onInput() {
     if (ta.value.includes("|") || ta.value.includes("।।")) {
       const p = ta.selectionStart, before = fixBars(ta.value.slice(0, p));
@@ -1184,7 +1213,7 @@ function renderEdit() {
       if (area.value !== r.t) { area.value = r.t; fit(area); }
       el.classList.toggle("flag", !!su); el.classList.toggle("low", isLow(r)); el.classList.toggle("fix", !!fx.length);
       const warn = (ST && ST.warnings || []).filter((w) => w.line === n);
-      const head = `<b>${n || "empty"}</b><span>${esc(TAG(t))}</span>${su ? `<span>⚑ second look (${su.score})</span>` : isLow(r) ? "<span>unsure</span>" : ""}${helpAt(n).length ? "<span>? question</span>" : ""}`;
+      const head = `<b>${n || "empty"}</b><span>${esc(TAG(t))}${t && t.set ? " (set)" : ""}</span>${su ? `<span>⚑ second look (${su.score})</span>` : isLow(r) ? "<span>unsure</span>" : ""}${helpAt(n).length ? "<span>? question</span>" : ""}`;
       if (el._head !== head) { el._head = head; el.querySelector(".chead").innerHTML = head; }
       const note = warn.map((w) => `<div>⚠ ${esc(w.text)}</div>`).join("") + (su ? `<div class="deva" style="font-size:14px">${esc(su.notes.join(" · "))}</div>` : "") +
         fx.map((f) => `<div><span class="deva"><del>${esc(f.from)}</del> → <ins>${esc(f.to)}</ins></span> <button data-f="${esc(f.id)}" data-a="apply">Apply</button> <button data-f="${esc(f.id)}" data-a="reject">Reject</button></div>`).join("");
@@ -1299,7 +1328,7 @@ function renderEdit() {
   async function save(next) {
     const text = fixVerseDigits(ta.value), fixed = text !== ta.value;
     try {
-      const r = await api(`/api/${S.work}/${S.page}/groundtruth`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, status: chosen(), note: $("note").value, base: res.groundtruth ? undefined : src, rev: S.data.rev || "" }) });
+      const r = await api(`/api/${S.work}/${S.page}/groundtruth`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, types: TYPES, status: chosen(), note: $("note").value, base: res.groundtruth ? undefined : src, rev: S.data.rev || "" }) });
       store.del(draftKey);
       S.flash = (PHONE.matches ? `Saved p${S.page}` : `Saved p${S.page} to ${r.saved}`) + (fixed ? " (verse numbers changed to Devanagari digits)" : "");
       const i = S.pages.findIndex((p) => p.page === S.page), n = next ? S.pages[i + 1] : null;
@@ -1312,6 +1341,14 @@ function renderEdit() {
   ta.addEventListener("keyup", () => paint());
   ta.addEventListener("click", () => paint());
   ta.addEventListener("scroll", sync);
+  $("ltype").onchange = () => { const v = $("ltype").value; $("ltype").blur(); setType(v); if (!PHONE.matches) ta.focus(); };
+  gut.onclick = (e) => {                                         // a tag: its line, and the menu of types
+    const d = e.target.closest("div[data-n]"); if (!d) return;
+    const n = +d.dataset.n, r = selectedLines();
+    if (!r || r[0] === r[1] || n < r[0] || n > r[1]) goLine(n);   // a selection around it is kept: the type goes to all its lines
+    $("ltype").focus(); try { $("ltype").showPicker(); } catch {}
+  };
+  gut.onwheel = (e) => { ta.scrollTop += e.deltaY; ta.scrollLeft += e.deltaX; };
   structure();
   // The chosen status, explained in words under the compact choices.
   const why = () => { const r = document.querySelector("#ladder input:checked"); $("stwhy").textContent = r ? r.closest("label").title : ""; };
@@ -1335,12 +1372,12 @@ function renderEdit() {
     if (want === best) store.del(startKey); else store.set(startKey, want);
     store.del(draftKey); renderEdit();
   };
-  const dirty = () => ta.value !== res[src].text || (!res.groundtruth && src !== best);
+  const dirty = () => ta.value !== res[src].text || typesAt > 0 || (restored && !!draft.types) || (!res.groundtruth && src !== best);
   async function saveQuiet() { // save the editor's text without leaving the page, so Claude and Apply see it
     const r = await api(`/api/${S.work}/${S.page}/groundtruth`, { method: "POST", headers: { "Content-Type": "application/json" },
       // A quiet save (before Claude checks a line) never claims a step: it keeps the page's status,
       // except that a validated page whose text changed needs validating again.
-      body: JSON.stringify({ text: fixVerseDigits(ta.value), status: L.status === "none" ? "draft" : L.status === "validated" ? "proofread" : L.status, note: $("note").value, base: res.groundtruth ? undefined : src, rev: S.data.rev || "" }) });
+      body: JSON.stringify({ text: fixVerseDigits(ta.value), types: TYPES, status: L.status === "none" ? "draft" : L.status === "validated" ? "proofread" : L.status, note: $("note").value, base: res.groundtruth ? undefined : src, rev: S.data.rev || "" }) });
     S.data.rev = r.rev;
     store.del(draftKey);
   }
