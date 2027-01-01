@@ -13,7 +13,7 @@ commentary edition) unless they say otherwise. Why each job is done by the tool 
 | **Claude** (review) | a member's own Claude Code session | the member's Claude plan | minutes a page, in batches of ~10 | checks every line of Surya's reading against its image |
 | **Free checks** | the server | free | instant | suspect lines, learned fixes, another edition |
 | **Kraken** (HTR) | the server's Mac, or a member's computer | free | | a manuscript's own models: where its lines are, and a first reading |
-| **Local AI** (`qwen4:35b-a3b-nvfp4`, else `qwen3.8:27b-mlx`) | the server's Mac, or a member's computer (Ollama) | free | ~1 s an edit | makes the edits a proofreader describes |
+| **Local AI** (`muse-glimmer-1.5:30b-nvfp4`, else `qwen4:35b-a3b-nvfp4` or `qwen3.8:27b-mlx`) | the server's Mac, or a member's computer (Ollama) | free | ~2 s an edit | makes the edits a proofreader describes |
 | **Claude** (words, study) | a member's own session | the member's plan | | word-by-word readings; study answers |
 | **Local voice** (Indic Parler-TTS) | a member's computer | free | ~8 s a verse | reads verses aloud |
 
@@ -309,12 +309,17 @@ It uses the first of these that Ollama has (`AMOCR_FIX_MODEL` pins another), mea
 instructions (December 2026: footnote marker, quotes, a line to delete, a word, a Hindi instruction,
 daṇḍas, Devanagari verse number, a line cut short, two lines at once, a printed misprint and an
 anusvara to leave alone, and "fix it", which should change nothing), scored as exactly the expected
-edits and nothing else:
+edits and nothing else. Each model was run three times on 31 December 2026 (M4 Max, Ollama 0.40.25):
 
 | Model | Exact | Median per edit | Memory loaded | Licence |
 |---|---|---|---|---|
-| `qwen4:35b-a3b-nvfp4` (Qwen4-35B-A3B, 3B active; NVFP4 runs on Apple Silicon through Ollama's MLX engine, Ollama 0.40.21 or newer) | 12 / 12 | 1.1 s | 24–26 GB | Apache 2.0 |
-| `qwen3.8:27b-mlx` (for machines with less memory) | 12 / 12 | 1.8 s | 18 GB | Apache 2.0 |
+| `muse-glimmer-1.5:30b-nvfp4` (Muse Glimmer 1.5; Ollama 0.40.25 or newer) | 12, 12, 12 / 12 | 2.3 s | 20 GB | Apache 2.0, with Meta's usage policy (not intended for under-18s) |
+| `qwen4:35b-a3b-nvfp4` (Qwen4-35B-A3B, 3B active; NVFP4 runs on Apple Silicon through Ollama's MLX engine, Ollama 0.40.21 or newer) | 11, 12, 11 / 12 | 0.6 s | 26 GB | Apache 2.0 |
+| `qwen3.8:27b-mlx` | 11, 12, 12 / 12 | 1.3 s | 24 GB | Apache 2.0 |
+
+Qwen4's miss was leaving `||` unconverted when asked for proper daṇḍas; Qwen 3.8's was making a change when
+told only "fix it". Both had made every edit exactly when first measured, so they stay as
+fallbacks for machines without Muse; results can differ from run to run, so test a model more than once.
 
 **Trying a new model** (models change often): `ollama pull <model>`, then
 `uv run amocr local-ai test --model <model>` (repeat `--model` to compare; with none, it tests the listed

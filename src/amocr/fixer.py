@@ -19,13 +19,13 @@ import os
 import time
 import urllib.request
 
-# The local AI's model: the first of these that Ollama has (AMOCR_FIX_MODEL pins one instead). Both
-# made all 12 test edits exactly (docs/engines.md, "Local AI"); Qwen4 in 1.1 s an edit against 1.8 s,
-# but it needs 24–26 GB of memory (Qwen 3.8: 18 GB), so a smaller machine keeps Qwen 3.8.
-PREFERRED = ("qwen4:35b-a3b-nvfp4", "qwen3.8:27b-mlx")
+# The local AI's model: the first of these that Ollama has (AMOCR_FIX_MODEL pins one instead). Muse
+# Glimmer made all 12 test edits exactly in each of three runs (docs/engines.md, "Local AI"). The Qwens are
+# faster but slipped on an edit in some runs: they serve machines that don't have Muse.
+PREFERRED = ("muse-glimmer-1.5:30b-nvfp4", "qwen4:35b-a3b-nvfp4", "qwen3.8:27b-mlx")
 PINNED = os.environ.get("AMOCR_FIX_MODEL") or None
 MODEL = PINNED or PREFERRED[0]
-PULL_HINT = ("ollama pull qwen4:35b-a3b-nvfp4 (Ollama 0.40.21 or newer; 24–26 GB of memory), "
+PULL_HINT = ("ollama pull muse-glimmer-1.5:30b-nvfp4 (Ollama 0.40.25 or newer; 20 GB of memory), "
              "or ollama pull qwen3.8:27b-mlx (18 GB)")
 CLAIM_SECONDS = 180
 _CLAIMS: dict[str, float] = {}           # message id -> when a worker took it
