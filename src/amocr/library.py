@@ -127,6 +127,74 @@ def list_library(pd, root: str, unreadable: list[dict] | None = None) -> list[di
     return out
 
 
+# ---- a second folder, listed beside the team's (config.own_folder) ---------------------
+# Its entries carry "source": the folder's name, which is also the first part of their path. The catalog is
+# shared, so it never says where that folder is: each machine that can read it has that in its own settings.
+
+def list_own(pd, cfg, team: list[dict], unreadable: list[dict]) -> list[dict]:
+    """The PDFs in this machine's own folder, as catalog items under its name ([] when none is set)."""
+    from . import config as cfgmod
+    from .proton import ProtonError
+
+    if not cfg.own_folder:
+        return []
+    cfgmod.check_own_folder(cfg)
+    if any(e["folder"] == cfg.own_name for e in team):
+        raise SystemExit(f"the team library already has a folder named {cfg.own_name!r}: "
+                         "give your own another name (amocr init --own-name)")
+    found: list[dict] = []
+    try:
+        items = list_library(pd, cfg.own_folder, found)
+    except ProtonError as e:                             # the team's books are still refreshed
+        unreadable.append({"folder": cfg.own_name, "error": str(e)})
+        return []
+    unreadable += [u | {"folder": f"{cfg.own_name}/{u['folder']}"} for u in found]
+    return [e | {"path": f"{cfg.own_name}/{e['path']}", "folder": cfg.own_name, "source": cfg.own_name} for e in items]
+
+
+def remote_of(entry: dict, root: str, cfg=None) -> str | None:
+    """Where a catalog entry's PDF is on the drive; None when it is in someone's own folder that this
+    machine has no setting for."""
+    from . import config as cfgmod
+    from .proton import _inside
+
+    source = entry.get("source")
+    if not source:
+        return f"{root.rstrip('/')}/{entry['path']}"
+    cfg = cfg or cfgmod.load()
+    if not cfg.own_folder or cfg.own_name != source or not entry["path"].startswith(source + "/"):
+        return None
+    remote = cfg.own_folder + entry["path"][len(source):]
+    # The catalog is a shared file: a path in it must not lead out of the folder ("..").
+    return remote if _inside(remote, cfg.own_folder) else None
+
+
+def remote_for(cat: dict, sha1: str, cfg=None) -> str | None:
+    """Where to get the book with this checksum: the team's copy if there is one, else one in a folder this
+    machine can read."""
+    hits = [e for e in cat.get("entries", []) if e.get("sha1") == sha1 and e.get("state") != "gone"]
+    found = (remote_of(e, cat.get("root", ""), cfg) for e in sorted(hits, key=lambda e: bool(e.get("source"))))
+    return next((r for r in found if r), None)
+
+
+def not_readable_here(entry: dict) -> str:
+    return (f"{entry['name']} is in a folder of its own ({entry.get('source')}), which this computer isn't set up to read: "
+            "work on it on the team's server, or ask its owner to share the folder with you (docs/drive-setup.md)")
+
+
+def path_of(remote: str | None, root: str, cfg=None) -> str | None:
+    """The catalog path of a PDF on the drive (the reverse of remote_of), or None if it's in neither folder."""
+    from . import config as cfgmod
+
+    root = root.rstrip("/")
+    if remote and root and remote.startswith(root + "/"):
+        return remote[len(root) + 1:]
+    cfg = cfg or cfgmod.load()
+    if remote and cfg.own_folder and remote.startswith(cfg.own_folder + "/"):
+        return cfg.own_name + remote[len(cfg.own_folder):]
+    return None
+
+
 # ---- merging a new listing into the catalog -------------------------------------------
 
 def merge(old: list[dict], listing: list[dict], now: str | None = None,
@@ -170,7 +238,7 @@ def merge(old: list[dict], listing: list[dict], now: str | None = None,
         twin = next((e for e in missing if same_file(e, item)), None)
         if twin:
             missing.remove(twin)
-            e = twin | {k: item[k] for k in item} | {"state": "moved", "last_seen": now,
+            e = {k: v for k, v in twin.items() if k != "source"} | item | {"state": "moved", "last_seen": now,
                                                      "moved_from": (twin.get("moved_from") or []) + [twin["path"]]}
             changes["moved"].append(f"{twin['path']} -> {item['path']}")
         else:
@@ -206,7 +274,10 @@ def refresh(operator: str = "", share: bool = True) -> dict:
     old = (pull(pd, cfg) if share else None) or load()
     unreadable: list[dict] = []
     listing = list_library(pd, cfg.proton_root, unreadable)
-    entries, changes = merge(old.get("entries", []), listing, unread=[u["folder"] for u in unreadable])
+    listing += list_own(pd, cfg, listing, unreadable)
+    # Books from a folder only another machine can read keep their state: not seeing them doesn't mean they're gone.
+    elsewhere = {e["source"] for e in old.get("entries", []) if e.get("source")} - ({cfg.own_name} if cfg.own_folder else set())
+    entries, changes = merge(old.get("entries", []), listing, unread=[u["folder"] for u in unreadable] + sorted(elsewhere))
     cat = {"root": cfg.proton_root, "refreshed_at": _now(), "refreshed_by": operator or cfgmod.load().operator,
            "count": len([e for e in entries if e.get("state") != "gone"]), "entries": entries}
     save(cat)

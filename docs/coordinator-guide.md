@@ -56,7 +56,8 @@ The **Library** page lists every PDF in the team library, with search and folder
   than a day old) reads the library and updates `<material folder>/catalog/catalog.json`. Refreshing is
   safe to repeat: new PDFs are added; removed ones are marked *gone*, never deleted; moved or renamed
   ones are matched by name and size (or checksum) and keep their history; changed ones are flagged.
-  Each refresh appends to `catalog/changes.jsonl`.
+  Each refresh appends to `catalog/changes.jsonl`. A second folder, from someone's own Proton Drive, can be
+  listed beside the team's ([drive setup](drive-setup.md#a-folder-of-your-own)).
 - **Which need OCR** (`amocr catalog inventory [--limit N] [--folder Texts]`, resumable, smallest PDFs
   first): each PDF's text layer is measured, and not trusted just for being in the right script. Text
   over a full-page scan is someone's OCR; a garbled layer (vowel signs with no consonant, legacy-font

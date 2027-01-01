@@ -3,6 +3,7 @@
 Implements only the calls amocr makes, with the same argument shapes as CLI 0.9.0.
 """
 
+import hashlib
 import os
 import shutil
 import sys
@@ -41,7 +42,13 @@ def main(argv):
         d = local(args[0])
         if not d.is_dir():
             return 1
-        print(json.dumps([{"name": c.name} for c in sorted(d.iterdir())]))
+        def item(c):
+            if c.is_dir():
+                return {"name": c.name, "type": "folder"}
+            return {"name": c.name, "type": "file", "activeRevision": {
+                "claimedSize": c.stat().st_size, "claimedDigests": {"sha1": hashlib.sha1(c.read_bytes()).hexdigest()}}}
+
+        print(json.dumps([item(c) for c in sorted(d.iterdir())]))
         return 0
     if cmd == "info":
         return 0 if local(args[0]).exists() else 1
