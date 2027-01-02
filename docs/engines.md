@@ -202,7 +202,17 @@ their printed line breaks; prose paragraphs come back as one long line, so
 amocr splits each paragraph again along Tesseract's line boxes inside the same
 block. That keeps one printed line per line (the proofreading convention) and
 gives each line a box on the scan for the viewer. Where line counts can't be
-matched, the line gets the whole block's box.
+matched, the block's height is shared out evenly among its lines.
+
+On a tilted page Tesseract often reads one printed line as two pieces, the right one
+higher or lower than the left. amocr measures the page's tilt and joins such pieces before it
+matches them. A dark scan edge that Tesseract takes for a word as tall as the page is ignored.
+
+**Tables** (a word-by-word gloss, say) come out as their printed lines: on each, what is
+printed there of every cell, left to right, with a space between. A meaning that runs on
+is a line of its own. amocr works out which of Tesseract's words belong to which column by
+comparing them with Surya's cells. Pages read before 1 January 2027 have their cells run
+together; reading them again (`amocr ocr <book> --engine surya --pages … --force`) fixes them.
 
 Known weak spots: occasional single-character misreads in
 verses, and footnote markers that can be missing or misnumbered. Hyphenated
