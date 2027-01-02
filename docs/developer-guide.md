@@ -49,7 +49,7 @@ scripts/voice/       read_aloud.py: verses read aloud by the local voice, in its
 scripts/windows/     a server at home on Windows: serve, redeploy, sync, their scheduled tasks (docs/hosted-server.md)
 scripts/linux/       a VPS: deploy.sh, systemd units, Caddy/nginx examples (docs/deploy-vps.md)
 scripts/macos/       the team's server (a Mac): launchd jobs, deploy.sh, Cloudflare Tunnel config (docs/deploy-mac.md)
-.github/workflows/   tests.yml (every push, three OSes); deploy.yml (merges to main → the server, after the tests)
+.github/workflows/   tests.yml (pull requests and main, three OSes); deploy.yml (merges to main → the server, after the tests)
 tests/               pytest; fake_proton.py stands in for the Proton CLI
 .claude/skills/      setup (new machine), ocr-book (volunteer flow), ocr-view (viewer, chat)
 CLAUDE.md            reading rules every Claude session follows

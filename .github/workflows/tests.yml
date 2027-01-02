@@ -1,8 +1,10 @@
 name: tests
 
-# Runs the test suite on Linux, Windows and macOS for every push and pull request.
+# Runs the test suite on Linux, Windows and macOS for every pull request, and for main after a merge.
+# Not for every push: a pull request's branch would then run everything twice.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
