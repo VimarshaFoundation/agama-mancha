@@ -101,7 +101,10 @@ def test_surya_split_like():
 
 
 def test_surya_place_lines():
-    from amocr.engines.surya import place_lines
+    from amocr.engines import surya
+
+    def place_lines(texts, box, tess):
+        return surya.place_lines(texts, box, surya.printed_lines(surya.share_out([(box, " ".join(texts))], tess)[0]))
 
     def tl(text, box, words):
         return {"text": text, "bbox": box, "words": [{"text": t, "bbox": b} for t, b in words]}
